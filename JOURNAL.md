@@ -9,7 +9,26 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 ## Template
 
 ```markdown
-## Tuần N — DD/MM/YYYY
+### WEEKLY UPDATE
+## TUẦN 1 - 03/04/2026
+Thành viên: Tuyết Nguyễn, Nguyễn Thị Thùy Trang, Trịnh Đức Anh
+
+### Đã làm
+•	Tái cấu trúc team.
+•	Thiết lập quy trình làm việc: Đề xuất và thống nhất khung giờ họp định kỳ, cách thức quản lý task và vai trò của từng vị trí trong nhóm.
+•	Nghiên cứu thị trường (Market Research): Sử dụng công cụ (SEMRush) để phân tích keyword định lượng, xác định xu hướng người dùng. Phân tích sơ bộ danh sách 200 đề tài để sàng lọc các phương án khả thi.
+•	Xây dựng bộ tiêu chí đánh giá (Decision Matrix): Đưa ra 05 tiêu chí cốt lõi để chọn đề tài: Skill-set, Pain point, Market Research (TAM/SAM/SOM), Data Validation và Technical Feasibility.
+### Kế hoạch tuần tới
+•	Chốt đề tài mục tiêu (Deadline: Trước Chủ Nhật): Hoàn tất phân tích các ý tưởng còn lại trên bộ tiêu chí đã thống nhất để đưa ra lựa chọn cuối cùng.
+•	Xây dựng Roadmap & Milestone: Phân rã tiến độ theo sườn chương trình (Tuần 2: MVP, Tuần 3: Core features) dựa trên đề tài đã chọn.
+•	Triển khai khảo sát (Validation): Thiết lập Survey người dùng để lấy số liệu thực tế, kiểm chứng tính cấp thiết của Pain point.
+•	Kỹ thuật: Setup môi trường làm việc chung, cấu hình dự án cơ bản và làm quen với các công cụ AI (Claude Code, Cursor). Thực hiện các task nền tảng như Memory implementation (lưu trữ lịch sử hội thoại) và xây dựng Agent loop cơ bản.
+### Khó khăn hiện tại
+•	Thời gian chốt đề tài: Việc thảo luận và đối chiếu giữa 5 tiêu chí (đặc biệt là market research) mất nhiều thời gian hơn dự kiến do team muốn đảm bảo tính thực tế của sản phẩm.
+•	Dữ liệu thực tế: Gặp thách thức trong việc thu thập số liệu định lượng về TAM/SAM/SOM cho các thị trường ngách trong thời gian ngắn.
+•	Thích nghi: Member mới cần thời gian ngắn để nắm bắt khối lượng thảo luận và công cụ kỹ thuật mà team đã thống nhất từ trước.
+
+
 
 ### Đã làm
 -
