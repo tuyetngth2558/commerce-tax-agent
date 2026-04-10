@@ -28,7 +28,70 @@ Thành viên: Tuyết Nguyễn, Nguyễn Thị Thùy Trang, Trịnh Đức Anh
 •	Dữ liệu thực tế: Gặp thách thức trong việc thu thập số liệu định lượng về TAM/SAM/SOM cho các thị trường ngách trong thời gian ngắn.
 •	Thích nghi: Member mới cần thời gian ngắn để nắm bắt khối lượng thảo luận và công cụ kỹ thuật mà team đã thống nhất từ trước.
 
+## TUẦN 2 - 10/04/2026
 
+**Thành viên:** Tuyết Nguyễn, Nguyễn Thị Thùy Trang, Trịnh Đức Anh
+
+### Đã làm
+
+**Pivot chiến lược:**  
+Quyết định chuyển hướng sang dự án **SCAI – Social Commerce AI Agent**. Hoàn thiện báo cáo Research chuyên sâu, xác định 03 điểm chạm khách hàng sẵn sàng chi trả:
+- Đối soát đa nguồn  
+- Giải thích pháp lý có trích dẫn  
+- Cảnh báo rủi ro  
+
+**Chi tiết hóa Scope MVP:**  
+Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đối soát đơn hàng và quyết toán thuế cho hộ kinh doanh.
+
+**Xây dựng hạ tầng dữ liệu:**
+- Thu thập và chuẩn hóa bộ Dataset Mock thực chiến: văn bản luật thuế TMĐT
+
+**Xây dựng bộ công cụ (Agentic Tools) chuyên biệt**
+- *search_legal_database*
+  Truy vấn kho văn bản pháp luật thuế TMĐT để trích dẫn điều khoản.
+- *calculate_tax_logic* 
+  Tool tính toán số thuế phải nộp dựa trên doanh thu thực nhận sau khấu trừ.
+- *cross_check_revenue* 
+  Đối soát tự động giữa dữ liệu sàn (Shopee) và dữ liệu hóa đơn (OCR).
+- *generate_tax_report*  
+  Xuất báo cáo tổng hợp rủi ro và số liệu quyết toán.
+
+**Phát triển kỹ thuật (Prototype V1):**
+- Thiết lập kiến trúc Multi-agent V1:
+
+### Kế hoạch tuần tới
+
+**Phát triển Core Features:**
+- Tối ưu hóa thuật toán Matching giữa dữ liệu OCR hóa đơn và dữ liệu CSV sàn  
+- Mục tiêu đạt độ chính xác >95%  
+
+**Phát triển UI/UX:**
+
+**Automation Workflow:**
+- Phát triển luồng xử lý tự động từ:
+  - Upload chứng từ  
+  → Xử lý  
+  → Xuất báo cáo thuế real-time
+
+### Khó khăn hiện tại
+
+**Độ phức tạp của dữ liệu sàn:**
+- Các loại phí ẩn và logic khấu trừ của Shopee rất phức tạp  
+- Gây khó khăn cho việc tự động hóa đối soát (Reconciliation)  
+
+**Tối ưu RAG:**
+- Yêu cầu trích dẫn chính xác tuyệt đối điều khoản pháp luật  
+- Đòi hỏi kỹ thuật chunking dữ liệu chi tiết  
+- Tránh hiện tượng hallucination  
+
+**Áp lực thời gian:**
+- Cần gấp rút để kịp milestone demo  
+
+### AI tool đã dùng
+
+| Tool | Dùng để làm gì | Kết quả |
+| ---- | ------ | ------- |
+| Claude Code  | Thiết kế Sliding Window Memory và review code cho các Agent Tool chuyên biệt. | Phát hiện các edge case khi tool thuế throw exception, giúp hệ thống không bị crash.                    |
 
 ### Đã làm
 -
