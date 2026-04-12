@@ -1,141 +1,148 @@
-# Worklog
+# WORKLOG – SCAI (Smart Commerce AI)
 
-Ghi lại các quyết định kỹ thuật, phân công, và brainstorming của nhóm.
+## Quyết định kỹ thuật (ADR)
 
-> Cập nhật **bất cứ khi nào** nhóm ra quyết định kỹ thuật quan trọng hoặc thay đổi hướng đi.
+### [ADR-1] Chọn FastAPI thay vì Flask cho Backend — 05/04/2025
+
+**Bối cảnh:** Cần xây dựng backend xử lý đồng thời CSV parser, OCR integration, tính thuế, alert, và real‑time update. Nhóm có 1 thành viên (Đức Anh) phụ trách backend.
+
+**Các lựa chọn đã xem xét:**
+- **Flask:** Nhẹ, dễ bắt đầu, nhiều tài liệu.
+- **FastAPI:** Hỗ trợ async, tự động sinh OpenAPI docs, performance cao hơn, type hints.
+
+**Quyết định:** Chọn **FastAPI** vì cần xử lý bất đồng bộ khi gọi OCR model (có thể lên đến 2 giây) và muốn có API docs tự động để Tuyết (Frontend) dễ dàng kiểm thử endpoint.
+
+**Hệ quả:** Đức Anh cần học FastAPI (ước 1 ngày). Toàn bộ backend viết bằng Python, dễ tích hợp với pandas, pytesseract.
 
 ---
 
-## Template
+### [ADR-2] Lưu lịch sử chỉnh sửa bằng JSON file thay vì database — 08/04/2025
 
-### Quyết định kỹ thuật
+**Bối cảnh:** MVP cần ghi nhận mỗi lần người dùng sửa revenue/invoice amount để sau phân tích. Chưa có yêu cầu truy vấn phức tạp.
 
-```markdown
-### [ADR-N] Tiêu đề quyết định — DD/MM/YYYY
+**Các lựa chọn:**
+- **PostgreSQL:** Mạnh mẽ, query linh hoạt nhưng cần cài đặt, migration.
+- **JSON file:** Persistent, không cần setup, dễ inspect bằng tay, đủ cho MVP.
 
-**Bối cảnh:** Vấn đề cần giải quyết là gì?
+**Quyết định:** Chọn **JSON file** (`logs/corrections.json`) trong giai đoạn prototype. Thiết kế interface `CorrectionLogger` để sau này swap sang database nếu cần.
 
-**Các lựa chọn đã xem xét:**
-- Option A: ...
-- Option B: ...
+**Hệ quả:** Không query được theo user hay thời gian một cách hiệu quả. Chấp nhận được vì MVP chỉ cần lưu lại để demo tính năng “AI sẽ học từ dữ liệu sửa”.
 
-**Quyết định:** Chọn option nào và tại sao.
+---
 
-**Hệ quả:** Những gì bị ảnh hưởng / trade-off.
-```
+### [ADR-3] Dùng synthetic data + FPT.AI Reader cho OCR — 10/04/2025
 
-### Phân công
+**Bối cảnh:** Trang (OCR) cần xây dựng model nhận diện tổng tiền, ngày tháng, độ tin cậy từ ảnh hóa đơn. Không có real data từ shop.
 
-```markdown
-### Sprint N — DD/MM → DD/MM/YYYY
+**Các lựa chọn:**
+- **Tesseract (open‑source):** Miễn phí, chạy local nhưng độ chính xác thấp với ảnh chụp tay.
+- **FPT.AI Reader (API):** Tối ưu cho hóa đơn tiếng Việt, có free tier, độ chính xác cao.
+- **Google Vision API:** Chính xác, nhưng chi phí cao, khó kiểm soát quota.
+
+**Quyết định:** Dùng **FPT.AI Reader** cho MVP, kết hợp với **synthetic data** (10 ảnh tự tạo) để test pipeline. Nếu hết quota, fallback bằng Tesseract + form nhập tay.
+
+**Hệ quả:** Phải quản lý API key và giới hạn request. Trang sẽ train thêm vài ảnh thật (chụp từ điện thoại) để tinh chỉnh confidence.
+
+---
+
+## Phân công (Sprints)
+
+### Sprint 2 — 12/04 → 17/04/2026 (chuẩn bị demo 18/04)
 
 | Task | Người làm | Deadline | Trạng thái |
-|---|---|---|---|
-| | | | |
-```
+|------|-----------|----------|-------------|
+| Dựng FastAPI backend, viết logic tính thuế | Đức Anh | 16/04 | Đang làm |
+| Hoàn thiện CSV Parser (đọc revenue, fees) | Đức Anh | 16/04 | Đang làm |
+| Thiết kế Frontend: Dashboard 3 chỉ số, màn upload file/ảnh | Tuyết | 16/04 | Đang làm |
+| Tạo bộ test cases + mock JSON cho OCR | Trang | 16/04 | Đang làm |
+| Train & tinh chỉnh model OCR (FPT.AI) nhận diện total, date, confidence | Trang | 16/04 |  Đang làm |
+| Viết API cảnh báo ngưỡng 500tr (alert vàng) | Đức Anh | 16/04 | Đang làm |
+| Viết API trả về nội dung giải thích luật (Explain Tax hardcode) | Đức Anh | 16/04 | Đang làm |
+| Thiết kế Popup cảnh báo, Modal giải thích luật, Form sửa dữ liệu | Tuyết | 16/04 | Đang làm |
+| Logic so sánh CSV vs OCR (lệch >5tr → alert) + tính confidence | Đức Anh | 16/04 | Đang làm |
+| Tích hợp model OCR hoàn chỉnh vào pipeline | Đức Anh + Trang | 17/04 | Chờ OCR xong |
+| Viết API cập nhật thời gian thực (real‑time update) khi sửa số tiền | Đức Anh | 17/04 |  Chờ |
+| Kết nối Backend – Frontend (gọi API, hiển thị dữ liệu) | Đức Anh + Tuyết | 17/04 | Chờ |
+| Kiểm thử tích hợp (E2E) toàn bộ flow | Tuyết | 17/04 | Chờ |
 
-### Brainstorming
+### Sprint 3 — 17/04 → 18/04/2026 (hoàn thiện demo)
 
-```markdown
-### Brainstorm: [Chủ đề] — DD/MM/YYYY
+| Task | Người làm | Deadline | Trạng thái |
+|------|-----------|----------|-------------|
+| Tối ưu tốc độ OCR < 2 giây/ảnh | Trang | 17/04 |  Chờ |
+| Bàn giao Model/OCR service hoàn chỉnh để tích hợp | Trang | 17/04 | Chờ |
+| Hoàn thiện real‑time update + correction flow | Đức Anh | 17/04 | Chờ |
+| Chạy dress rehearsal demo (flow: upload → process → alert → explain → correct) | Cả nhóm | 17/04 | Chờ |
+| Viết script demo, chuẩn bị slide | Tuyết | 17/04 | Chờ |
+| **Demo trước mentor (thứ 7, 18/04)** | Cả nhóm | 18/04 | Chờ |
 
-**Câu hỏi:** ...
+---
+
+## Brainstorming
+
+### Brainstorm: Cách xử lý khi OCR nhận diện sai confidence thấp — 09/04/2025
+
+**Câu hỏi:** Người dùng upload ảnh mờ, OCR trả về confidence < 0.7. Làm thế nào để không làm gián đoạn trải nghiệm?
 
 **Các ý tưởng:**
-- Ý tưởng 1: ...
-- Ý tưởng 2: ...
+- **Ý tưởng 1:** Block luồng, yêu cầu upload ảnh khác. → Có thể gây khó chịu.
+- **Ý tưởng 2:** Hiển thị cảnh báo vàng + form nhập tay số tiền, người dùng tự sửa. → Mất tự động nhưng vẫn hoàn thành được.
+- **Ý tưởng 3:** Dùng model dự phòng (Tesseract) thử lại, nếu vẫn thấp thì mới fallback. → Tăng độ phức tạp.
 
-**Kết luận:** ...
-```
-
----
-
-## Ví dụ
-
-### [ADR-1] Dùng TypeScript thay vì Python — 30/03/2026
-
-**Bối cảnh:** Cả nhóm cần chọn 1 ngôn ngữ chính để xây dựng agent. Có 2 thành viên quen Python, 1 thành viên quen TypeScript.
-
-**Các lựa chọn đã xem xét:**
-- **Python**: Ecosystem ML tốt hơn, syntax đơn giản, thành viên quen hơn.
-- **TypeScript**: Type safety, dễ refactor khi project lớn, nhiều library AI mới ra bản TS trước.
-
-**Quyết định:** Chọn TypeScript vì project này focus vào agent architecture, không cần ML library nặng. Type safety sẽ giúp bắt lỗi sớm hơn khi codebase phình ra.
-
-**Hệ quả:** 2 thành viên Python cần học TypeScript cơ bản (ước tính 1 tuần). Sẽ không dùng được `langchain` Python trực tiếp.
+**Kết luận:** Chọn **ý tưởng 2** cho MVP. Khi confidence < 0.7, backend trả về `"requires_manual": true`. Frontend hiển thị form nhập tay với giá trị gợi ý từ OCR (nếu có). Người dùng xác nhận → gọi API update.
 
 ---
 
-### [ADR-2] Lưu conversation history bằng file JSON — 03/04/2026
+### Brainstorm: Những ngưỡng cảnh báo nào cần có trong MVP? — 10/04/2025
 
-**Bối cảnh:** Agent cần nhớ context giữa các lần chạy. Cần chọn storage.
-
-**Các lựa chọn đã xem xét:**
-- **In-memory array**: Đơn giản nhất nhưng mất khi restart.
-- **File JSON**: Persistent, không cần setup, dễ inspect bằng tay.
-- **SQLite**: Có thể query, tốt cho production nhưng overkill cho prototype.
-- **Redis**: Fast nhưng cần chạy thêm service.
-
-**Quyết định:** File JSON cho giai đoạn prototype. Thiết kế interface `MemoryStore` để sau này swap sang SQLite không cần sửa logic agent.
-
-**Hệ quả:** Không query được theo thời gian hay user. Chấp nhận được ở giai đoạn này.
-
----
-
-### Sprint 1 — 31/03 → 06/04/2026
-
-| Task | Người làm | Deadline | Trạng thái |
-|---|---|---|---|
-| Setup TypeScript project + CI | Văn A | 01/04 | ✅ Xong |
-| Implement agent loop cơ bản | Thị B | 02/04 | ✅ Xong |
-| Tool: `search_web` (Brave API) | Văn C | 03/04 | ✅ Xong |
-| Tool: `read_file`, `write_file` | Thị B | 05/04 | ✅ Xong |
-| Conversation memory (JSON) | Văn A | 06/04 | ✅ Xong |
-| README + setup docs | Văn C | 06/04 | ✅ Xong |
-
----
-
-### Sprint 2 — 07/04 → 13/04/2026
-
-| Task | Người làm | Deadline | Trạng thái |
-|---|---|---|---|
-| Fix infinite loop: thêm `max_iterations` | Thị B | 08/04 | 🔄 Đang làm |
-| Tool: `run_tests` (chạy pytest) | Văn C | 10/04 | ⏳ Chờ |
-| Sliding window memory | Văn A | 09/04 | ⏳ Chờ |
-| Demo prep + slides | Cả nhóm | 13/04 | ⏳ Chờ |
-
----
-
-### Brainstorm: Tính năng cho demo — 05/04/2026
-
-**Câu hỏi:** Demo tuần tới nên show gì để ấn tượng nhất trong 5 phút?
+**Câu hỏi:** Ngoài ngưỡng 500tr (thay đổi thuế suất) và lệch >5tr (Nghị định 181), có nên thêm cảnh báo ngưỡng 200tr (áp dụng từ 2026)?
 
 **Các ý tưởng:**
-- **Ý tưởng 1 (Văn A):** Cho agent đọc 1 file Python có bug, tự fix, rồi chạy test để verify. Trực quan, dễ hiểu.
-- **Ý tưởng 2 (Thị B):** Agent tự build 1 tính năng nhỏ từ mô tả bằng tiếng Việt. Show khả năng hiểu ngôn ngữ tự nhiên.
-- **Ý tưởng 3 (Văn C):** Agent review PR, comment vào từng dòng code có vấn đề. Gần với use case thực tế nhất.
+- Nên thêm để thể hiện tầm nhìn dài hạn, gây ấn tượng với mentor.
+- Dễ implement (chỉ thêm 1 rule), nhưng cần giải thích rõ trong UI rằng ngưỡng này có hiệu lực từ 2026.
+- Không nên, vì có thể gây nhầm lẫn cho người dùng hiện tại.
 
-**Pros/Cons:**
-| Ý tưởng | Pros | Cons |
-|---|---|---|
-| Fix bug | Dễ làm, chắc chắn chạy được | Ít "wow" hơn |
-| Build từ mô tả | Ấn tượng nhất | Có thể fail nếu prompt phức tạp |
-| Review PR | Thực tế, liên quan trực tiếp đến khóa học | Cần setup GitHub webhook |
-
-**Kết luận:** Chọn ý tưởng 1 (fix bug) cho demo chính vì đảm bảo. Nếu còn thời gian sẽ show thêm ý tưởng 2 như bonus.
+**Kết luận:** Thêm vào danh sách **Nice‑to‑have** (nếu kịp). Sẽ hiển thị với nhãn “Áp dụng từ 01/01/2026”. Quyết định ghi vào PRD.
 
 ---
 
-### Bug quan trọng: Tool call loop vô hạn — 04/04/2026
+## Bug quan trọng
 
-**Triệu chứng:** Agent gọi `search_web` liên tục không dừng khi tool trả về lỗi network.
+### Bug #1: CSV parser bị lỗi khi file có dấu phẩy phân cách hàng nghìn — 08/04/2025
 
-**Root cause:** Không có stop condition khi tool raise exception. Agent nhận `"error": "timeout"` nhưng interpret là cần thử lại.
+**Triệu chứng:** Người dùng upload CSV có số tiền dạng `"120,000,000"`, parser đọc thành `120` (dừng tại dấu phẩy).
 
-**Fix:** Thêm 2 điều kiện dừng:
-1. `max_iterations = 10` — hard stop sau 10 vòng
-2. Nếu tool trả về lỗi 3 lần liên tiếp → dừng và báo user
+**Root cause:** Dùng `csv.reader` mặc định, không xử lý định dạng số có dấu phẩy.
 
-**Code thay đổi:** `src/agent.ts` lines 45-67
+**Fix:** Thêm bước tiền xử lý: thay thế tất cả dấu phẩy bằng chuỗi rỗng trước khi chuyển sang `int`.  
+Code thay đổi: `src/csv_parser.py` dòng 23.
 
-**Học được:** Luôn thiết kế stop condition trước khi implement retry logic.
+**Học được:** Luôn kiểm tra định dạng số thực tế từ dữ liệu mẫu. Thêm unit test với nhiều biến thể.
+
+---
+
+### Bug #2: Alert lệch >5tr bị kích hoạt khi không có ảnh hóa đơn — 10/04/2025
+
+**Triệu chứng:** Chỉ upload CSV (không ảnh), hệ thống vẫn hiển thị alert “Lệch dữ liệu >5tr”.
+
+**Root cause:** Logic so sánh không kiểm tra sự tồn tại của `ocr_total`. Mặc định `ocr_total = 0` nếu không có ảnh, dẫn đến chênh lệch lớn.
+
+**Fix:** Thêm điều kiện: `if ocr_total is not None and abs(ocr_total - csv_revenue) > 5_000_000` thì mới báo alert. Nếu không có ảnh, bỏ qua alert lệch.
+
+**Học được:** Cần phân biệt rõ “không có dữ liệu” và “dữ liệu bằng 0”. Viết test case cho cả hai trường hợp.
+
+---
+
+## Ghi chú bổ sung
+
+- **Demo flow (thứ 7, 18/04)** :  
+  1. Upload ảnh hóa đơn hoặc CSV.  
+  2. OCR trích xuất tiền → Backend tính thuế.  
+  3. Nếu doanh thu ≥ 450tr (còn ≤50tr lên 1%) hoặc lệch >5tr → banner đỏ hiện lên.  
+  4. Người dùng bấm vào banner hoặc số thuế → popup giải thích luật (Thông tư 40).  
+  5. Nếu OCR sai, người dùng mở form sửa → real‑time cập nhật thuế.
+
+- **Liên kết tài liệu liên quan:**  
+  - [JOURNAL.md](./JOURNAL.md) – nhật ký tuần.  
+  - [PRD.md](./docs/prd.md) – chi tiết tính năng.  
+  - [System Architecture](./docs/system-architecture.md) – sơ đồ luồng dữ liệu.
