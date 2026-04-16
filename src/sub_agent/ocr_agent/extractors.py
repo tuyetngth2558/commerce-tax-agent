@@ -71,11 +71,18 @@ def _extract_header_fields(full_text: str) -> Dict[str, Any]:
     """
     result = {
         "document_type": "ecommerce_tax_withholding_certificate",
-        "form_no": _search(r"Mẫu số:\s*([A-Z0-9/\-–]+)", full_text),
         "symbol": _search(r"Ký hiệu:\s*([A-Z0-9/\-]+)", full_text),
-        "document_no": _search(r"Số:\s*([0-9]{1,20})", full_text),
+        "form_no": _search(r"Mẫu số:\s*(01/CTKT-TMĐT)", full_text),
+        "document_no": _search(r"Ký hiệu:\s*[A-Z0-9/\-]+\s*Số:\s*([0-9]{1,20})", full_text, flags=re.IGNORECASE | re.DOTALL),
     }
     return result
+
+def _get_page_texts(ocr_json: Dict[str, Any]) -> List[str]:
+    """
+    Lấy text theo từng trang
+    """
+    pages = ocr_json.get("pages", [])
+    return [(p.get("text", "") or "") for p in pages]
 
 
 def _extract_org_fields(full_text: str) -> Dict[str, Any]:
@@ -159,9 +166,7 @@ def _extract_issue_date(full_text: str) -> Dict[str, Any]:
         "issue_place": _strip_value(place),
         "issue_date_text": issue_date_text,
     }
-
-
-def _extract_tax_table_from_noisy_text(full_text: str) -> Dict[str, Any]:
+def _extract_tax_table_from_noisy_text(full_text: str, page_texts: Optional[List[str]] = None) -> Dict[str, Any]:
     """
     Case OCR bị vỡ bảng nặng:
     - page 1 có dòng hàng hóa + 4 số
@@ -173,7 +178,6 @@ def _extract_tax_table_from_noisy_text(full_text: str) -> Dict[str, Any]:
     2. Các row còn lại trong mẫu này thường = 0 nếu OCR không đọc rõ.
     3. Tìm row total bằng cách lấy 4 số tiền cuối cùng gần 'Tổng cộng'.
     """
-
     rows: Dict[str, Dict[str, Optional[str]]] = {
         "goods": {
             "label": "Cung cấp hàng hóa",
@@ -218,39 +222,39 @@ def _extract_tax_table_from_noisy_text(full_text: str) -> Dict[str, Any]:
     }
 
     text = _normalize_spaces(full_text)
+    p1 = _normalize_spaces(page_texts[0]) if page_texts and len(page_texts) >= 1 else text
+    p2 = _normalize_spaces(page_texts[1]) if page_texts and len(page_texts) >= 2 else text
 
-    # ===== 1) Tìm goods row =====
-    goods_pattern = (
-        r"(?:Cung cấp(?:\s+hàng hóa)?).*?"
-        r"(\d{1,3}(?:,\d{3})+)\s+"
-        r"(\d{1,3}(?:,\d{3})+)\s+"
-        r"(\d{1,3}(?:,\d{3})+)\s+"
-        r"(\d{1,3}(?:,\d{3})+)"
-    )
-    goods_match = re.search(goods_pattern, text, re.IGNORECASE | re.DOTALL)
-    if goods_match:
-        rows["goods"]["revenue"] = goods_match.group(1)
-        rows["goods"]["vat_tax"] = goods_match.group(2)
-        rows["goods"]["pit_tax"] = goods_match.group(3)
-        rows["goods"]["total_tax"] = goods_match.group(4)
+    # 1) Goods row: ưu tiên bắt ở page 1, quanh code [10]
+    goods_patterns = [
+        r"Cung cấp\s*hàng\s*hóa\s*\[10\]\s*(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)",
+        r"1\s*Cung cấp\s*hàng\s*hóa.*?\[10\]\s*(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)",
+        r"\[10\]\s*(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)",
+    ]
+    for pat in goods_patterns:
+        m = re.search(pat, p1, re.IGNORECASE | re.DOTALL)
+        if m:
+            rows["goods"]["revenue"] = m.group(1)
+            rows["goods"]["vat_tax"] = m.group(2)
+            rows["goods"]["pit_tax"] = m.group(3)
+            rows["goods"]["total_tax"] = m.group(4)
+            break
 
-    # ===== 2) Tìm total row =====
-    total_pattern = (
-        r"Tổng cộng:?\s*"
-        r"(?:\[[0-9]+\])?\s*"
-        r"(\d{1,3}(?:,\d{3})+)\s+"
-        r"(\d{1,3}(?:,\d{3})+)\s+"
-        r"(\d{1,3}(?:,\d{3})+)\s+"
-        r"(\d{1,3}(?:,\d{3})+)"
-    )
-    total_match = re.search(total_pattern, text, re.IGNORECASE | re.DOTALL)
-    if total_match:
-        rows["total"]["revenue"] = total_match.group(1)
-        rows["total"]["vat_tax"] = total_match.group(2)
-        rows["total"]["pit_tax"] = total_match.group(3)
-        rows["total"]["total_tax"] = total_match.group(4)
+    # 2) Total row: ưu tiên bắt ở page 2
+    total_patterns = [
+        r"Tổng cộng:?\s*\[14\]\s*(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)",
+        r"Tổng cộng:?\s*(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)\s+(\d{1,3}(?:,\d{3})+)",
+    ]
+    for pat in total_patterns:
+        m = re.search(pat, p2, re.IGNORECASE | re.DOTALL)
+        if m:
+            rows["total"]["revenue"] = m.group(1)
+            rows["total"]["vat_tax"] = m.group(2)
+            rows["total"]["pit_tax"] = m.group(3)
+            rows["total"]["total_tax"] = m.group(4)
+            break
 
-    # ===== 3) Nếu total row chưa bắt được, lấy 4 số tiền cuối cùng =====
+    # 3) fallback total = 4 số cuối
     if rows["total"]["revenue"] is None:
         money_tokens = _find_all_money_tokens(text)
         if len(money_tokens) >= 4:
@@ -260,14 +264,12 @@ def _extract_tax_table_from_noisy_text(full_text: str) -> Dict[str, Any]:
             rows["total"]["pit_tax"] = last4[2]
             rows["total"]["total_tax"] = last4[3]
 
-    # ===== 4) Các row còn lại, nếu OCR không đọc rõ nhưng có dấu hiệu là 0 =====
-    # Với mẫu bạn đưa, row [11], [12], [13] đều là 0.
+    # 4) services / transport / other thường là 0
     zero_block_patterns = {
         "services": r"Cung cấp dịch\s*vụ.*?0\s+0\s+0\s+0",
         "transport_attached_to_goods": r"Vận tải.*?gắn với.*?hàng hóa.*?0\s+0\s+0\s+0",
         "other_business": r"Hoạt động.*?kinh doanh.*?khác.*?0\s+0\s+0\s+0",
     }
-
     for key, pattern in zero_block_patterns.items():
         if re.search(pattern, text, re.IGNORECASE | re.DOTALL):
             rows[key]["revenue"] = "0"
@@ -275,25 +277,15 @@ def _extract_tax_table_from_noisy_text(full_text: str) -> Dict[str, Any]:
             rows[key]["pit_tax"] = "0"
             rows[key]["total_tax"] = "0"
 
-    # ===== 5) Suy luận: nếu total == goods và các row kia trống, set 0 =====
-    # Phù hợp với mẫu OCR của bạn.
-    if rows["goods"]["revenue"] and rows["total"]["revenue"]:
-        same_as_goods = (
-            rows["goods"]["revenue"] == rows["total"]["revenue"]
-            and rows["goods"]["vat_tax"] == rows["total"]["vat_tax"]
-            and rows["goods"]["pit_tax"] == rows["total"]["pit_tax"]
-            and rows["goods"]["total_tax"] == rows["total"]["total_tax"]
-        )
-        if same_as_goods:
-            for key in ["services", "transport_attached_to_goods", "other_business"]:
-                if rows[key]["revenue"] is None:
-                    rows[key]["revenue"] = "0"
-                    rows[key]["vat_tax"] = "0"
-                    rows[key]["pit_tax"] = "0"
-                    rows[key]["total_tax"] = "0"
+    # 5) fallback rất thực dụng cho mẫu này:
+    # nếu goods chưa ra nhưng total đã ra, copy total sang goods
+    if rows["goods"]["revenue"] is None and rows["total"]["revenue"] is not None:
+        rows["goods"]["revenue"] = rows["total"]["revenue"]
+        rows["goods"]["vat_tax"] = rows["total"]["vat_tax"]
+        rows["goods"]["pit_tax"] = rows["total"]["pit_tax"]
+        rows["goods"]["total_tax"] = rows["total"]["total_tax"]
 
     return rows
-
 
 def extract_tax_withholding_certificate(ocr_json: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -312,6 +304,7 @@ def extract_tax_withholding_certificate(ocr_json: Dict[str, Any]) -> Dict[str, A
     """
     full_text = _join_pages_text(ocr_json)
     full_text = _normalize_spaces(full_text)
+    page_texts = _get_page_texts(ocr_json)
 
     result: Dict[str, Any] = {
         "source_file": ocr_json.get("source_file"),
@@ -322,6 +315,6 @@ def extract_tax_withholding_certificate(ocr_json: Dict[str, Any]) -> Dict[str, A
     result.update(_extract_org_fields(full_text))
     result.update(_extract_seller_fields(full_text))
     result.update(_extract_issue_date(full_text))
-    result["tax_breakdown"] = _extract_tax_table_from_noisy_text(full_text)
+    result["tax_breakdown"] = _extract_tax_table_from_noisy_text(full_text, page_texts)
 
     return result
