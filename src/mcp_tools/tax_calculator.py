@@ -143,6 +143,31 @@ def run_tax_calculation(
     return result
 
 
+class TaxCalculatorMCP:
+    """
+    MCP Tool: Tính thuế VAT và CIT theo luật Việt Nam.
+
+    Tuân theo MiAI pattern — class với các method node cho LangGraph.
+    Wraps run_tax_calculation() thành 2 LangGraph nodes riêng biệt.
+    """
+
+    def calc_vat(self, state) -> dict:
+        """LangGraph node — tính VAT 10% trên tổng doanh thu."""
+        revenue = (state.get("financial_summary") or {}).get("total_revenue", 0.0)
+        print(f"\n🤖[Tax MCP] Tính VAT trên doanh thu: {revenue:,.0f} VND")
+        result = run_tax_calculation(tax_type="vat", amount=revenue, rate_type="standard")
+        print(f"✅[Tax MCP] VAT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
+        return {"vat_result": result}
+
+    def calc_cit(self, state) -> dict:
+        """LangGraph node — tính CIT 20% trên thu nhập chịu thuế."""
+        taxable = (state.get("financial_summary") or {}).get("taxable_income", 0.0)
+        print(f"\n🤖[Tax MCP] Tính CIT trên thu nhập chịu thuế: {taxable:,.0f} VND")
+        result = run_tax_calculation(tax_type="cit", amount=taxable, rate_type="standard")
+        print(f"✅[Tax MCP] CIT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
+        return {"cit_result": result}
+
+
 def get_schema() -> dict:
     """Return the MCP tool schema (for registration with the main agent)."""
     return {
