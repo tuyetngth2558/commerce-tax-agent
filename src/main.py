@@ -515,7 +515,7 @@ if __name__ == "__main__":
 
     # Lọc positional args (bỏ qua flags --xxx)
     pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    _image   = pos_args[0] if len(pos_args) > 0 else "invoice_001.jpg"
+    _image   = pos_args[0] if len(pos_args) > 0 else "data_test/pdf/000601_Nguyễn_Văn_Hùng.pdf"
     _csv     = pos_args[1] if len(pos_args) > 1 else "transactions_jan.csv"
 
     final = main(image_path=_image, csv_path=_csv, use_streaming=_stream)

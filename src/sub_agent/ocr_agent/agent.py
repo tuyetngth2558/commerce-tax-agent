@@ -1,49 +1,87 @@
-from extractors import extract_tax_withholding_certificate
-from normalizers import normalize_tax_withholding_certificate
-from validators import validate_tax_withholding_certificate
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from src.sub_agent.ocr_agent.pipeline import run_pipeline
 
 
 class OCRAgent:
-    def run(self, ocr_json: dict):
-        """
-        ocr_json có dạng:
-        {
-            "source_file": "...",
-            "pages": [
-                {"image": "...", "text": "..."},
-                {"image": "...", "text": "..."}
-            ]
-        }
-        """
+    """
+    OCR worker cho LangGraph pipeline.
+    Nhận image_path từ state, chạy OCR pipeline, rồi map output
+    về format mà aggregate_node trong main.py đang dùng.
+    """
 
-        doc_type = self._detect_doc_type_from_ocr_json(ocr_json)
+    def run(self, state: dict[str, Any]) -> dict:
+        pdf_path = state.get("image_path")
+        if not pdf_path:
+            return {"errors": ["Thiếu image_path cho OCR worker."]}
 
-        if doc_type == "tax_withholding_certificate":
-            extracted = extract_tax_withholding_certificate(ocr_json)
-            normalized = normalize_tax_withholding_certificate(extracted)
-            validation = validate_tax_withholding_certificate(normalized)
-        else:
-            normalized = {"source_file": ocr_json.get("source_file")}
-            validation = {
-                "is_valid": False,
-                "warnings": ["unknown doc type"]
+        pdf_path = Path(pdf_path)
+
+        if not pdf_path.exists():
+            return {"errors": [f"Không tìm thấy file: {pdf_path}"]}
+
+        if pdf_path.suffix.lower() != ".pdf":
+            return {
+                "errors": [
+                    f"OCR pipeline hiện chỉ hỗ trợ PDF, nhưng nhận được: {pdf_path.name}"
+                ]
             }
 
-        return {
-            "doc_type": doc_type,
-            "fields": normalized,
-            "warnings": validation["warnings"],
-            "is_valid": validation["is_valid"],
-        }
+        try:
+            result = run_pipeline(pdf_path)
 
-    def _detect_doc_type_from_ocr_json(self, ocr_json: dict) -> str:
-        pages = ocr_json.get("pages", [])
-        full_text = "\n".join([(p.get("text", "") or "") for p in pages]).lower()
+            fields = result.get("fields", {})
+            warnings = result.get("warnings", [])
 
-        if "chứng từ khấu trừ thuế" in full_text and "thương mại điện tử" in full_text:
-            return "tax_withholding_certificate"
+            tax_breakdown = fields.get("tax_breakdown") or {}
+            total_block = tax_breakdown.get("total") or {}
+            goods_block = tax_breakdown.get("goods") or {}
+            services_block = tax_breakdown.get("services") or {}
+            transport_block = tax_breakdown.get("transport_attached_to_goods") or {}
+            other_block = tax_breakdown.get("other_business") or {}
 
-        if "hóa đơn" in full_text or "invoice" in full_text:
-            return "invoice"
+            worker_result = {
+                "source": "image_ocr",
+                "data": {
+                    "vendor": fields.get("withholding_org_name") or "N/A",
+                    "seller_name": fields.get("seller_name") or "N/A",
+                    "seller_tax_code": fields.get("seller_tax_code") or "N/A",
+                    "invoice_number": fields.get("document_no") or "N/A",
+                    "date": fields.get("issue_date") or "N/A",
+                    "subtotal": float(total_block.get("revenue") or 0),
+                    "vat_amount": float(total_block.get("vat_tax") or 0),
+                    "total": float(total_block.get("revenue") or 0),
+                    "currency": "VND",
+                    "items": [
+                        {
+                            "description": "Cung cấp hàng hóa",
+                            "amount": float(goods_block.get("revenue") or 0),
+                        },
+                        {
+                            "description": "Cung cấp dịch vụ",
+                            "amount": float(services_block.get("revenue") or 0),
+                        },
+                        {
+                            "description": "Vận tải, dịch vụ gắn với hàng hóa",
+                            "amount": float(transport_block.get("revenue") or 0),
+                        },
+                        {
+                            "description": "Hoạt động kinh doanh khác",
+                            "amount": float(other_block.get("revenue") or 0),
+                        },
+                    ],
+                    "raw_fields": fields,
+                    "is_valid": result.get("is_valid", False),
+                },
+            }
 
-        return "unknown"
+            return {
+                "worker_results": [worker_result],
+                "errors": warnings,
+            }
+
+        except Exception as exc:
+            return {"errors": [f"OCR worker lỗi: {exc}"]}
