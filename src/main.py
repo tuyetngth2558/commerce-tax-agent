@@ -1,27 +1,10 @@
-# main.py
-# Workflow tài chính đa agent — theo cấu trúc MiAI_System_Log_Agent
-#
-# Kiến trúc:
-#   AgentState (agentState.py)   ← shared TypedDict state
-#       ↓
-#   main.py:
-#     [1] Init LLM + agents
-#     [2] Define nodes   (wrapper → agent.run / tax_mcp.calc_*)
-#     [3] Define routing (route_to_workers / route_after_aggregate / route_after_vat)
-#     [4] build_graph()  (nhận node + routing functions làm param, như MiAI)
-#     [5] synthesize_with_llm()
-#     [6] main()
-#
-# Chạy:
-#   python -m src.main
-#   python -m src.main invoice_001.jpg transactions_jan.csv
-#   python -m src.main invoice_001.jpg transactions_jan.csv --stream
-#   python -m src.main --diagram
+
 
 import os
 import sys
 import uuid
 import logging
+from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
@@ -45,7 +28,7 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────────────────────────
 
 ocr_agent = OCRAgent()        # Sub-agent 1: trích xuất hóa đơn từ ảnh
-csv_agent = CSVAgent()        # Sub-agent 2: phân loại + tổng số từ file CSV
+csv_agent = CSVAgent()        # Sub-agent 2: trích xuất file csv
 tax_mcp   = TaxCalculatorMCP()  # MCP Tool: tính VAT + CIT
 
 
@@ -108,19 +91,41 @@ def aggregate_node(state: AgentState) -> dict:
                 "totals":         result.get("totals", {}),
             }
 
-        elif source == "csv_extractor":    # backward compat
-            data          = result.get("data", {})
-            stat          = data.get("summary", {})
-            expense_total = 0.0
-            for col in ("amount", "total", "unit_price"):
+        elif source == "csv_extractor":
+            data = result.get("data", {})
+            stat = data.get("summary", {})
+
+            # Cột ưu tiên cho doanh thu (revenue)
+            _REVENUE_COLS  = ("revenue_raw", "revenue", "sales", "doanh_thu")
+            # Cột ưu tiên cho chi phí (expense)
+            _EXPENSE_COLS  = ("amount", "total", "unit_price", "platform_fees",
+                              "refunds", "expense", "chi_phi")
+
+            revenue_total = 0.0
+            for col in _REVENUE_COLS:
                 if col in stat:
-                    expense_total = float(stat[col].get("sum", 0))
+                    revenue_total = float(stat[col].get("sum", 0))
                     break
+
+            expense_total = 0.0
+            for col in _EXPENSE_COLS:
+                if col in stat:
+                    expense_total += float(stat[col].get("sum", 0))
+
+            # Nếu không tìm được cột doanh thu, dùng cột số lớn nhất làm revenue
+            if revenue_total == 0.0 and stat:
+                revenue_total = max(
+                    (float(v.get("sum", 0)) for v in stat.values()),
+                    default=0.0,
+                )
+
+            summary["total_revenue"]  += revenue_total
             summary["total_expenses"] += expense_total
             summary["csv_detail"] = {
                 "row_count":   data.get("row_count", 0),
                 "columns":     data.get("headers", []),
                 "expense_sum": expense_total,
+                "totals": {col: v.get("sum", 0) for col, v in stat.items()},
             }
 
     summary["taxable_income"] = summary["total_revenue"] - summary["total_expenses"]
@@ -226,10 +231,6 @@ def build_graph(
     return workflow.compile(checkpointer=checkpointer)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 6. LLM SYNTHESIS — dùng openai thuần, không qua LangChain
-# ─────────────────────────────────────────────────────────────────────────────
-
 def _build_prompt(result: dict[str, Any]) -> str:
     """Xây dựng prompt từ pipeline result để gửi LLM."""
     summary = result.get("financial_summary", {})
@@ -268,16 +269,20 @@ def _build_prompt(result: dict[str, Any]) -> str:
 
     csv_block = ""
     if csv:
-        cols    = ", ".join(csv.get("columns") or [])
-        totals  = "\n".join(
+        cols   = ", ".join(csv.get("columns") or [])
+        totals = "\n".join(
             f"      • {col}: {fmt(val)}"
             for col, val in (csv.get("totals") or {}).items()
         )
+        clf_lines = ""
+        if clf:
+            clf_lines = (
+                f"  Phân loại LLM  : {clf.get('label_vn', 'N/A')} [{clf.get('confidence', '?')}]\n"
+                f"  Lý do          : {clf.get('reasoning', 'N/A')}\n"
+            )
         csv_block = f"""
 [KẾT QUẢ CSV — FILE GIAO DỊCH]
-  Phân loại LLM  : {clf.get('label_vn', 'N/A')} [{clf.get('confidence', '?')}]
-  Lý do          : {clf.get('reasoning', 'N/A')}
-  Số dòng        : {csv.get('row_count', 0)}
+{clf_lines}  Số dòng        : {csv.get('row_count', 0)}
   Các cột        : {cols}
   Tổng cột số:
 {totals}
@@ -366,12 +371,20 @@ def main(
     """
     Hàm tổng quát: khởi tạo pipeline → chạy → tổng hợp LLM → trả kết quả.
 
+    csv_path là BẮT BUỘC — pipeline không chạy nếu không có file CSV thực.
+    image_path là TÙY CHỌN — nếu có thì chạy OCR song song với CSV.
+
     Bước 1: Chạy LangGraph (invoke hoặc stream)
     Bước 2: Đọc lịch sử checkpoint
     Bước 3: LLM tổng hợp báo cáo Markdown
     """
-    if not image_path and not csv_path:
-        raise ValueError("Cần cung cấp ít nhất image_path hoặc csv_path.")
+    if not csv_path:
+        raise ValueError("csv_path là bắt buộc. Vui lòng cung cấp file CSV.")
+    if not Path(csv_path).is_file():
+        raise FileNotFoundError(f"File CSV không tìm thấy: '{csv_path}'")
+    if image_path and not Path(image_path).is_file():
+        logger.warning("[Main] Không tìm thấy ảnh '%s' — bỏ qua OCR.", image_path)
+        image_path = None
 
     # ── Checkpoint (MemorySaver mặc định, per-run) ───────────────────────────
     checkpointer = MemorySaver()
@@ -513,10 +526,59 @@ if __name__ == "__main__":
     _stream  = "--stream"  in sys.argv
     _diagram = "--diagram" in sys.argv
 
-    # Lọc positional args (bỏ qua flags --xxx)
-    pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    _image   = pos_args[0] if len(pos_args) > 0 else "invoice_001.jpg"
-    _csv     = pos_args[1] if len(pos_args) > 1 else "transactions_jan.csv"
+    # ── Diagram mode: không cần file input ──────────────────────────────────
+    if _diagram:
+        _tmp_app = build_graph(
+            ocr_node, csv_node, aggregate_node,
+            calc_vat_node, calc_cit_node,
+            route_to_workers, route_after_aggregate, route_after_vat,
+        )
+        _mermaid = _tmp_app.get_graph().draw_mermaid()
+
+        # Xuất ra console
+        print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
+        print(_mermaid)
+
+        # Xuất ra file graph_diagram.md
+        _diagram_path = Path(__file__).parent.parent / "graph_diagram.md"
+        _diagram_path.write_text(
+            f"# Multi-Agent Financial Pipeline — Graph Diagram\n\n"
+            f"```mermaid\n{_mermaid}\n```\n",
+            encoding="utf-8",
+        )
+        print(f"\n✅ Diagram đã lưu vào: {_diagram_path}")
+        sys.exit(0)
+
+    # ── Auto-detect file type từ extension trong args ────────────────────────
+    _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+    _image: Optional[str] = None
+    _csv:   Optional[str] = None
+
+    for arg in sys.argv[1:]:
+        if arg.startswith("--"):
+            continue
+        ext = Path(arg).suffix.lower()
+        if ext == ".csv":
+            _csv = arg
+        elif ext in _IMAGE_EXTS:
+            _image = arg
+
+    # ── CSV là BẮT BUỘC — hỏi vòng lặp cho đến khi có file hợp lệ ──────────
+    while not _csv or not Path(_csv).is_file():
+        if _csv and not Path(_csv).is_file():
+            print(f"  ⚠  Không tìm thấy file: '{_csv}'")
+        _csv = input("📂 Nhập đường dẫn file CSV (bắt buộc): ").strip()
+        if not _csv:
+            print("  ⚠  Đường dẫn không được để trống.")
+            _csv = None
+
+    # ── Ảnh hóa đơn là TÙY CHỌN ─────────────────────────────────────────────
+    if not _image:
+        _inp = input("📷 Nhập đường dẫn ảnh hóa đơn (Enter để bỏ qua): ").strip()
+        if _inp and Path(_inp).is_file():
+            _image = _inp
+        elif _inp:
+            print(f"  ⚠  Không tìm thấy ảnh '{_inp}' — bỏ qua OCR.")
 
     final = main(image_path=_image, csv_path=_csv, use_streaming=_stream)
     _print_output(final)
@@ -534,6 +596,3 @@ if __name__ == "__main__":
             keys   = [k for k, v in h.values.items() if v is not None]
             print(f"  step {step:>2} | {status:20s} | {keys}")
 
-    if _diagram:
-        print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
-        print(final["app"].get_graph().draw_mermaid())
