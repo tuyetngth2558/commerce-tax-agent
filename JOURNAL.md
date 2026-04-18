@@ -8,7 +8,7 @@ Ghi lại hành trình xây dựng sản phẩm mỗi tuần — những gì đ�
 
 ## Template
 
-```markdown
+
 ### WEEKLY UPDATE
 ## TUẦN 1 - 03/04/2026
 Thành viên: Tuyết Nguyễn, Nguyễn Thị Thùy Trang, Trịnh Đức Anh
@@ -92,6 +92,97 @@ Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đ�
 | Tool | Dùng để làm gì | Kết quả |
 | ---- | ------ | ------- |
 | Claude Code  | Thiết kế Sliding Window Memory và review code cho các Agent Tool chuyên biệt. | Phát hiện các edge case khi tool thuế throw exception, giúp hệ thống không bị crash.                    |
+
+
+## TUẦN 3 - 17/04/2026
+
+**Thành viên:** Nguyễn Thị Tuyết, Nguyễn Thị Thùy Trang, Trịnh Đức Anh
+
+### Đã làm
+
+**Hoàn thiện UI/UX Core (Tuyết):**
+- Dựng xong bộ khung Frontend chuyên nghiệp (Next.js/Tailwind CSS) gồm:
+  - Dashboard 3 chỉ số vàng  
+  - Màn hình Upload kéo thả  
+  - Hệ thống Modal/Popup cảnh báo rủi ro  
+- Tích hợp thành công:
+  - Biểu đồ phân tích (Recharts)  
+  - Form chỉnh sửa dữ liệu để chuẩn hóa kết quả từ Agent  
+
+**Nâng cấp Kiến trúc Multi-agent (Đức Anh):**
+- Chuyển đổi hệ thống sang kiến trúc Multi-agent sử dụng LangGraph:
+  - Quản lý trạng thái (state)  
+  - Điều phối luồng (orchestration) giữa các Agent (Tax Agent, Financial Agent)  
+- Chốt:
+  - Danh sách API Endpoints  
+  - Cấu trúc dữ liệu JSON đồng nhất giữa FE và BE  
+- Cho phép “thông luồng” dữ liệu thật  
+
+**Tối ưu hóa Pipeline OCR (Trang):**
+- Thay đổi chiến lược kỹ thuật:
+  - Chuyển từ Model Open Source sang API OCR chuyên dụng  
+  - Ưu tiên tính ổn định cho MVP  
+- Xây dựng cơ chế:
+  - Phân loại chứng từ (Classification) trước khi trích xuất  
+  → Tăng độ chính xác Data Input  
+
+**Phát triển Core Logic:**
+- Hoàn thiện:
+  - Tax Logic Tool  
+  - Hệ thống Rule-base cho các trường hợp thuế hộ kinh doanh trên Shopee:
+    - Phí sàn  
+    - Hoàn hàng  
+    - Khấu trừ tại nguồn  
+
+**Chuẩn bị Demo Final:**
+- Hoàn thiện:
+  - Slide tóm tắt kiến trúc  
+  - Kịch bản Live Demo  
+- Trình bày tính năng:
+  - *Real-time Compliance*  
+
+---
+
+### Kế hoạch tuần tới
+
+- Mở rộng Scope dựa trên:
+  - Nhận xét của Mentor  
+  - Idea của team  
+- Chuẩn hóa:
+  - Tập dữ liệu pháp lý (Markdown)  
+  → Phục vụ hệ thống RAG trích dẫn bằng chứng  
+
+---
+
+### Khó khăn hiện tại
+
+**Hạ tầng API quốc tế:**
+- Việc đăng ký thẻ thanh toán quốc tế để duy trì API Key (OCR/LLM) đôi khi bị gián đoạn  
+
+**Độ phức tạp nghiệp vụ:**
+- Quy tắc thuế TMĐT:
+  - Thay đổi liên tục  
+  - Có nhiều nhánh phức tạp (miễn giảm, truy thu)  
+- Yêu cầu:
+  - Rule-base phải cập nhật liên tục  
+  - Kiểm thử cực kỳ chặt chẽ  
+
+**Tối ưu hóa trải nghiệm:**
+- Xử lý Loading state khi Agent chạy nhiều tác vụ:
+  - OCR + Cross-check + RAG  
+- Cần tinh chỉnh để:
+  - Tránh cảm giác chậm cho người dùng  
+
+### AI tool đã dùng
+
+| Tool  | Dùng để làm gì | Kết quả |
+|-------|---------------|--------|
+| Cusor | Review các hàm tính toán thuế phức tạp | Xây dựng tool tính thuế |
+| Cusor | Phát triển nhanh các Component UI Dashboard và xử lý Data Mapping cho API | Tiết kiệm 50% thời gian code giao diện, giúp chuyển đổi từ Mock data sang Real data nhanh chóng |
+
+
+
+
 
 ### Đã làm
 -
