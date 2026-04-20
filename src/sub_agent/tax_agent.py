@@ -1,5 +1,5 @@
 """
-MCP Tool: Tax Calculator
+Tax Agent: Tax Calculator
 Calculates Vietnamese taxes — VAT, corporate income tax (CIT), personal income tax (PIT).
 """
 
@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import logging
 from typing import Optional
+
+from ..agentState import AgentState
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +123,7 @@ def run_tax_calculation(
     Returns:
         Dict containing tax type, rate, amounts, and breakdown.
     """
-    logger.info("[TaxCalculatorMCP] tax_type=%s amount=%s", tax_type, f"{amount:,.0f}")
+    logger.info("[TaxAgent] tax_type=%s amount=%s", tax_type, f"{amount:,.0f}")
 
     key = tax_type.lower().strip()
 
@@ -139,37 +141,74 @@ def run_tax_calculation(
             )
         }
 
-    logger.info("[TaxCalculatorMCP] Result: %s", result)
+    logger.info("[TaxAgent] Result: %s", result)
     return result
 
 
-class TaxCalculatorMCP:
+class TaxAgent:
     """
-    MCP Tool: Tính thuế VAT và CIT theo luật Việt Nam.
+    Tax sub-agent: Tính thuế VAT và CIT theo luật Việt Nam.
 
-    Tuân theo MiAI pattern — class với các method node cho LangGraph.
-    Wraps run_tax_calculation() thành 2 LangGraph nodes riêng biệt.
+    Tuân theo MiAI pattern với interface `run(state) -> dict`.
+    Đồng thời giữ các method node `calc_vat`/`calc_cit` cho tương thích luồng hiện tại.
     """
 
     def calc_vat(self, state) -> dict:
         """LangGraph node — tính VAT 10% trên tổng doanh thu."""
         revenue = (state.get("financial_summary") or {}).get("total_revenue", 0.0)
-        print(f"\n🤖[Tax MCP] Tính VAT trên doanh thu: {revenue:,.0f} VND")
+        revenue = _safe_float(revenue, 0.0)
+        logger.info("[TaxAgent] Tính VAT trên doanh thu: %s VND", f"{revenue:,.0f}")
         result = run_tax_calculation(tax_type="vat", amount=revenue, rate_type="standard")
-        print(f"✅[Tax MCP] VAT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
+        logger.info("[TaxAgent] VAT phải nộp: %s VND", f"{result.get('tax_amount', 0):,.0f}")
         return {"vat_result": result}
 
-    def calc_cit(self, state) -> dict:
+    def calc_cit(self, state: AgentState) -> dict:
         """LangGraph node — tính CIT 20% trên thu nhập chịu thuế."""
         taxable = (state.get("financial_summary") or {}).get("taxable_income", 0.0)
-        print(f"\n🤖[Tax MCP] Tính CIT trên thu nhập chịu thuế: {taxable:,.0f} VND")
+        taxable = _safe_float(taxable, 0.0)
+        logger.info("[TaxAgent] Tính CIT trên thu nhập chịu thuế: %s VND", f"{taxable:,.0f}")
         result = run_tax_calculation(tax_type="cit", amount=taxable, rate_type="standard")
-        print(f"✅[Tax MCP] CIT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
+        logger.info("[TaxAgent] CIT phải nộp: %s VND", f"{result.get('tax_amount', 0):,.0f}")
         return {"cit_result": result}
+
+    def run(self, state: AgentState) -> dict:
+        """
+        Chuẩn sub-agent: nhận AgentState và trả về state patch.
+        Tự tính VAT/CIT nếu có số liệu phù hợp trong financial_summary.
+        """
+        financial_summary = state.get("financial_summary") or {}
+        if not financial_summary:
+            return {"errors": ["TaxAgent: thiếu financial_summary trong state."]}
+
+        patch: dict = {}
+        revenue = _safe_float(financial_summary.get("total_revenue"), 0.0)
+        taxable_income = _safe_float(financial_summary.get("taxable_income"), 0.0)
+
+        if revenue > 0:
+            patch.update(self.calc_vat(state))
+        if taxable_income > 0:
+            patch.update(self.calc_cit(state))
+
+        if not patch:
+            patch["errors"] = ["TaxAgent: không có dữ liệu doanh thu/thu nhập chịu thuế hợp lệ để tính thuế."]
+        return patch
+
+
+class TaxCalculatorMCP(TaxAgent):
+    """Backward-compatible alias for previous class name."""
+
+
+def _safe_float(value: object, default: float = 0.0) -> float:
+    try:
+        if value is None:
+            return default
+        return float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return default
 
 
 def get_schema() -> dict:
-    """Return the MCP tool schema (for registration with the main agent)."""
+    """Return the tax agent schema (for registration with the main agent)."""
     return {
         "name": "tax_calculator",
         "description": (

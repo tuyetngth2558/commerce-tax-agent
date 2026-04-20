@@ -1,24 +1,3 @@
-"""
-CSV Sub-Agent
-
-Nhiệm vụ duy nhất: đọc file CSV → trích xuất dữ liệu → trả output có cấu trúc
-để aggregate_node trong main.py tổng hợp vào financial_summary rồi tính thuế.
-
-Output trả về (worker_results):
-    {
-      "source":   "csv_extractor",
-      "csv_path": "...",
-      "data": {
-        "headers":   [...],
-        "rows":      [...],
-        "row_count": N,
-        "summary": {
-          "<tên_cột>": {"count": N, "sum": X, "min": Y, "max": Z, "avg": A}
-        }
-      }
-    }
-"""
-
 from __future__ import annotations
 
 import csv
@@ -34,6 +13,18 @@ from langgraph.graph import StateGraph, START, END
 from ..agentState import AgentState
 
 logger = logging.getLogger(__name__)
+
+_CSV_OUTPUT_FIELDS = (
+    "seller_id",
+    "period",
+    "industry",
+    "platform_name",
+    "revenue_raw",
+    "platform_fees",
+    "refunds",
+)
+
+_CSV_NUMERIC_FIELDS = {"revenue_raw", "platform_fees", "refunds"}
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -93,12 +84,11 @@ def _parse_node(state: CSVAgentState) -> dict:
 
 
 def _summarize_node(state: CSVAgentState) -> dict:
-    """Node 3 — Tính count/sum/min/max/avg cho từng cột số."""
-    headers = state.get("headers") or []
+    """Node 3 — Chỉ tính summary cho 3 cột số chuẩn schema."""
     rows    = state.get("rows")    or []
 
     summary: dict[str, dict] = {}
-    for col in headers:
+    for col in _CSV_NUMERIC_FIELDS:
         values: list[float] = []
         for row in rows:
             try:
@@ -123,14 +113,15 @@ def _summarize_node(state: CSVAgentState) -> dict:
 def _build_result_node(state: CSVAgentState) -> dict:
     """Node 4 — Đóng gói output cuối trả về cho aggregate_node."""
     rows    = state.get("rows")    or []
+    normalized_rows = [_normalize_csv_row(r) for r in rows]
     result  = {
         "source":   "csv_extractor",
         "csv_path": state["csv_path"],
         "data": {
-            "headers":   state.get("headers") or [],
-            "rows":      rows,
+            "headers":   list(_CSV_OUTPUT_FIELDS),
             "row_count": len(rows),
             "summary":   state.get("summary") or {},
+            "records":   normalized_rows,
         },
     }
     logger.info("[CSVAgent] Hoàn thành — %d dòng", len(rows))
@@ -141,6 +132,34 @@ def _as_num(v: float) -> int | float:
     """Trả int nếu là số nguyên, float nếu có phần thập phân."""
     r = round(v, 2)
     return int(r) if r == int(r) else r
+
+
+def _normalize_csv_row(row: dict) -> dict:
+    """
+    Chuẩn hóa mỗi dòng CSV theo field.md (CSV doanh thu).
+    Field thiếu/blank sẽ trả về 'N/A'.
+    """
+    out: dict = {}
+    for field in _CSV_OUTPUT_FIELDS:
+        raw = row.get(field)
+        if raw is None or str(raw).strip() == "":
+            out[field] = "N/A"
+            continue
+
+        if field in _CSV_NUMERIC_FIELDS:
+            parsed = _to_number(raw)
+            out[field] = parsed if parsed is not None else "N/A"
+        else:
+            out[field] = str(raw).strip()
+    return out
+
+
+def _to_number(v) -> Optional[int | float]:
+    try:
+        n = float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+    return int(n) if n.is_integer() else round(n, 2)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -185,6 +204,9 @@ def _build_csv_graph():
     return g.compile()
 
 
+_CSV_GRAPH = _build_csv_graph()
+
+
 # ════════════════════════════════════════════════════════════════════════════
 # 5. CSVAgent — interface duy nhất được main.py gọi
 # ════════════════════════════════════════════════════════════════════════════
@@ -195,18 +217,15 @@ class CSVAgent:
 
     main.py gọi:  csv_agent.run(state)  →  {"worker_results": [result]}
     aggregate_node đọc worker_results  →  financial_summary
-    TaxCalculatorMCP tính thuế         ←  financial_summary
+    TaxAgent tính thuế                 ←  financial_summary
     """
 
     def run(self, state: AgentState) -> dict:
         csv_path = state.get("csv_path") or ""
-        print(f"\n🤖[CSV Agent] Xử lý: {csv_path}")
-
         if not csv_path:
             return {"errors": ["CSVAgent: thiếu csv_path trong state."]}
 
-        app = _build_csv_graph()
-        final: CSVAgentState = app.invoke({
+        final: CSVAgentState = _CSV_GRAPH.invoke({
             "csv_path": csv_path,
             "raw_csv":  None,
             "filename": None,
@@ -221,94 +240,11 @@ class CSVAgent:
         result = final.get("result") or {
             "source":   "csv_extractor",
             "csv_path": csv_path,
-            "data":     {"headers": [], "rows": [], "row_count": 0, "summary": {}},
+            "data":     {"headers": [], "row_count": 0, "summary": {}, "records": []},
         }
 
         if errors:
             logger.warning("[CSVAgent] Lỗi: %s", errors)
-            print(f"⚠️ [CSV Agent] {errors[0]}")
             return {"errors": errors, "worker_results": [result]}
 
-        data = result["data"]
-        print(f"✅[CSV Agent] {data['row_count']} dòng | {len(data['summary'])} cột số")
         return {"worker_results": [result]}
-
-
-# ════════════════════════════════════════════════════════════════════════════
-# 6. Test CLI — python -m src.sub_agent.csv_agent <file.csv>
-# ════════════════════════════════════════════════════════════════════════════
-
-if __name__ == "__main__":
-    import json
-    import sys
-
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-
-    if sys.platform == "win32":
-        sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-
-    if len(sys.argv) < 2:
-        print("Cách dùng: python -m src.sub_agent.csv_agent <đường_dẫn_file.csv>")
-        sys.exit(1)
-
-    # Chạy trực tiếp qua graph (không qua AgentState)
-    _csv_path = sys.argv[1]
-    _app      = _build_csv_graph()
-    _final: CSVAgentState = _app.invoke({
-        "csv_path": _csv_path,
-        "raw_csv":  None,
-        "filename": None,
-        "headers":  None,
-        "rows":     None,
-        "summary":  None,
-        "result":   None,
-        "errors":   [],
-    })
-
-    _errors = [e for e in (_final.get("errors") or []) if e]
-    _result = _final.get("result")
-
-    wide = "=" * 65
-    sep  = "-" * 65
-
-    print("\n" + wide)
-    print("  CSV SUB-AGENT — Test Output")
-    print(wide)
-
-    if _errors:
-        print("\n  ❌ Lỗi:")
-        for e in _errors:
-            print(f"     • {e}")
-        sys.exit(1)
-
-    if not _result:
-        print("  ❌ Không có kết quả.")
-        sys.exit(1)
-
-    _data    = _result["data"]
-    _summary = _data.get("summary", {})
-
-    print(f"\n  File     : {_result['csv_path']}")
-    print(f"  Số dòng  : {_data['row_count']}")
-    print(f"  Cột      : {', '.join(_data['headers'])}")
-
-    if _summary:
-        print(f"\n{sep}")
-        print("  Thống kê cột số:")
-        print(f"  {'Cột':<22} {'count':>6} {'sum':>15} {'min':>12} {'max':>12} {'avg':>12}")
-        print("  " + "-" * 72)
-        for col, stat in _summary.items():
-            print(
-                f"  {col:<22} {stat['count']:>6} "
-                f"{stat['sum']:>15,} "
-                f"{stat['min']:>12,} "
-                f"{stat['max']:>12,} "
-                f"{stat['avg']:>12,}"
-            )
-    else:
-        print("\n  ⚠  Không có cột số nào.")
-
-    print(f"\n{sep}")
-    print("  JSON Output (format test.txt):")
-    print(json.dumps(_result, ensure_ascii=False, indent=2))
-    print(wide + "\n")

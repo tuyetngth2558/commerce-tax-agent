@@ -17,7 +17,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from .agentState import AgentState
 from .sub_agent.ocr_agent import OCRAgent
 from .sub_agent.csv_agent import CSVAgent
-from .mcp_tools.tax_calculator import TaxCalculatorMCP
+from .sub_agent.tax_agent import TaxAgent
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -27,13 +27,13 @@ logger = logging.getLogger(__name__)
 # 2. INIT AGENTS
 # ─────────────────────────────────────────────────────────────────────────────
 
-ocr_agent = OCRAgent()        # Sub-agent 1: trích xuất hóa đơn từ ảnh
-csv_agent = CSVAgent()        # Sub-agent 2: trích xuất file csv
-tax_mcp   = TaxCalculatorMCP()  # MCP Tool: tính VAT + CIT
+ocr_agent = OCRAgent()          # Sub-agent 1: trích xuất hóa đơn từ ảnh
+csv_agent = CSVAgent()          # Sub-agent 2: trích xuất file csv
+tax_agent = TaxAgent()  # Sub-agent 3: tính VAT + CIT
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 3. DEFINE NODES (wrappers → agent.run / tax_mcp.calc_*)
+# 3. DEFINE NODES (wrappers → agent.run / tax_agent.calc_*)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def ocr_node(state: AgentState) -> dict:
@@ -42,6 +42,16 @@ def ocr_node(state: AgentState) -> dict:
 
 def csv_node(state: AgentState) -> dict:
     return csv_agent.run(state)
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    """Convert value to float safely; return default when invalid."""
+    try:
+        if value is None:
+            return default
+        return float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return default
 
 
 def aggregate_node(state: AgentState) -> dict:
@@ -65,30 +75,22 @@ def aggregate_node(state: AgentState) -> dict:
         source = result.get("source", "")
 
         if source == "image_ocr":
-            data     = result.get("data", {})
-            subtotal = float(data.get("subtotal", 0))
-            summary["total_revenue"] += subtotal
+            data = result.get("data", {})
+            # Ưu tiên schema mới (revenue/vat_tax), fallback về alias cũ (subtotal/vat_amount)
+            revenue_total = _safe_float(data.get("revenue"), _safe_float(data.get("subtotal"), 0.0))
+            vat_tax       = _safe_float(data.get("vat_tax"), _safe_float(data.get("vat_amount"), 0.0))
+            total_amount  = _safe_float(data.get("total"), 0.0)
+
+            summary["total_revenue"] += revenue_total
             summary["ocr_detail"] = {
-                "vendor":         data.get("vendor"),
-                "invoice_number": data.get("invoice_number"),
-                "date":           data.get("date"),
-                "subtotal":       subtotal,
-                "vat_amount":     data.get("vat_amount", 0),
-                "total":          data.get("total", 0),
+                "vendor":         data.get("withholding_org_name") or data.get("vendor"),
+                "invoice_number": data.get("document_no") or data.get("invoice_number"),
+                "date":           data.get("issue_date") or data.get("date"),
+                "subtotal":       revenue_total,
+                "vat_amount":     vat_tax,
+                "total":          total_amount,
                 "currency":       data.get("currency", "VND"),
                 "items":          data.get("items", []),
-            }
-
-        elif source == "csv_agent":
-            grand_total = float(result.get("grand_total", 0))
-            data        = result.get("data", {})
-            summary["total_expenses"] += grand_total
-            summary["csv_detail"] = {
-                "row_count":      data.get("row_count", 0),
-                "columns":        data.get("headers", []),
-                "expense_sum":    grand_total,
-                "classification": result.get("classification", {}),
-                "totals":         result.get("totals", {}),
             }
 
         elif source == "csv_extractor":
@@ -104,25 +106,25 @@ def aggregate_node(state: AgentState) -> dict:
             revenue_total = 0.0
             for col in _REVENUE_COLS:
                 if col in stat:
-                    revenue_total = float(stat[col].get("sum", 0))
+                    revenue_total = _safe_float(stat[col].get("sum", 0))
                     break
 
             expense_total = 0.0
             for col in _EXPENSE_COLS:
                 if col in stat:
-                    expense_total += float(stat[col].get("sum", 0))
+                    expense_total += _safe_float(stat[col].get("sum", 0))
 
             # Nếu không tìm được cột doanh thu, dùng cột số lớn nhất làm revenue
             if revenue_total == 0.0 and stat:
                 revenue_total = max(
-                    (float(v.get("sum", 0)) for v in stat.values()),
+                    (_safe_float(v.get("sum", 0)) for v in stat.values()),
                     default=0.0,
                 )
 
             summary["total_revenue"]  += revenue_total
             summary["total_expenses"] += expense_total
             summary["csv_detail"] = {
-                "row_count":   data.get("row_count", 0),
+                "row_count":   data.get("row_count", 0) or len(data.get("records") or []),
                 "columns":     data.get("headers", []),
                 "expense_sum": expense_total,
                 "totals": {col: v.get("sum", 0) for col, v in stat.items()},
@@ -138,11 +140,11 @@ def aggregate_node(state: AgentState) -> dict:
 
 
 def calc_vat_node(state: AgentState) -> dict:
-    return tax_mcp.calc_vat(state)
+    return tax_agent.calc_vat(state)
 
 
 def calc_cit_node(state: AgentState) -> dict:
-    return tax_mcp.calc_cit(state)
+    return tax_agent.calc_cit(state)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -291,7 +293,7 @@ def _build_prompt(result: dict[str, Any]) -> str:
     tax_block = ""
     if vat and "error" not in vat:
         tax_block += f"""
-[KẾT QUẢ THUẾ — MCP: tax_calculator]
+[KẾT QUẢ THUẾ — TAX AGENT]
   VAT ({int(vat.get('rate', 0.10) * 100)}%):
     Cơ sở tính thuế : {fmt(vat.get('subtotal', 0))}
     Tiền thuế VAT   : {fmt(vat.get('tax_amount', 0))}
