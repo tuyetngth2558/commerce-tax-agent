@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from src.sub_agent.ocr_agent.pipeline import run_pipeline
+from src.agents.sub_agent.ocr_agent.pipeline import run_pipeline
 
 
 class OCRAgent:

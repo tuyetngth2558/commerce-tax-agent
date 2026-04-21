@@ -17,7 +17,6 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-from langchain_openai import ChatOpenAI
 from typing_extensions import Annotated, TypedDict
 
 from langgraph.graph import StateGraph, START, END
@@ -187,11 +186,10 @@ def classify_node(state: CSVAgentState) -> dict:
     )
 
     try:
-        llm = ChatOpenAI(
+        llm = get_chat_openai(
             model=os.getenv("DEFAULT_MODEL_ID"),
             api_key=os.getenv("DEFAULT_API_KEY"),
             base_url=os.getenv("DEFAULT_BASE_URL"),
-            messages=[{"role": "user", "content": prompt}],
             temperature=0,
         )
         result = llm.invoke(prompt)

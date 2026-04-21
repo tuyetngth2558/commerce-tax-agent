@@ -28,12 +28,11 @@ from dotenv import load_dotenv
 from langgraph.graph import StateGraph, END
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from .agentState import AgentState
-from .sub_agent.ocr_agent import OCRAgent
-from .sub_agent.csv_agent import CSVAgent
+from .agents.sub_agent.ocr_agent import OCRAgent
+from .agents.sub_agent.csv_agent import CSVAgent
 from .mcp_tools.tax_calculator import TaxCalculatorMCP
 
 load_dotenv()
@@ -333,7 +332,7 @@ def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
     """Gọi LLM để tổng hợp kết quả pipeline thành báo cáo Markdown."""
     logger.info("[Main] Gọi LLM synthesis — model: %s", os.getenv("DEFAULT_MODEL_ID"))
     try:
-        llm = ChatOpenAI(
+        llm = get_chat_openai(
             model=os.getenv("DEFAULT_MODEL_ID"),
             api_key=os.getenv("DEFAULT_API_KEY"),
             base_url=os.getenv("DEFAULT_BASE_URL"),

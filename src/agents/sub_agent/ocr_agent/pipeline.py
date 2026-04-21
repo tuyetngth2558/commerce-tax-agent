@@ -5,9 +5,9 @@ from pathlib import Path
 
 from src.mcp_tools.pdf_tool import pdf_to_pil_images
 from src.mcp_tools.lighton_ocr_tool import ocr_image_with_lighton
-from src.sub_agent.ocr_agent.extractors import extract_tax_withholding_certificate
-from src.sub_agent.ocr_agent.normalizers import normalize_tax_withholding_certificate
-from src.sub_agent.ocr_agent.validators import validate_tax_withholding_certificate
+from src.agents.sub_agent.ocr_agent.extractors import extract_tax_withholding_certificate
+from src.agents.sub_agent.ocr_agent.normalizers import normalize_tax_withholding_certificate
+from src.agents.sub_agent.ocr_agent.validators import validate_tax_withholding_certificate
 
 
 def build_ocr_json_from_pdf(pdf_path: Path) -> dict:
