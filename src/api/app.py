@@ -17,7 +17,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Financial Document Processing API test",
+    title="Financial Document Processing API",
     description=(
         "API for processing invoice images and transaction CSV files "
         "to extract financial data and calculate taxes."
