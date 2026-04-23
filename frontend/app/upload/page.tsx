@@ -4,8 +4,8 @@ import UploadForm from "@/components/upload/UploadForm";
 export default function UploadPage() {
   return (
     <PageShell
-      title="Upload Tax Data"
-      subtitle="Upload your financial data to get insights and tax calculations."
+      title="Upload Workspace"
+      subtitle="A Stitch-inspired intake screen for pairing settlement CSV data with invoice evidence before reconciliation."
     >
       <UploadForm />
     </PageShell>

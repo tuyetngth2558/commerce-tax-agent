@@ -21,25 +21,40 @@ export default function DashboardPage() {
         ((data?.financial_summary?.ocr_detail?.total as number) ?? 0)
     ) > 0;
 
+  const activityItems = [
+    "Upload bundle received and normalized for review.",
+    `VAT estimate prepared at ${vat.toFixed(2)}.`,
+    hasMismatch
+      ? "Mismatch alert raised between OCR evidence and CSV totals."
+      : "OCR evidence matches the uploaded settlement totals.",
+  ];
+
   return (
     <PageShell
       title="Dashboard"
       subtitle="Financial summary, alerts, and tax overview."
     >
       <KpiRow
-        revenue={data?.financial_summary?.total_revenue ?? 0}
-        tax={totalTax}
-        alerts={hasMismatch ? 1 : 0}
+        annualizedRevenue={data?.financial_summary?.total_revenue ?? 0}
+        totalTaxDue={totalTax}
+        alertCount={hasMismatch ? 1 : 0}
       />
 
       <AlertBanner
         visible={hasMismatch}
+        title="Data discrepancy detected"
         message="A discrepancy was detected between OCR output and CSV-derived values."
       />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_0.8fr]">
-        <TaxSummaryCard taxes={data?.tax_calculations ?? {}} />
-        <ActivityList />
+        <TaxSummaryCard
+          vatAmount={vat}
+          citAmount={cit}
+          taxableIncome={data?.financial_summary?.taxable_income ?? 0}
+          totalRevenue={data?.financial_summary?.total_revenue ?? 0}
+          totalExpenses={data?.financial_summary?.total_expenses ?? 0}
+        />
+        <ActivityList items={activityItems} />
       </div>
     </PageShell>
   );

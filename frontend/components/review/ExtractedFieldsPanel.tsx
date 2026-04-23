@@ -13,8 +13,9 @@ export default function ExtractedFieldsPanel({
   };
 }) {
   return (
-    <div className="app-card p-5">
-      <h3 className="mb-4 text-lg font-bold">Extracted fields</h3>
+    <div className="rounded-2xl bg-white p-5 shadow-sm">
+      <h3 className="mb-4 text-lg font-bold">Extracted Fields (OCR)</h3>
+
       <div className="space-y-3 text-sm">
         <Field label="Vendor" value={fields.vendor} />
         <Field label="Invoice Number" value={fields.invoiceNumber} />
@@ -37,11 +38,19 @@ function Field({
   highlight?: boolean;
 }) {
   return (
-    <div className={`rounded-xl px-4 py-3 ${highlight ? "bg-red-50" : "bg-stone-50"}`}>
-      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-500">
+    <div
+      className={`rounded-xl px-4 py-3 ${
+        highlight ? "bg-red-50" : "bg-stone-50"
+      }`}
+    >
+      <div className="mb-1 text-xs font-bold uppercase tracking-wider text-stone-500">
         {label}
       </div>
-      <div className={`font-semibold ${highlight ? "text-red-700" : "text-stone-900"}`}>
+      <div
+        className={`font-semibold ${
+          highlight ? "text-red-700" : "text-stone-900"
+        }`}
+      >
         {value}
       </div>
     </div>
