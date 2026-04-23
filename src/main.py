@@ -555,14 +555,6 @@ if __name__ == "__main__":
         print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
         print(_mermaid)
 
-        # Xuất ra file graph_diagram.md
-        _diagram_path = Path(__file__).parent.parent / "graph_diagram.md"
-        _diagram_path.write_text(
-            f"# Multi-Agent Financial Pipeline — Graph Diagram\n\n"
-            f"```mermaid\n{_mermaid}\n```\n",
-            encoding="utf-8",
-        )
-        print(f"\n✅ Diagram đã lưu vào: {_diagram_path}")
         sys.exit(0)
 
     # ── Auto-detect file type từ extension trong args ────────────────────────
@@ -598,6 +590,11 @@ if __name__ == "__main__":
 
     final = main(image_path=_image, csv_path=_csv, use_streaming=_stream)
     _print_output(final)
+
+    _app = final.get("app")
+    if _app:
+        print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
+        print(_app.get_graph().draw_mermaid())
 
     # Hiển thị lịch sử checkpoint
     _app     = final.get("app")
