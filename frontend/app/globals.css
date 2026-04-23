@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --background: #faf9f8;
+  --surface: #ffffff;
+  --surface-low: #f4f3f2;
+  --surface-high: #e9e8e7;
+  --primary: #1a4335;
+  --primary-deep: #002d20;
+  --text: #1a1c1c;
+  --muted: #717974;
+  --outline: #c1c8c3;
+  --error: #ba1a1a;
+  --warning: #b67a16;
+  --success: #2f7d5d;
+}
+
+html,
+body {
+  background: var(--background);
+  color: var(--text);
+}
+
+body {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.app-card {
+  @apply rounded-2xl bg-white shadow-sm;
+}
+
+.app-muted {
+  color: var(--muted);
+}
+
+.app-sidebar-link {
+  @apply flex items-center gap-3 rounded-full px-4 py-2 text-sm font-semibold transition;
+}
+
+.app-sidebar-link-active {
+  background: var(--primary);
+  color: white;
+}
+
+.app-sidebar-link-idle {
+  @apply text-stone-600 hover:bg-stone-200/50;
+}
+
+.app-btn-primary {
+  @apply rounded-full px-4 py-2 text-sm font-semibold text-white transition;
+  background: linear-gradient(135deg, var(--primary-deep), var(--primary));
+}
+
+.app-btn-secondary {
+  @apply rounded-full border px-4 py-2 text-sm font-semibold transition;
+  border-color: var(--outline);
+  color: var(--text);
+  background: white;
+}
+
+.app-input {
+  @apply w-full rounded-xl border bg-white px-4 py-3 text-sm outline-none;
+  border-color: var(--outline);
+}
+
+.app-section-title {
+  @apply text-2xl font-bold tracking-tight;
+}
+
+.app-kpi {
+  @apply rounded-2xl bg-white p-5 shadow-sm;
+}
+
+.app-badge {
+  @apply inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold;
+}
+
+.app-scroll {
+  scrollbar-width: thin;
+}
