@@ -17,7 +17,12 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from .agentState import AgentState
 from .sub_agent.ocr_agent import OCRAgent
 from .sub_agent.csv_agent import CSVAgent
-from .sub_agent.tax_agent import TaxAgent
+from .sub_agent.tax_agent import (
+    build_pipeline_tax_calculations,
+    format_tax_prompt_block,
+    route_after_aggregate_tax,
+    tax_graph_node,
+)
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -29,11 +34,10 @@ logger = logging.getLogger(__name__)
 
 ocr_agent = OCRAgent()          # Sub-agent 1: trích xuất hóa đơn từ ảnh
 csv_agent = CSVAgent()          # Sub-agent 2: trích xuất file csv
-tax_agent = TaxAgent()  # Sub-agent 3: tính VAT + CIT
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 3. DEFINE NODES (wrappers → agent.run / tax_agent.calc_*)
+# 3. DEFINE NODES (wrappers → agent.run; thuế → tax_graph_node trong tax_agent)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def ocr_node(state: AgentState) -> dict:
@@ -139,14 +143,6 @@ def aggregate_node(state: AgentState) -> dict:
     return {"financial_summary": summary}
 
 
-def calc_vat_node(state: AgentState) -> dict:
-    return tax_agent.calc_vat(state)
-
-
-def calc_cit_node(state: AgentState) -> dict:
-    return tax_agent.calc_cit(state)
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # 4. DEFINE ROUTING
 # ─────────────────────────────────────────────────────────────────────────────
@@ -163,22 +159,6 @@ def route_to_workers(state: AgentState) -> list[Send]:
     return sends
 
 
-def route_after_aggregate(state: AgentState) -> str:
-    """Tính VAT nếu có doanh thu dương, ngược lại kết thúc."""
-    if (state.get("financial_summary") or {}).get("total_revenue", 0.0) > 0:
-        return "calc_vat"
-    print("ℹ️ [Router] Doanh thu = 0 → bỏ qua tính thuế.")
-    return END
-
-
-def route_after_vat(state: AgentState) -> str:
-    """Tính CIT nếu có lợi nhuận dương, ngược lại kết thúc."""
-    if (state.get("financial_summary") or {}).get("taxable_income", 0.0) > 0:
-        return "calc_cit"
-    print("ℹ️ [Router] Thu nhập chịu thuế ≤ 0 → bỏ qua CIT.")
-    return END
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # 5. BUILD GRAPH — nhận node + routing functions làm param (MiAI pattern)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -187,11 +167,9 @@ def build_graph(
     _ocr_node,
     _csv_node,
     _aggregate_node,
-    _calc_vat_node,
-    _calc_cit_node,
+    _tax_node,
     _route_to_workers,
-    _route_after_aggregate,
-    _route_after_vat,
+    _route_after_aggregate_tax,
     checkpointer=None,
 ):
     """
@@ -200,7 +178,7 @@ def build_graph(
     Topology:
         START → route_to_workers (Send fan-out)
              ├──→ ocr_worker  ─┐
-             └──→ csv_worker  ─┴→ aggregate → calc_vat → calc_cit → END
+             └──→ csv_worker  ─┴→ aggregate → (tax | END) → END
 
     Args:
         checkpointer: MemorySaver | SqliteSaver | None.
@@ -217,8 +195,7 @@ def build_graph(
     workflow.add_node("ocr_worker", _ocr_node)
     workflow.add_node("csv_worker", _csv_node)
     workflow.add_node("aggregate",  _aggregate_node)
-    workflow.add_node("calc_vat",   _calc_vat_node)
-    workflow.add_node("calc_cit",   _calc_cit_node)
+    workflow.add_node("tax",        _tax_node)
 
     # --- Entry + fan-out ---
     workflow.add_conditional_edges(START, _route_to_workers, ["ocr_worker", "csv_worker"])
@@ -226,9 +203,8 @@ def build_graph(
     # --- Sequential after fan-in ---
     workflow.add_edge("ocr_worker", "aggregate")
     workflow.add_edge("csv_worker", "aggregate")
-    workflow.add_conditional_edges("aggregate", _route_after_aggregate, ["calc_vat", END])
-    workflow.add_conditional_edges("calc_vat",  _route_after_vat,       ["calc_cit", END])
-    workflow.add_edge("calc_cit", END)
+    workflow.add_conditional_edges("aggregate", _route_after_aggregate_tax, ["tax", END])
+    workflow.add_edge("tax", END)
 
     return workflow.compile(checkpointer=checkpointer)
 
@@ -243,9 +219,6 @@ def _build_prompt(result: dict[str, Any]) -> str:
     ocr = summary.get("ocr_detail") or {}
     csv = summary.get("csv_detail") or {}
     clf = csv.get("classification") or {}
-    vat = taxes.get("vat") or {}
-    cit = taxes.get("corporate_income_tax") or {}
-
     def fmt(v: Any) -> str:
         try:
             return f"{float(v):,.0f} VND"
@@ -290,28 +263,17 @@ def _build_prompt(result: dict[str, Any]) -> str:
 {totals}
   Tổng chi phí   : {fmt(csv.get('expense_sum', 0))}"""
 
-    tax_block = ""
-    if vat and "error" not in vat:
-        tax_block += f"""
-[KẾT QUẢ THUẾ — TAX AGENT]
-  VAT ({int(vat.get('rate', 0.10) * 100)}%):
-    Cơ sở tính thuế : {fmt(vat.get('subtotal', 0))}
-    Tiền thuế VAT   : {fmt(vat.get('tax_amount', 0))}
-    Tổng sau thuế   : {fmt(vat.get('total_after_tax', 0))}"""
-    if "note" in cit:
-        tax_block += f"\n  CIT: {cit['note']}"
-    elif cit and "error" not in cit:
-        tax_block += f"""
-  CIT ({int(cit.get('rate', 0.20) * 100)}%):
-    Thu nhập chịu thuế : {fmt(cit.get('taxable_income', 0))}
-    Tiền thuế TNDN     : {fmt(cit.get('tax_amount', 0))}
-    Thu nhập sau thuế  : {fmt(cit.get('net_income', 0))}"""
+    tax_block = format_tax_prompt_block(taxes)
 
     error_block = ""
     if errors:
         error_block = "\n[CẢNH BÁO]\n" + "\n".join(f"  ! {e}" for e in errors)
 
-    return f"""Bạn là chuyên gia tài chính kế toán cao cấp tại Việt Nam.
+    # Lấy dashboard từ tax_calculations để gắn vào prompt
+    dash = taxes.get("dashboard") or {}
+
+    return f"""Bạn là chuyên gia tài chính kế toán cao cấp tại Việt Nam, \
+chuyên về thuế hộ kinh doanh thương mại điện tử.
 Dưới đây là dữ liệu tài chính trích xuất tự động từ hệ thống AI đa agent:
 
 Nguồn dữ liệu:
@@ -324,16 +286,21 @@ Nguồn dữ liệu:
   Tổng chi phí       : {fmt(summary.get('total_expenses', 0))}
   Thu nhập chịu thuế : {fmt(summary.get('taxable_income', 0))}
 {tax_block}
+[DASHBOARD]
+  Mức rủi ro thuế    : {dash.get('risk_level', 'N/A')}
+  % ngưỡng 500 triệu : {dash.get('pct_of_threshold', 0):.1f}%
+  Số cảnh báo        : {dash.get('alerts_count', 0)}
 {error_block}
 
 Nhiệm vụ: Viết **báo cáo tổng hợp tài chính chuyên nghiệp** bằng tiếng Việt, gồm:
-1. **Tổng quan** — doanh thu, chi phí, lợi nhuận.
-2. **Phân tích doanh thu** — chi tiết từ hóa đơn OCR.
-3. **Phân tích chi phí** — chi tiết từ file CSV.
-4. **Nghĩa vụ thuế** — VAT và thuế TNDN phải nộp.
-5. **Khuyến nghị** — 2–3 khuyến nghị thực tiễn.
+1. **Tổng quan** — doanh thu thuần, chi phí, tình trạng vượt ngưỡng thuế.
+2. **Phân tích hóa đơn** — chi tiết từ OCR (nếu có).
+3. **Phân tích doanh thu TMĐT** — chi tiết từ file CSV (theo sàn nếu có).
+4. **Nghĩa vụ thuế preview** — GTGT + TNCN phải nộp, lưu ý đây là *tax preview*.
+5. **Cảnh báo ngưỡng** — trạng thái vượt / sắp vượt 500 triệu và rủi ro liên quan.
+6. **Khuyến nghị** — 2–3 khuyến nghị thực tiễn.
 
-Viết súc tích, rõ ràng, có số liệu. Dùng Markdown."""
+Viết súc tích, rõ ràng, có số liệu cụ thể. Dùng Markdown."""
 
 
 def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
@@ -359,6 +326,49 @@ def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
     except Exception as exc:
         logger.error("[Main] LLM thất bại: %s", exc)
         return f"⚠️ Không thể tổng hợp bằng LLM: {exc}"
+
+
+def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
+    """
+    Chuẩn hoá output cuối theo mục 4.1 tax.md + cảnh báo ngưỡng + note luật.
+    """
+    tr = tax_calc.get("tax_result") or {}
+    dashboard = tax_calc.get("dashboard") or {}
+    validation = tax_calc.get("validation") or {}
+
+    annualized = _safe_float(tr.get("annualized_revenue"), 0.0)
+    threshold = _safe_float(tr.get("threshold_annual"), 500_000_000.0)
+    is_above = bool(tr.get("is_above_threshold", False))
+    threshold_msg = (
+        f"Doanh thu quy doi nam {annualized:,.0f} VND vuot nguong {threshold:,.0f} VND."
+        if is_above
+        else f"Doanh thu quy doi nam {annualized:,.0f} VND chua vuot nguong {threshold:,.0f} VND."
+    )
+
+    law_explain = (
+        "Theo logic MVP trong tax.md: ho kinh doanh duoc theo doi nguong doanh thu nam 500 trieu VND; "
+        "khi vuot nguong thi canh bao nghia vu thue duoc kich hoat. "
+        "Thue preview duoc tinh tren doanh thu thuan (revenue_raw - platform_fees - refunds) "
+        "voi ty le GTGT/TNCN theo nhom nganh, co offset phan da khau tru neu co."
+    )
+
+    return {
+        "dashboard": {
+            "alerts_count": int(dashboard.get("alerts_count", 0)),
+        },
+        "tax_result": {
+            "net_revenue": _safe_float(tr.get("net_revenue"), 0.0),
+            "annualized_revenue": _safe_float(tr.get("annualized_revenue"), 0.0),
+            "gtgt_due": _safe_float(tr.get("gtgt_due"), 0.0),
+            "tncn_due": _safe_float(tr.get("tncn_due"), 0.0),
+            "total_tax_due": _safe_float(tr.get("total_tax_due"), 0.0),
+            "tax_withheld_gtgt": _safe_float(tr.get("tax_withheld_gtgt"), 0.0),
+            "tax_withheld_tncn": _safe_float(tr.get("tax_withheld_tncn"), 0.0),
+        },
+        "threshold_warning": threshold_msg,
+        "warnings": list(validation.get("warnings") or []),
+        "tax_law_explain": law_explain,
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -398,11 +408,9 @@ def main(
         ocr_node,
         csv_node,
         aggregate_node,
-        calc_vat_node,
-        calc_cit_node,
+        tax_graph_node,
         route_to_workers,
-        route_after_aggregate,
-        route_after_vat,
+        route_after_aggregate_tax,
         checkpointer=checkpointer,
     )
 
@@ -411,8 +419,7 @@ def main(
         "csv_path":          csv_path,
         "worker_results":    [],
         "financial_summary": None,
-        "vat_result":        None,
-        "cit_result":        None,
+        "tax_result":        None,
         "errors":            [],
     }
 
@@ -432,14 +439,8 @@ def main(
     history = list(app.get_state_history(config))
 
     # ── Chuẩn hoá output ─────────────────────────────────────────────────────
-    fs  = final_state.get("financial_summary") or {}
-    tax: dict[str, Any] = {}
-    if final_state.get("vat_result"):
-        tax["vat"] = final_state["vat_result"]
-    if final_state.get("cit_result"):
-        tax["corporate_income_tax"] = final_state["cit_result"]
-    elif fs.get("taxable_income", 0.0) <= 0:
-        tax["corporate_income_tax"] = {"note": "Thu nhập chịu thuế ≤ 0, không tính CIT."}
+    tax = build_pipeline_tax_calculations(final_state)
+    fs = final_state.get("financial_summary") or {}
 
     errors = final_state.get("errors", [])
     pipeline_result = {
@@ -456,13 +457,15 @@ def main(
     # ── Bước 3: LLM tổng hợp ────────────────────────────────────────────────
     print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
     llm_report = synthesize_with_llm(pipeline_result)
+    final_tax_output = _build_final_tax_output(tax)
 
     return {
-        "pipeline_result":  pipeline_result,
+        "result_tax":       final_tax_output,
         "llm_report":       llm_report,
         "thread_id":        thread_id,
         "checkpoint_steps": len(history),
-        "app":              app,          # trả về để caller dùng resume nếu cần
+        "pipeline_result":  pipeline_result,  # giữ để debug/tương thích
+        "app":              app,
     }
 
 
@@ -472,46 +475,54 @@ def main(
 
 def _print_output(result: dict[str, Any]) -> None:
     """In kết quả cuối ra console."""
-    pipeline = result["pipeline_result"]
-    summary  = pipeline.get("financial_summary", {})
-    taxes    = pipeline.get("tax_calculations", {})
-    wide     = "=" * 70
-    sep      = "-" * 70
+    tax_out = result.get("result_tax") or {}
+    tr = tax_out.get("tax_result") or {}
+    dashboard = tax_out.get("dashboard") or {}
+    warnings = tax_out.get("warnings") or []
+    wide      = "=" * 70
+    sep       = "-" * 70
 
     print("\n" + wide)
-    print("  HỆ THỐNG PHÂN TÍCH TÀI CHÍNH — MULTI-AGENT LANGGRAPH")
+    print("  TAX OUTPUT")
     print(wide)
-
-    inputs = pipeline.get("inputs", {})
-    print(f"\n  Ảnh hóa đơn  : {inputs.get('image_path') or '(không có)'}")
-    print(f"  File CSV      : {inputs.get('csv_path') or '(không có)'}")
-    print(f"  Trạng thái    : {pipeline.get('status', 'unknown').upper()}")
-    print(f"  Thread ID     : {result.get('thread_id', 'N/A')}")
-    print(f"  Checkpoints   : {result.get('checkpoint_steps', 0)} snapshot")
-
-    if pipeline.get("errors"):
-        print("\n  ⚠ Cảnh báo:")
-        for err in pipeline["errors"]:
-            print(f"    • {err}")
+    print(f"  Thread ID    : {result.get('thread_id', 'N/A')}")
+    print(f"  Checkpoints  : {result.get('checkpoint_steps', 0)} snapshot")
 
     print("\n" + sep)
-    print("  SỐ LIỆU THÔ")
+    print("  DASHBOARD")
     print(sep)
-    print(f"  Tổng doanh thu     : {summary.get('total_revenue', 0):>18,.0f} VND")
-    print(f"  Tổng chi phí       : {summary.get('total_expenses', 0):>18,.0f} VND")
-    print(f"  Thu nhập chịu thuế : {summary.get('taxable_income', 0):>18,.0f} VND")
-
-    vat = taxes.get("vat") or {}
-    if vat and "error" not in vat:
-        print(f"  Thuế VAT phải nộp  : {vat.get('tax_amount', 0):>18,.0f} VND")
-
-    cit = taxes.get("corporate_income_tax") or {}
-    if cit and "note" not in cit and "error" not in cit:
-        print(f"  Thuế TNDN phải nộp : {cit.get('tax_amount', 0):>18,.0f} VND")
-        print(f"  Lợi nhuận sau thuế : {cit.get('net_income', 0):>18,.0f} VND")
+    print(f"  alerts_count         : {dashboard.get('alerts_count', 0)}")
 
     print("\n" + sep)
-    print("  BÁO CÁO TỔNG HỢP (LLM)")
+    print("  TAX_RESULT")
+    print(sep)
+    print(f"  net_revenue          : {tr.get('net_revenue', 0):>18,.0f} VND")
+    print(f"  annualized_revenue   : {tr.get('annualized_revenue', 0):>18,.0f} VND")
+    print(f"  gtgt_due             : {tr.get('gtgt_due', 0):>18,.0f} VND")
+    print(f"  tncn_due             : {tr.get('tncn_due', 0):>18,.0f} VND")
+    print(f"  total_tax_due        : {tr.get('total_tax_due', 0):>18,.0f} VND")
+    print(f"  tax_withheld_gtgt    : {tr.get('tax_withheld_gtgt', 0):>18,.0f} VND")
+    print(f"  tax_withheld_tncn    : {tr.get('tax_withheld_tncn', 0):>18,.0f} VND")
+
+    print("\n" + sep)
+    print("  THRESHOLD WARNING")
+    print(sep)
+    print(f"  {tax_out.get('threshold_warning', 'N/A')}")
+
+    if warnings:
+        print("\n" + sep)
+        print("  WARNINGS")
+        print(sep)
+        for w in warnings:
+            print(f"  - {w}")
+
+    print("\n" + sep)
+    print("  TAX LAW EXPLAIN")
+    print(sep)
+    print(f"  {tax_out.get('tax_law_explain', 'N/A')}")
+
+    print("\n" + sep)
+    print("  BAO CAO TONG HOP (LLM)")
     print(sep + "\n")
     print(result["llm_report"])
     print("\n" + wide + "\n")
@@ -531,9 +542,12 @@ if __name__ == "__main__":
     # ── Diagram mode: không cần file input ──────────────────────────────────
     if _diagram:
         _tmp_app = build_graph(
-            ocr_node, csv_node, aggregate_node,
-            calc_vat_node, calc_cit_node,
-            route_to_workers, route_after_aggregate, route_after_vat,
+            ocr_node,
+            csv_node,
+            aggregate_node,
+            tax_graph_node,
+            route_to_workers,
+            route_after_aggregate_tax,
         )
         _mermaid = _tmp_app.get_graph().draw_mermaid()
 
