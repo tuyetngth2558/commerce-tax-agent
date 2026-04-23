@@ -1,0 +1,71 @@
+{
+  "case_id": "TC_03",
+  "title": "Correction flow and recalculate",
+  "scenario": "Bat dau tu case lech du lieu, sau do nguoi dung sua OCR va he thong tinh lai.",
+  "input": {
+    "before_correction": {
+      "csv": {
+        "seller_id": "shop_demo_warning",
+        "period": "2026-04",
+        "industry": "goods",
+        "platform_name": "Shopee",
+        "revenue_raw": 150000000,
+        "platform_fees": 10000000,
+        "refunds": 3200000
+      },
+      "ocr": {
+        "document_id": "doc_inv_001",
+        "total_amount": 18800000,
+        "overall_confidence": 0.84,
+        "total_amount_confidence": 0.67,
+        "matched_csv_amount": 25000000,
+        "discrepancy_amount": 6200000
+      }
+    },
+    "correction": {
+      "field": "ocr_result.extracted_fields.total_amount.value",
+      "from": 18800000,
+      "to": 25000000
+    },
+    "tax_withheld": {
+      "gtgt": 0,
+      "tncn": 0
+    }
+  },
+  "expected": {
+    "before_correction": {
+      "dashboard": {
+        "alerts_count": 2,
+        "estimated_tax": 2052000
+      },
+      "validation": {
+        "risk_level": "WARNING"
+      }
+    },
+    "after_correction": {
+      "dashboard": {
+        "total_revenue": 136800000,
+        "estimated_tax": 2052000,
+        "alerts_count": 1
+      },
+      "tax_result": {
+        "net_revenue": 136800000,
+        "annualized_revenue": 1641600000,
+        "gtgt_due": 1368000,
+        "tncn_due": 684000,
+        "total_tax_due": 2052000
+      },
+      "validation": {
+        "risk_level": "WARNING",
+        "warnings": [
+          "THRESHOLD_500M_EXCEEDED"
+        ],
+        "can_proceed": true
+      },
+      "ui": {
+        "banner": "red",
+        "success_toast": "Da cap nhat du lieu va tinh lai ket qua thanh cong"
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "case_id": "TC_02",
+  "title": "Data discrepancy warning",
+  "scenario": "CSV va OCR lech nhau tren nguong, field tong tien OCR co confidence thap, doanh thu quy doi nam vuot nguong.",
+  "input": {
+    "csv": {
+      "seller_id": "shop_demo_warning",
+      "period": "2026-04",
+      "industry": "goods",
+      "platform_name": "Shopee",
+      "revenue_raw": 150000000,
+      "platform_fees": 10000000,
+      "refunds": 3200000
+    },
+    "ocr": {
+      "document_id": "doc_inv_001",
+      "total_amount": 18800000,
+      "overall_confidence": 0.84,
+      "total_amount_confidence": 0.67,
+      "matched_csv_amount": 25000000,
+      "discrepancy_amount": 6200000
+    },
+    "tax_withheld": {
+      "gtgt": 0,
+      "tncn": 0
+    }
+  },
+  "expected": {
+    "dashboard": {
+      "total_revenue": 136800000,
+      "estimated_tax": 2052000,
+      "alerts_count": 2
+    },
+    "tax_result": {
+      "net_revenue": 136800000,
+      "annualized_revenue": 1641600000,
+      "is_above_threshold": true,
+      "gtgt_due": 1368000,
+      "tncn_due": 684000,
+      "total_tax_due": 2052000
+    },
+    "validation": {
+      "risk_level": "WARNING",
+      "warnings": [
+        "DATA_DISCREPANCY",
+        "THRESHOLD_500M_EXCEEDED"
+      ],
+      "can_proceed": true
+    },
+    "ui": {
+      "banner": "red",
+      "ocr_status": "needs_confirmation",
+      "actions": [
+        "Xem giai thich",
+        "Sua du lieu"
+      ]
+    }
+  }
+}
