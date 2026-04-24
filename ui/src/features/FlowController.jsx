@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatVnd, parseVnd } from "./formatters";
-import { getExplain, getExtraction, getTax, postCorrection, uploadFiles } from "./api";
+import { getExplain, getExtraction, getTax, postCorrection, uploadFile } from "./api";
 
 const POLL_MS = 1500;
 
@@ -9,8 +9,16 @@ function toAlertUi(alerts = []) {
     type: alert.code || "ALERT",
     severity: alert.level === "WARNING" ? "high" : "medium",
     message: alert.message || "",
-    actionLabel: "Xem giai thich",
+    actionLabel: "Xem giải thích",
   }));
+}
+
+function getFileKind(file) {
+  return file?.name?.toLowerCase().endsWith(".csv") ? "CSV" : "Tài liệu";
+}
+
+function getFileKey(file) {
+  return `${file.name}-${file.size}-${file.lastModified}`;
 }
 
 export default function useFlowController() {
@@ -20,9 +28,11 @@ export default function useFlowController() {
 
   const [csvFile, setCsvFile] = useState(null);
   const [invoiceFile, setInvoiceFile] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
   const [jobId, setJobId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [processingNotice, setProcessingNotice] = useState(null);
 
   const [extraction, setExtraction] = useState(null);
   const [taxResponse, setTaxResponse] = useState(null);
@@ -33,7 +43,7 @@ export default function useFlowController() {
   const [issueDate, setIssueDate] = useState("");
   const pollRef = useRef(null);
 
-  const hasSelectedFiles = Boolean(csvFile);
+  const hasSelectedFiles = selectedFiles.length > 0;
 
   const dashboardData = useMemo(() => {
     return taxResponse?.dashboard || {
@@ -41,12 +51,12 @@ export default function useFlowController() {
       tax: "0",
       alerts: "0",
       statusTone: "warning",
-      statusText: "Chua co du lieu",
+      statusText: "Chưa có dữ liệu",
     };
   }, [taxResponse]);
 
   const legalBasis = explainResponse?.legalBasis || [];
-  const confirmationMessage = explainResponse?.confirmationMessage || "He thong da san sang giai thich.";
+  const confirmationMessage = explainResponse?.confirmationMessage || "Hệ thống đã sẵn sàng giải thích.";
   const alerts = useMemo(() => toAlertUi(taxResponse?.alerts || []), [taxResponse]);
 
   const stopPolling = () => {
@@ -56,13 +66,18 @@ export default function useFlowController() {
     }
   };
 
-  const loadCompletedResults = async (nextJobId) => {
-    const [extractionData, taxData, explainData] = await Promise.all([
-      getExtraction(nextJobId),
-      getTax(nextJobId),
-      getExplain(nextJobId),
-    ]);
+  useEffect(() => () => stopPolling(), []);
 
+  const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+  const updateFileStatus = (clientId, patch) => {
+    setSelectedFiles((items) =>
+      items.map((item) => (item.clientId === clientId ? { ...item, ...patch } : item))
+    );
+  };
+
+  const applyPrimaryResult = (extractionData, taxData, explainData) => {
+    setJobId(taxData?.job_id || extractionData?.job_id || "");
     setExtraction(extractionData);
     setTaxResponse(taxData);
     setExplainResponse(explainData);
@@ -72,37 +87,32 @@ export default function useFlowController() {
     setOcrValue(formattedTotal);
     setFormValue(formattedTotal);
     setIssueDate(extractionData?.ocr_result?.issue_date || "");
-
-    const hasAlerts = Number(taxData?.dashboard?.alerts_count || taxData?.dashboard?.alerts || 0) > 0;
-    setActiveView("Dashboard");
-    setActiveFrame(hasAlerts ? 5 : 4);
   };
 
-  const pollJob = async (nextJobId) => {
-    try {
+  const pollFileJob = async (clientId, nextJobId) => {
+    while (true) {
       const extractionData = await getExtraction(nextJobId);
-      setExtraction(extractionData);
-
-      if (extractionData?.status === "processing") {
-        pollRef.current = window.setTimeout(() => pollJob(nextJobId), POLL_MS);
-        return;
+      if (extractionData?.status !== "processing") {
+        const [taxData, explainData] = await Promise.all([
+          getTax(nextJobId),
+          getExplain(nextJobId),
+        ]);
+        updateFileStatus(clientId, {
+          status: "done",
+          statusLabel: "Sẵn sàng",
+          extraction: extractionData,
+          tax: taxData,
+          explain: explainData,
+        });
+        return { extractionData, taxData, explainData };
       }
-
-      await loadCompletedResults(nextJobId);
-      setLoading(false);
-    } catch (err) {
-      setError(err?.message || "Khong the lay ket qua xu ly.");
-      setLoading(false);
-      setActiveView("Dashboard");
-      setActiveFrame(9);
+      await wait(POLL_MS);
     }
   };
 
-  useEffect(() => () => stopPolling(), []);
-
   const startProcessing = async () => {
-    if (!csvFile) {
-      setError("Can chon file CSV truoc khi xu ly.");
+    if (selectedFiles.length === 0) {
+      setError("Cần chọn ít nhất một file CSV, PDF hoặc ảnh trước khi xử lý.");
       return;
     }
 
@@ -111,17 +121,71 @@ export default function useFlowController() {
     setExtraction(null);
     setTaxResponse(null);
     setExplainResponse(null);
-    setActiveView("Process");
-    setActiveFrame(3);
+    setActiveView("Upload");
+    setActiveFrame(1);
 
     try {
-      const uploadData = await uploadFiles({ csvFile, invoiceFile });
-      setJobId(uploadData.job_id);
-      await pollJob(uploadData.job_id);
+      const filesToProcess = selectedFiles.filter(
+        (item) => !["processing", "done"].includes(item.status)
+      );
+
+      if (filesToProcess.length === 0) {
+        setError("Tất cả file đã được xử lý.");
+        setLoading(false);
+        return;
+      }
+
+      const results = await Promise.allSettled(
+        filesToProcess.map(async (item) => {
+          updateFileStatus(item.clientId, { status: "processing", statusLabel: "Đang xử lý", error: "" });
+          const uploadData = await uploadFile(item.file);
+          updateFileStatus(item.clientId, { jobId: uploadData.job_id });
+          return pollFileJob(item.clientId, uploadData.job_id);
+        })
+      );
+
+      const fulfilled = results
+        .filter((result) => result.status === "fulfilled")
+        .map((result) => result.value);
+      const failedCount = results.filter((result) => result.status === "rejected").length;
+
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          const item = filesToProcess[index];
+          updateFileStatus(item.clientId, {
+            status: "error",
+            statusLabel: "Lỗi",
+            error: result.reason?.message || "Xử lý thất bại.",
+          });
+        }
+      });
+
+      if (failedCount > 0) {
+        setProcessingNotice({
+          id: Date.now(),
+          failedCount,
+          totalCount: filesToProcess.length,
+        });
+      }
+
+      const primary = fulfilled.find((item) => item.extractionData?.csv_result?.row_count > 0) || fulfilled[0];
+      if (primary) {
+        applyPrimaryResult(primary.extractionData, primary.taxData, primary.explainData);
+        setActiveView("Dashboard");
+        setActiveFrame(4);
+      } else {
+        setError("Không có file nào xử lý thành công.");
+      }
     } catch (err) {
-      setError(err?.message || "Upload that bai.");
-      setLoading(false);
+      setError(err?.message || "Upload thất bại.");
+      setProcessingNotice({
+        id: Date.now(),
+        failedCount: selectedFiles.length || 1,
+        totalCount: selectedFiles.length || 1,
+      });
       setActiveFrame(9);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -132,9 +196,8 @@ export default function useFlowController() {
     setError("");
     try {
       const payload = { total_amount: parseVnd(formValue) };
-      if (issueDate) {
-        payload.issue_date = issueDate;
-      }
+      if (issueDate) payload.issue_date = issueDate;
+
       const correctionData = await postCorrection(jobId, payload);
       const explainData = await getExplain(jobId);
       setTaxResponse({
@@ -152,7 +215,7 @@ export default function useFlowController() {
       setActiveFrame(8);
       window.setTimeout(() => setShowToast(false), 2600);
     } catch (err) {
-      setError(err?.message || "Tinh lai that bai.");
+      setError(err?.message || "Tính lại thất bại.");
       setActiveFrame(9);
     } finally {
       setLoading(false);
@@ -163,19 +226,21 @@ export default function useFlowController() {
     setActiveView(view);
 
     if (view === "Upload") {
-      setActiveFrame(hasSelectedFiles ? 2 : 1);
+      setActiveFrame(1);
       return;
     }
     if (view === "Process") {
       setActiveFrame(3);
-      if (!jobId && hasSelectedFiles) {
-        void startProcessing();
-      }
+      if (!jobId && hasSelectedFiles) void startProcessing();
       return;
     }
     if (view === "Dashboard") {
-      const hasAlerts = Number(dashboardData?.alerts || 0) > 0;
-      setActiveFrame(hasAlerts ? 5 : 4);
+      setActiveFrame(4);
+      return;
+    }
+    if (view === "Alerts") {
+      setActiveView("Dashboard");
+      setActiveFrame(5);
       return;
     }
     if (view === "Explain") {
@@ -186,17 +251,14 @@ export default function useFlowController() {
       setActiveFrame(7);
       return;
     }
-    if (view === "Recalculate") {
-      void runCorrection();
-      return;
-    }
+    if (view === "Recalculate") void runCorrection();
   };
 
   const setFrameMode = (frameId) => {
-    setActiveFrame(frameId);
-    switch (frameId) {
+    const normalizedFrameId = frameId === 2 ? 1 : frameId;
+    setActiveFrame(normalizedFrameId);
+    switch (normalizedFrameId) {
       case 1:
-      case 2:
         setActiveView("Upload");
         break;
       case 3:
@@ -219,19 +281,59 @@ export default function useFlowController() {
     }
   };
 
-  const selectCsvFile = (file) => {
-    setCsvFile(file || null);
-    setError("");
+  const addSelectedFiles = (files) => {
+    const nextFiles = Array.from(files || []).filter(Boolean);
+    if (nextFiles.length === 0) return;
+
+    let addedItems = [];
+    let duplicateNames = [];
+
+    setSelectedFiles((items) => {
+      const existingKeys = new Set(items.map((item) => item.fileKey));
+      const nextKeys = new Set();
+
+      addedItems = nextFiles.flatMap((file) => {
+        const fileKey = getFileKey(file);
+        if (existingKeys.has(fileKey) || nextKeys.has(fileKey)) {
+          duplicateNames.push(file.name);
+          return [];
+        }
+        nextKeys.add(fileKey);
+        return [{
+          clientId: `${fileKey}-${globalThis.crypto?.randomUUID?.() || Date.now()}`,
+          fileKey,
+          file,
+          name: file.name,
+          size: file.size,
+          type: getFileKind(file),
+          status: "selected",
+          statusLabel: "Chờ xử lý",
+          jobId: "",
+          error: "",
+        }];
+      });
+
+      return [...items, ...addedItems];
+    });
+
+    if (addedItems.length > 0) {
+      const firstCsv = addedItems.find((item) => item.type === "CSV")?.file;
+      const firstDocument = addedItems.find((item) => item.type !== "CSV")?.file;
+      if (firstCsv) setCsvFile(firstCsv);
+      if (firstDocument) setInvoiceFile(firstDocument);
+    }
+
+    setError(
+      duplicateNames.length > 0
+        ? `File đã được chọn rồi: ${[...new Set(duplicateNames)].join(", ")}`
+        : ""
+    );
     setActiveView("Upload");
-    setActiveFrame(file ? 2 : 1);
+    setActiveFrame(1);
   };
 
-  const selectInvoiceFile = (file) => {
-    setInvoiceFile(file || null);
-    setError("");
-    setActiveView("Upload");
-    setActiveFrame(csvFile || file ? 2 : 1);
-  };
+  const selectCsvFile = (file) => addSelectedFiles(file ? [file] : []);
+  const selectInvoiceFile = (file) => addSelectedFiles(file ? [file] : []);
 
   return {
     activeView,
@@ -249,6 +351,8 @@ export default function useFlowController() {
     extraction,
     csvFile,
     invoiceFile,
+    selectedFiles,
+    processingNotice,
     showToast,
     setFormValue,
     setIssueDate,
@@ -256,6 +360,8 @@ export default function useFlowController() {
     setFrameMode,
     onSelectCsvFile: selectCsvFile,
     onSelectInvoiceFile: selectInvoiceFile,
+    onSelectFiles: addSelectedFiles,
+    onDismissProcessingNotice: () => setProcessingNotice(null),
     onStartProcessing: startProcessing,
     onRecalculate: runCorrection,
   };

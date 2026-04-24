@@ -8,18 +8,19 @@ async function parseJson(response) {
   return data;
 }
 
-export async function uploadFiles({ csvFile, invoiceFile }) {
+export async function uploadFile(file) {
   const formData = new FormData();
-  formData.append("csv_file", csvFile);
-  if (invoiceFile) {
-    formData.append("invoice_file", invoiceFile);
-  }
+  formData.append("file", file);
 
   const response = await fetch(`${API_BASE}/upload`, {
     method: "POST",
     body: formData,
   });
   return parseJson(response);
+}
+
+export async function uploadFiles({ csvFile, invoiceFile, file }) {
+  return uploadFile(file || csvFile || invoiceFile);
 }
 
 export async function getExtraction(jobId) {

@@ -12,19 +12,19 @@ export default function Topbar({ crumbs = "", actions = [] }) {
       className="flex flex-shrink-0 items-center justify-between gap-4 rounded-2xl px-5"
       style={{
         height: "52px",
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.07)",
+        background: "rgba(248,250,252,0.9)",
+        border: "1px solid rgba(148,163,184,0.22)",
       }}
     >
       {/* Breadcrumbs */}
-      <p className="text-xs text-white/40 truncate min-w-0">
+      <p className="text-xs text-slate-500 truncate min-w-0">
         {crumbs.split("/").map((part, i, arr) => (
           <span key={i}>
-            <span className={i === arr.length - 1 ? "text-white/70 font-medium" : ""}>
+            <span className={i === arr.length - 1 ? "text-blue-700 font-medium" : ""}>
               {part.trim()}
             </span>
             {i < arr.length - 1 && (
-              <span className="mx-1.5 text-white/20">/</span>
+              <span className="mx-1.5 text-slate-300">/</span>
             )}
           </span>
         ))}
