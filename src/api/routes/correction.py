@@ -2,7 +2,6 @@
 Endpoint 5 - POST /api/{job_id}/correction
 Accept UI-style edits and recalculate tax synchronously.
 """
-
 from __future__ import annotations
 
 import logging
@@ -17,7 +16,6 @@ from ..ui_contract import build_dashboard_payload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
 
 class CorrectionBody(BaseModel):
     revenue_raw:        Optional[float] = Field(None, description="Doanh thu gop (VND)")
