@@ -29,7 +29,6 @@ class TaxResponse(BaseModel):
     dashboard:  Optional[dict[str, Any]] = None
     alerts:     list[AlertItem]          = Field(default_factory=list)
 
-
 @router.get("/{job_id}/tax", response_model=TaxResponse)
 def get_tax(job_id: str):
     """
@@ -55,6 +54,7 @@ def get_tax(job_id: str):
     tr     = result.get("tax_result") or {}
     dash   = result.get("dashboard")  or {}
     raw_alerts = [a for a in (result.get("alerts") or []) if isinstance(a, dict)]
+
     alerts = [
         AlertItem(
             level   = a.get("level", "N/A"),

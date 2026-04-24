@@ -1,4 +1,5 @@
 """
+
 Endpoint 4 - GET /api/{job_id}/explain
 Return UI-friendly explain data plus detailed alert explanations.
 """
@@ -8,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
+
 from pydantic import BaseModel, Field
 
 from ..session_store import get_session
@@ -66,6 +68,7 @@ def get_explain(job_id: str):
 
     items: list[ExplanationItem] = []
     first_explanation: dict[str, Any] = {}
+
     for item in raw_items:
         if not isinstance(item, dict):
             continue
