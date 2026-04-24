@@ -71,8 +71,12 @@ def get_extraction(job_id: str):
     ocr_clean: Optional[dict] = None
     if ocr_r:
         ocr_data = ocr_r.get("data") if isinstance(ocr_r.get("data"), dict) else {}
+        try:
+            total = float(ocr_data.get("total") or 0)
+        except (TypeError, ValueError):
+            total = 0.0
         ocr_clean = {
-            "total":                float(ocr_data.get("total") or 0),
+            "total":                total,
             "issue_date":           ocr_data.get("issue_date", "N/A"),
             "withholding_org_tax_code": ocr_data.get("withholding_org_tax_code", "N/A"),
             "is_valid":             bool(ocr_r.get("is_valid")),

@@ -24,6 +24,12 @@ from .sub_agent.tax_agent import (
     tax_graph_node,
 )
 
+# Ensure Unicode logs/prints work on Windows consoles that default to cp1252.
+for _stream_name in ("stdout", "stderr"):
+    _stream = getattr(sys, _stream_name, None)
+    if _stream and hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -450,9 +456,9 @@ def main(
     Bước 2: Đọc lịch sử checkpoint
     Bước 3: LLM tổng hợp báo cáo Markdown
     """
-    if not csv_path:
-        raise ValueError("csv_path là bắt buộc. Vui lòng cung cấp file CSV.")
-    if not Path(csv_path).is_file():
+    if not csv_path and not image_path:
+        raise ValueError("Cần cung cấp ít nhất một file CSV, PDF hoặc ảnh.")
+    if csv_path and not Path(csv_path).is_file():
         raise FileNotFoundError(f"File CSV không tìm thấy: '{csv_path}'")
     if image_path and not Path(image_path).is_file():
         logger.warning("[Main] Không tìm thấy ảnh '%s' — bỏ qua OCR.", image_path)

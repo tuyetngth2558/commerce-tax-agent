@@ -7,7 +7,7 @@ export function parseVnd(input) {
   return Number(clean || 0);
 }
 
-export function formatCurrency(value, symbol = "₫") {
+export function formatCurrency(value, symbol = "đ") {
   const num = Number(value || 0);
   return `${new Intl.NumberFormat("vi-VN").format(num)} ${symbol}`;
 }

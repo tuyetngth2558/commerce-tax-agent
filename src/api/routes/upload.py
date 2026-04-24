@@ -1,8 +1,7 @@
 """
-Endpoint 1 — POST /api/upload
-Nhận file CSV (bắt buộc) + file hóa đơn PDF/ảnh (tùy chọn).
-Lưu file vào tmp/, tạo session, chạy pipeline ngầm.
-Trả về job_id.
+Endpoint 1 - POST /api/upload
+Nhan mot file CSV/PDF/anh, luu vao tmp/, tao session va chay pipeline ngam.
+Frontend co the goi endpoint nay nhieu lan dong thoi de xu ly nhieu file.
 """
 
 from __future__ import annotations
@@ -23,89 +22,87 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _UPLOAD_DIR = Path(__file__).parent.parent.parent.parent / "tmp" / "uploads"
-_CSV_EXTS     = {".csv"}
-_INVOICE_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+_CSV_EXTS = {".csv"}
+_DOCUMENT_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
 
 
 class UploadResponse(BaseModel):
     job_id: str
     status: str
     message: str
+    filename: Optional[str] = None
+    file_kind: Optional[str] = None
 
 
-def _save_upload(file: UploadFile, dest_dir: Path, job_id: str) -> Path:
+def _save_upload(file: UploadFile, dest_dir: Path, prefix: str) -> Path:
     suffix = Path(file.filename or "").suffix.lower()
-    dest   = dest_dir / f"{job_id}{suffix}"
+    dest = dest_dir / f"{prefix}{suffix}"
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
     return dest
 
 
-def _run_pipeline(job_id: str, csv_path: str, invoice_path: Optional[str]) -> None:
-    """Chạy trong background thread sau khi upload."""
-    from ...main import main  # lazy import tránh circular
+def _run_pipeline(job_id: str, csv_path: Optional[str], invoice_path: Optional[str]) -> None:
+    """Chay trong background thread sau khi upload."""
+    from ...main import main  # lazy import tranh circular
 
     try:
-        logger.info("[Upload] Bắt đầu pipeline — job_id=%s", job_id)
+        logger.info("[Upload] Bat dau pipeline - job_id=%s", job_id)
         result = main(image_path=invoice_path, csv_path=csv_path)
         update_session(job_id, status="done", result=result)
-        logger.info("[Upload] Pipeline hoàn tất — job_id=%s", job_id)
+        logger.info("[Upload] Pipeline hoan tat - job_id=%s", job_id)
     except Exception as exc:
-        logger.error("[Upload] Pipeline lỗi — job_id=%s | %s", job_id, exc)
+        logger.error("[Upload] Pipeline loi - job_id=%s | %s", job_id, exc)
         update_session(job_id, status="error", error=str(exc))
 
 
 @router.post("/upload", response_model=UploadResponse, status_code=202)
 async def upload_files(
     background_tasks: BackgroundTasks,
-    csv_file: UploadFile      = File(...,  description="File CSV doanh thu sàn TMĐT (bắt buộc)"),
-    invoice_file: Optional[UploadFile] = File(None, description="Hóa đơn / chứng từ PDF hoặc ảnh (tùy chọn)"),
+    file: Optional[UploadFile] = File(None, description="File CSV, PDF hoac anh"),
+    csv_file: Optional[UploadFile] = File(None, description="File CSV doanh thu san TMĐT"),
+    invoice_file: Optional[UploadFile] = File(None, description="Hoa don / chung tu PDF hoac anh"),
 ):
     """
-    **Upload file đầu vào và khởi động pipeline.**
+    Upload mot file dau vao va khoi dong pipeline.
 
-    - `csv_file` (required): file CSV doanh thu từ sàn TMĐT.
-    - `invoice_file` (optional): hóa đơn khấu trừ dạng PDF hoặc ảnh.
-
-    Trả về `job_id` để dùng cho các endpoint tiếp theo.
-    Pipeline chạy ngầm; dùng các endpoint 2–4 để lấy kết quả.
+    Ho tro field moi `file`; van giu `csv_file` va `invoice_file` de tuong thich cu.
     """
-    # ── Kiểm tra định dạng CSV ────────────────────────────────────────────
-    csv_ext = Path(csv_file.filename or "").suffix.lower()
-    if csv_ext not in _CSV_EXTS:
-        raise HTTPException(400, f"csv_file phải là .csv (nhận: '{csv_ext}')")
+    upload = file or csv_file or invoice_file
+    if upload is None:
+        raise HTTPException(400, "Can chon it nhat mot file CSV, PDF hoac anh.")
 
-    # ── Kiểm tra định dạng hóa đơn ───────────────────────────────────────
-    if invoice_file:
-        inv_ext = Path(invoice_file.filename or "").suffix.lower()
-        if inv_ext not in _INVOICE_EXTS:
-            raise HTTPException(
-                400,
-                f"invoice_file phải là PDF hoặc ảnh "
-                f"({', '.join(sorted(_INVOICE_EXTS))}). Nhận: '{inv_ext}'"
-            )
+    ext = Path(upload.filename or "").suffix.lower()
+    if ext in _CSV_EXTS:
+        file_kind = "csv"
+    elif ext in _DOCUMENT_EXTS:
+        file_kind = "document"
+    else:
+        allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
+        raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
 
-    # ── Lưu file ──────────────────────────────────────────────────────────
-    job_id   = str(uuid.uuid4())
+    job_id = str(uuid.uuid4())
     dest_dir = _UPLOAD_DIR / job_id
     dest_dir.mkdir(parents=True, exist_ok=True)
 
-    csv_path     = str(_save_upload(csv_file, dest_dir, "csv"))
-    invoice_path: Optional[str] = None
-    if invoice_file:
-        invoice_path = str(_save_upload(invoice_file, dest_dir, "invoice"))
+    saved_path = str(_save_upload(upload, dest_dir, file_kind))
+    csv_path: Optional[str] = saved_path if file_kind == "csv" else None
+    invoice_path: Optional[str] = saved_path if file_kind == "document" else None
 
-    # ── Tạo session + chạy pipeline ngầm ─────────────────────────────────
     set_session(SessionData(
-        job_id       = job_id,
-        csv_path     = csv_path,
-        invoice_path = invoice_path,
-        status       = "processing",
+        job_id=job_id,
+        csv_path=csv_path,
+        invoice_path=invoice_path,
+        filename=upload.filename,
+        file_kind=file_kind,
+        status="processing",
     ))
     background_tasks.add_task(_run_pipeline, job_id, csv_path, invoice_path)
 
     return UploadResponse(
-        job_id  = job_id,
-        status  = "processing",
-        message = "Pipeline đang chạy. Dùng job_id để lấy kết quả tại các endpoint 2–4.",
+        job_id=job_id,
+        status="processing",
+        filename=upload.filename,
+        file_kind=file_kind,
+        message="Pipeline dang chay. Dung job_id de lay ket qua tai cac endpoint 2-4.",
     )
