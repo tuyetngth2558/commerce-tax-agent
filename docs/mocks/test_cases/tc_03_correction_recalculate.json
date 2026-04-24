@@ -1,7 +1,7 @@
 {
   "case_id": "TC_03",
-  "title": "Correction flow and recalculate",
-  "scenario": "Bat dau tu case lech du lieu, sau do nguoi dung sua OCR va he thong tinh lai.",
+  "title": "Luồng chỉnh sửa và tính lại",
+  "scenario": "Bắt đầu từ case lệch dữ liệu, sau đó người dùng sửa VLM extraction và hệ thống tính lại.",
   "input": {
     "before_correction": {
       "csv": {
@@ -13,17 +13,17 @@
         "platform_fees": 10000000,
         "refunds": 3200000
       },
-      "ocr": {
+      "vlm": {
         "document_id": "doc_inv_001",
         "total_amount": 18800000,
-        "overall_confidence": 0.84,
-        "total_amount_confidence": 0.67,
+        "needs_confirmation": true,
+        "extraction_quality": "review",
         "matched_csv_amount": 25000000,
         "discrepancy_amount": 6200000
       }
     },
     "correction": {
-      "field": "ocr_result.extracted_fields.total_amount.value",
+      "field": "document_result.extracted_fields.total_amount.value",
       "from": 18800000,
       "to": 25000000
     },
@@ -64,7 +64,7 @@
       },
       "ui": {
         "banner": "red",
-        "success_toast": "Da cap nhat du lieu va tinh lai ket qua thanh cong"
+        "success_toast": "Đã cập nhật dữ liệu và tính lại kết quả thành công"
       }
     }
   }
