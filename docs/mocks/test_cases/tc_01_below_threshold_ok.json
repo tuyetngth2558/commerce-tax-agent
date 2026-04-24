@@ -1,0 +1,52 @@
+{
+  "case_id": "TC_01",
+  "title": "Below threshold, no warning",
+  "scenario": "CSV hop le, OCR confidence cao, doanh thu quy doi nam chua vuot nguong 500 trieu.",
+  "input": {
+    "csv": {
+      "seller_id": "shop_demo_low",
+      "period": "2026-04",
+      "industry": "services",
+      "platform_name": "Shopee",
+      "revenue_raw": 30000000,
+      "platform_fees": 2000000,
+      "refunds": 1000000
+    },
+    "ocr": {
+      "document_id": "doc_low_001",
+      "total_amount": 2800000,
+      "overall_confidence": 0.96,
+      "total_amount_confidence": 0.95,
+      "matched_csv_amount": 2800000,
+      "discrepancy_amount": 0
+    },
+    "tax_withheld": {
+      "gtgt": 0,
+      "tncn": 0
+    }
+  },
+  "expected": {
+    "dashboard": {
+      "total_revenue": 27000000,
+      "estimated_tax": 0,
+      "alerts_count": 0
+    },
+    "tax_result": {
+      "net_revenue": 27000000,
+      "annualized_revenue": 324000000,
+      "is_above_threshold": false,
+      "gtgt_due": 0,
+      "tncn_due": 0,
+      "total_tax_due": 0
+    },
+    "validation": {
+      "risk_level": "OK",
+      "warnings_count": 0,
+      "can_proceed": true
+    },
+    "ui": {
+      "banner": "none",
+      "ocr_status": "confirmed"
+    }
+  }
+}
