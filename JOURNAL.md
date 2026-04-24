@@ -181,6 +181,85 @@ Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đ�
 | Cusor | Phát triển nhanh các Component UI Dashboard và xử lý Data Mapping cho API | Tiết kiệm 50% thời gian code giao diện, giúp chuyển đổi từ Mock data sang Real data nhanh chóng |
 
 
+## TUẦN 4 - 24/04/2026
+
+**Thành viên:** Nguyễn Thị Tuyết, Nguyễn Thị Thùy Trang, Trịnh Đức Anh  
+
+---
+## Đã làm
+
+### 1. Hoàn thiện Tích hợp Hệ thống (End-to-End)
+
+- **Thông luồng FE-BE:**  
+  Giải quyết triệt để lỗi kết nối và sai lệch Schema.  
+  Dữ liệu thực từ Backend đã hiển thị chính xác lên Dashboard.
+
+- **Data Mapping:**  
+  Chuẩn hóa toàn bộ cấu trúc JSON trả về từ các Sub-agent (OCR, CSV, Tax) giúp giao diện hiển thị đồng nhất.
+
+- **Tối ưu phản hồi:**  
+  Triển khai cơ chế hiển thị trạng thái xử lý thời gian thực của LangGraph, giúp người dùng theo dõi được từng bước Agent đang thực hiện.
+
+---
+
+### 2. Redesign & Trust Optimization 
+
+- **Evidence UI:**  
+  Bổ sung các dòng trích dẫn luật pháp trực tiếp và dấu tích xác thực (*Verified*) cho các kết quả đối soát.
+
+---
+
+### 3. Nâng cấp Công nghệ lõi
+
+- **Chuyển đổi sang VLM (Vision Language Model):**  
+  Thay thế pipeline OCR truyền thống bằng VLM cho các dữ liệu ảnh/PDF phức tạp để tăng độ chính xác trích xuất.
+
+- **Multi-agent Refinement:**  
+  Chuyển đổi công cụ tính thuế thành một Sub-agent độc lập trong hệ thống LangGraph, giúp xử lý các ca thuế rẽ nhánh linh hoạt hơn.
+
+---
+
+### 4. Documentation & Data Specs
+
+- Hoàn thiện file `data_specs.txt` giải thích chi tiết đặc trưng file CSV sàn và hóa đơn PDF.  
+- Chuẩn hóa tập dữ liệu pháp lý (Markdown) phục vụ hệ thống RAG trích dẫn bằng chứng thực tế cho Demo.
+
+---
+
+## Kế hoạch tuần tới
+
+- **Final Stress Test:**  
+  Kiểm thử hệ thống với các bộ dữ liệu Shopee có cấu trúc phức tạp và quy mô lớn để đảm bảo độ bền của Rule-base.
+
+- **Tối ưu Latency:**  
+  Tinh chỉnh Prompt và cấu trúc luồng Multi-agent để giảm thời gian phản hồi khi xử lý VLM và RAG đồng thời.
+
+- **Hoàn thiện Product Showcase:**  
+  Đóng gói sản phẩm hoàn chỉnh, chuẩn bị bộ slide và kịch bản Demo cuối cùng tập trung vào giá trị *"Đối soát tự động & Tuân thủ thuế"*.
+
+---
+
+## Khó khăn hiện tại
+
+- **Độ trễ của VLM:**  
+  Việc sử dụng các model Vision Language cho kết quả chính xác cao nhưng gây áp lực lên tốc độ phản hồi (Latency).  
+  → Cần giải pháp tối ưu luồng hoặc thông báo trạng thái chờ thông minh.
+
+- **Tính nhất quán của dữ liệu thô:**  
+  Dữ liệu hóa đơn viết tay hoặc file CSV sàn TMĐT đôi khi có cấu trúc dị biệt (*Edge cases*), gây khó khăn cho tự động hóa 100%.
+
+- **Hạ tầng:**  
+  Duy trì ổn định các API Key quốc tế trong điều kiện thanh toán có thể bị gián đoạn.
+
+---
+
+## AI tool đã dùng
+
+| Tool                | Dùng để làm gì                                      | Kết quả |
+|--------------------|-----------------------------------------------------|--------|
+| **LangGraph**       | Điều phối luồng Multi-agent (Tax, Financial, OCR)   | Quản lý trạng thái phức tạp cực tốt, cho phép Agent tự sửa lỗi khi dữ liệu đầu vào không chuẩn |
+| **VLM (Vision API)**| Trích xuất dữ liệu từ các hóa đơn/chứng từ phức tạp | Vượt trội hơn OCR truyền thống trong việc hiểu cấu trúc bảng và các ghi chú viết tay |
+| **Cursor & Tailwind** | Redesign nhanh giao diện Dashboard theo chuẩn Fintech | Thay đổi toàn bộ phong cách thiết kế nhanh chóng mà không làm gián đoạn logic có sẵn |
 
 
 
