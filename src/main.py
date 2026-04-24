@@ -1,39 +1,28 @@
-# main.py
-# Workflow tài chính đa agent — theo cấu trúc MiAI_System_Log_Agent
-#
-# Kiến trúc:
-#   AgentState (agentState.py)   ← shared TypedDict state
-#       ↓
-#   main.py:
-#     [1] Init LLM + agents
-#     [2] Define nodes   (wrapper → agent.run / tax_mcp.calc_*)
-#     [3] Define routing (route_to_workers / route_after_aggregate / route_after_vat)
-#     [4] build_graph()  (nhận node + routing functions làm param, như MiAI)
-#     [5] synthesize_with_llm()
-#     [6] main()
-#
-# Chạy:
-#   python -m src.main
-#   python -m src.main invoice_001.jpg transactions_jan.csv
-#   python -m src.main invoice_001.jpg transactions_jan.csv --stream
-#   python -m src.main --diagram
+#python -m src.main
 
 import os
 import sys
 import uuid
 import logging
+from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
 from langgraph.graph import StateGraph, END
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
+from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from .agentState import AgentState
-from .agents.sub_agent.ocr_agent import OCRAgent
-from .agents.sub_agent.csv_agent import CSVAgent
-from .mcp_tools.tax_calculator import TaxCalculatorMCP
+from .sub_agent.ocr_agent import OCRAgent
+from .sub_agent.csv_agent import CSVAgent
+from .sub_agent.tax_agent import (
+    build_pipeline_tax_calculations,
+    format_tax_prompt_block,
+    route_after_aggregate_tax,
+    tax_graph_node,
+)
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -43,13 +32,12 @@ logger = logging.getLogger(__name__)
 # 2. INIT AGENTS
 # ─────────────────────────────────────────────────────────────────────────────
 
-ocr_agent = OCRAgent()        # Sub-agent 1: trích xuất hóa đơn từ ảnh
-csv_agent = CSVAgent()        # Sub-agent 2: phân loại + tổng số từ file CSV
-tax_mcp   = TaxCalculatorMCP()  # MCP Tool: tính VAT + CIT
+ocr_agent = OCRAgent()          # Sub-agent 1: trích xuất hóa đơn từ ảnh
+csv_agent = CSVAgent()          # Sub-agent 2: trích xuất file csv
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 3. DEFINE NODES (wrappers → agent.run / tax_mcp.calc_*)
+# 3. DEFINE NODES (wrappers → agent.run; thuế → tax_graph_node trong tax_agent)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def ocr_node(state: AgentState) -> dict:
@@ -58,6 +46,16 @@ def ocr_node(state: AgentState) -> dict:
 
 def csv_node(state: AgentState) -> dict:
     return csv_agent.run(state)
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    """Convert value to float safely; return default when invalid."""
+    try:
+        if value is None:
+            return default
+        return float(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return default
 
 
 def aggregate_node(state: AgentState) -> dict:
@@ -81,45 +79,59 @@ def aggregate_node(state: AgentState) -> dict:
         source = result.get("source", "")
 
         if source == "image_ocr":
-            data     = result.get("data", {})
-            subtotal = float(data.get("subtotal", 0))
-            summary["total_revenue"] += subtotal
+            data = result.get("data", {})
+            # Ưu tiên schema mới (revenue/vat_tax), fallback về alias cũ (subtotal/vat_amount)
+            revenue_total = _safe_float(data.get("revenue"), _safe_float(data.get("subtotal"), 0.0))
+            vat_tax       = _safe_float(data.get("vat_tax"), _safe_float(data.get("vat_amount"), 0.0))
+            total_amount  = _safe_float(data.get("total"), 0.0)
+
+            summary["total_revenue"] += revenue_total
             summary["ocr_detail"] = {
-                "vendor":         data.get("vendor"),
-                "invoice_number": data.get("invoice_number"),
-                "date":           data.get("date"),
-                "subtotal":       subtotal,
-                "vat_amount":     data.get("vat_amount", 0),
-                "total":          data.get("total", 0),
+                "vendor":         data.get("withholding_org_name") or data.get("vendor"),
+                "invoice_number": data.get("document_no") or data.get("invoice_number"),
+                "date":           data.get("issue_date") or data.get("date"),
+                "subtotal":       revenue_total,
+                "vat_amount":     vat_tax,
+                "total":          total_amount,
                 "currency":       data.get("currency", "VND"),
                 "items":          data.get("items", []),
             }
 
-        elif source == "csv_agent":
-            grand_total = float(result.get("grand_total", 0))
-            data        = result.get("data", {})
-            summary["total_expenses"] += grand_total
-            summary["csv_detail"] = {
-                "row_count":      data.get("row_count", 0),
-                "columns":        data.get("headers", []),
-                "expense_sum":    grand_total,
-                "classification": result.get("classification", {}),
-                "totals":         result.get("totals", {}),
-            }
+        elif source == "csv_extractor":
+            data = result.get("data", {})
+            stat = data.get("summary", {})
 
-        elif source == "csv_extractor":    # backward compat
-            data          = result.get("data", {})
-            stat          = data.get("summary", {})
-            expense_total = 0.0
-            for col in ("amount", "total", "unit_price"):
+            # Cột ưu tiên cho doanh thu (revenue)
+            _REVENUE_COLS  = ("revenue_raw", "revenue", "sales", "doanh_thu")
+            # Cột ưu tiên cho chi phí (expense)
+            _EXPENSE_COLS  = ("amount", "total", "unit_price", "platform_fees",
+                              "refunds", "expense", "chi_phi")
+
+            revenue_total = 0.0
+            for col in _REVENUE_COLS:
                 if col in stat:
-                    expense_total = float(stat[col].get("sum", 0))
+                    revenue_total = _safe_float(stat[col].get("sum", 0))
                     break
+
+            expense_total = 0.0
+            for col in _EXPENSE_COLS:
+                if col in stat:
+                    expense_total += _safe_float(stat[col].get("sum", 0))
+
+            # Nếu không tìm được cột doanh thu, dùng cột số lớn nhất làm revenue
+            if revenue_total == 0.0 and stat:
+                revenue_total = max(
+                    (_safe_float(v.get("sum", 0)) for v in stat.values()),
+                    default=0.0,
+                )
+
+            summary["total_revenue"]  += revenue_total
             summary["total_expenses"] += expense_total
             summary["csv_detail"] = {
-                "row_count":   data.get("row_count", 0),
+                "row_count":   data.get("row_count", 0) or len(data.get("records") or []),
                 "columns":     data.get("headers", []),
                 "expense_sum": expense_total,
+                "totals": {col: v.get("sum", 0) for col, v in stat.items()},
             }
 
     summary["taxable_income"] = summary["total_revenue"] - summary["total_expenses"]
@@ -129,14 +141,6 @@ def aggregate_node(state: AgentState) -> dict:
         f"Chịu thuế: {summary['taxable_income']:,.0f} VND"
     )
     return {"financial_summary": summary}
-
-
-def calc_vat_node(state: AgentState) -> dict:
-    return tax_mcp.calc_vat(state)
-
-
-def calc_cit_node(state: AgentState) -> dict:
-    return tax_mcp.calc_cit(state)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -155,22 +159,6 @@ def route_to_workers(state: AgentState) -> list[Send]:
     return sends
 
 
-def route_after_aggregate(state: AgentState) -> str:
-    """Tính VAT nếu có doanh thu dương, ngược lại kết thúc."""
-    if (state.get("financial_summary") or {}).get("total_revenue", 0.0) > 0:
-        return "calc_vat"
-    print("ℹ️ [Router] Doanh thu = 0 → bỏ qua tính thuế.")
-    return END
-
-
-def route_after_vat(state: AgentState) -> str:
-    """Tính CIT nếu có lợi nhuận dương, ngược lại kết thúc."""
-    if (state.get("financial_summary") or {}).get("taxable_income", 0.0) > 0:
-        return "calc_cit"
-    print("ℹ️ [Router] Thu nhập chịu thuế ≤ 0 → bỏ qua CIT.")
-    return END
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # 5. BUILD GRAPH — nhận node + routing functions làm param (MiAI pattern)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -179,11 +167,9 @@ def build_graph(
     _ocr_node,
     _csv_node,
     _aggregate_node,
-    _calc_vat_node,
-    _calc_cit_node,
+    _tax_node,
     _route_to_workers,
-    _route_after_aggregate,
-    _route_after_vat,
+    _route_after_aggregate_tax,
     checkpointer=None,
 ):
     """
@@ -192,7 +178,7 @@ def build_graph(
     Topology:
         START → route_to_workers (Send fan-out)
              ├──→ ocr_worker  ─┐
-             └──→ csv_worker  ─┴→ aggregate → calc_vat → calc_cit → END
+             └──→ csv_worker  ─┴→ aggregate → (tax | END) → END
 
     Args:
         checkpointer: MemorySaver | SqliteSaver | None.
@@ -209,8 +195,7 @@ def build_graph(
     workflow.add_node("ocr_worker", _ocr_node)
     workflow.add_node("csv_worker", _csv_node)
     workflow.add_node("aggregate",  _aggregate_node)
-    workflow.add_node("calc_vat",   _calc_vat_node)
-    workflow.add_node("calc_cit",   _calc_cit_node)
+    workflow.add_node("tax",        _tax_node)
 
     # --- Entry + fan-out ---
     workflow.add_conditional_edges(START, _route_to_workers, ["ocr_worker", "csv_worker"])
@@ -218,16 +203,11 @@ def build_graph(
     # --- Sequential after fan-in ---
     workflow.add_edge("ocr_worker", "aggregate")
     workflow.add_edge("csv_worker", "aggregate")
-    workflow.add_conditional_edges("aggregate", _route_after_aggregate, ["calc_vat", END])
-    workflow.add_conditional_edges("calc_vat",  _route_after_vat,       ["calc_cit", END])
-    workflow.add_edge("calc_cit", END)
+    workflow.add_conditional_edges("aggregate", _route_after_aggregate_tax, ["tax", END])
+    workflow.add_edge("tax", END)
 
     return workflow.compile(checkpointer=checkpointer)
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 6. LLM SYNTHESIS — dùng openai thuần, không qua LangChain
-# ─────────────────────────────────────────────────────────────────────────────
 
 def _build_prompt(result: dict[str, Any]) -> str:
     """Xây dựng prompt từ pipeline result để gửi LLM."""
@@ -239,9 +219,6 @@ def _build_prompt(result: dict[str, Any]) -> str:
     ocr = summary.get("ocr_detail") or {}
     csv = summary.get("csv_detail") or {}
     clf = csv.get("classification") or {}
-    vat = taxes.get("vat") or {}
-    cit = taxes.get("corporate_income_tax") or {}
-
     def fmt(v: Any) -> str:
         try:
             return f"{float(v):,.0f} VND"
@@ -267,43 +244,36 @@ def _build_prompt(result: dict[str, Any]) -> str:
 
     csv_block = ""
     if csv:
-        cols    = ", ".join(csv.get("columns") or [])
-        totals  = "\n".join(
+        cols   = ", ".join(csv.get("columns") or [])
+        totals = "\n".join(
             f"      • {col}: {fmt(val)}"
             for col, val in (csv.get("totals") or {}).items()
         )
+        clf_lines = ""
+        if clf:
+            clf_lines = (
+                f"  Phân loại LLM  : {clf.get('label_vn', 'N/A')} [{clf.get('confidence', '?')}]\n"
+                f"  Lý do          : {clf.get('reasoning', 'N/A')}\n"
+            )
         csv_block = f"""
 [KẾT QUẢ CSV — FILE GIAO DỊCH]
-  Phân loại LLM  : {clf.get('label_vn', 'N/A')} [{clf.get('confidence', '?')}]
-  Lý do          : {clf.get('reasoning', 'N/A')}
-  Số dòng        : {csv.get('row_count', 0)}
+{clf_lines}  Số dòng        : {csv.get('row_count', 0)}
   Các cột        : {cols}
   Tổng cột số:
 {totals}
   Tổng chi phí   : {fmt(csv.get('expense_sum', 0))}"""
 
-    tax_block = ""
-    if vat and "error" not in vat:
-        tax_block += f"""
-[KẾT QUẢ THUẾ — MCP: tax_calculator]
-  VAT ({int(vat.get('rate', 0.10) * 100)}%):
-    Cơ sở tính thuế : {fmt(vat.get('subtotal', 0))}
-    Tiền thuế VAT   : {fmt(vat.get('tax_amount', 0))}
-    Tổng sau thuế   : {fmt(vat.get('total_after_tax', 0))}"""
-    if "note" in cit:
-        tax_block += f"\n  CIT: {cit['note']}"
-    elif cit and "error" not in cit:
-        tax_block += f"""
-  CIT ({int(cit.get('rate', 0.20) * 100)}%):
-    Thu nhập chịu thuế : {fmt(cit.get('taxable_income', 0))}
-    Tiền thuế TNDN     : {fmt(cit.get('tax_amount', 0))}
-    Thu nhập sau thuế  : {fmt(cit.get('net_income', 0))}"""
+    tax_block = format_tax_prompt_block(taxes)
 
     error_block = ""
     if errors:
         error_block = "\n[CẢNH BÁO]\n" + "\n".join(f"  ! {e}" for e in errors)
 
-    return f"""Bạn là chuyên gia tài chính kế toán cao cấp tại Việt Nam.
+    # Lấy dashboard từ tax_calculations để gắn vào prompt
+    dash = taxes.get("dashboard") or {}
+
+    return f"""Bạn là chuyên gia tài chính kế toán cao cấp tại Việt Nam, \
+chuyên về thuế hộ kinh doanh thương mại điện tử.
 Dưới đây là dữ liệu tài chính trích xuất tự động từ hệ thống AI đa agent:
 
 Nguồn dữ liệu:
@@ -316,23 +286,28 @@ Nguồn dữ liệu:
   Tổng chi phí       : {fmt(summary.get('total_expenses', 0))}
   Thu nhập chịu thuế : {fmt(summary.get('taxable_income', 0))}
 {tax_block}
+[DASHBOARD]
+  Mức rủi ro thuế    : {dash.get('risk_level', 'N/A')}
+  % ngưỡng 500 triệu : {dash.get('pct_of_threshold', 0):.1f}%
+  Số cảnh báo        : {dash.get('alerts_count', 0)}
 {error_block}
 
 Nhiệm vụ: Viết **báo cáo tổng hợp tài chính chuyên nghiệp** bằng tiếng Việt, gồm:
-1. **Tổng quan** — doanh thu, chi phí, lợi nhuận.
-2. **Phân tích doanh thu** — chi tiết từ hóa đơn OCR.
-3. **Phân tích chi phí** — chi tiết từ file CSV.
-4. **Nghĩa vụ thuế** — VAT và thuế TNDN phải nộp.
-5. **Khuyến nghị** — 2–3 khuyến nghị thực tiễn.
+1. **Tổng quan** — doanh thu thuần, chi phí, tình trạng vượt ngưỡng thuế.
+2. **Phân tích hóa đơn** — chi tiết từ OCR (nếu có).
+3. **Phân tích doanh thu TMĐT** — chi tiết từ file CSV (theo sàn nếu có).
+4. **Nghĩa vụ thuế preview** — GTGT + TNCN phải nộp  dựa trên thu nhập chịu thuế, lưu ý đây là *tax preview*.
+5. **Cảnh báo ngưỡng** — trạng thái vượt / sắp vượt 500 triệu và rủi ro liên quan.
+6. **Khuyến nghị** — 2–3 khuyến nghị thực tiễn.
 
-Viết súc tích, rõ ràng, có số liệu. Dùng Markdown."""
+Viết súc tích, rõ ràng, có số liệu cụ thể. Dùng Markdown."""
 
 
 def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
     """Gọi LLM để tổng hợp kết quả pipeline thành báo cáo Markdown."""
     logger.info("[Main] Gọi LLM synthesis — model: %s", os.getenv("DEFAULT_MODEL_ID"))
     try:
-        llm = get_chat_openai(
+        llm = ChatOpenAI(
             model=os.getenv("DEFAULT_MODEL_ID"),
             api_key=os.getenv("DEFAULT_API_KEY"),
             base_url=os.getenv("DEFAULT_BASE_URL"),
@@ -353,6 +328,109 @@ def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
         return f"⚠️ Không thể tổng hợp bằng LLM: {exc}"
 
 
+def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
+    """
+    Chuẩn hoá output cuối + cảnh báo ngưỡng + note luật.
+    """
+    tr = tax_calc.get("tax_result") or {}
+    dashboard = tax_calc.get("dashboard") or {}
+    validation = tax_calc.get("validation") or {}
+    explain_tax = list(tax_calc.get("explain_tax") or [])
+
+    annualized = _safe_float(tr.get("annualized_revenue"), 0.0)
+    threshold = _safe_float(tr.get("threshold_annual"), 500_000_000.0)
+    is_above = bool(tr.get("is_above_threshold", False))
+    threshold_msg = (
+        f"Doanh thu quy doi nam {annualized:,.0f} VND vuot nguong {threshold:,.0f} VND."
+        if is_above
+        else f"Doanh thu quy doi nam {annualized:,.0f} VND chua vuot nguong {threshold:,.0f} VND."
+    )
+
+    law_explain = (
+        "Theo logic MVP trong tax.md: ho kinh doanh duoc theo doi nguong doanh thu nam 500 trieu VND; "
+        "khi vuot nguong thi canh bao nghia vu thue duoc kich hoat. "
+        "Thue preview duoc tinh tren doanh thu thuan (revenue_raw - platform_fees - refunds) "
+        "voi ty le GTGT/TNCN theo nhom nganh, co offset phan da khau tru neu co."
+    )
+
+    return {
+        "dashboard": {
+            "alerts_count": int(dashboard.get("alerts_count", 0)),
+        },
+        "tax_result": {
+            "net_revenue": _safe_float(tr.get("net_revenue"), 0.0),
+            "annualized_revenue": _safe_float(tr.get("annualized_revenue"), 0.0),
+            "gtgt_due": _safe_float(tr.get("gtgt_due"), 0.0),
+            "tncn_due": _safe_float(tr.get("tncn_due"), 0.0),
+            "total_tax_due": _safe_float(tr.get("total_tax_due"), 0.0),
+            "tax_withheld_gtgt": _safe_float(tr.get("tax_withheld_gtgt"), 0.0),
+            "tax_withheld_tncn": _safe_float(tr.get("tax_withheld_tncn"), 0.0),
+        },
+        "threshold_warning": threshold_msg,
+        "warnings": list(validation.get("warnings") or []),
+        "explain_tax": explain_tax,
+        "tax_law_explain": law_explain,
+    }
+
+
+def _extract_worker_outputs(final_state: dict[str, Any]) -> dict[str, Any]:
+    """Tách kết quả OCR/CSV từ worker_results để trả về output cuối."""
+    worker_results = final_state.get("worker_results") or []
+    ocr_result: dict[str, Any] = {}
+    csv_result: dict[str, Any] = {}
+
+    for item in worker_results:
+        if not isinstance(item, dict):
+            continue
+        source = item.get("source")
+        if source == "image_ocr" and not ocr_result:
+            ocr_result = item
+        elif source == "csv_extractor" and not csv_result:
+            csv_result = item
+
+    return {"ocr_result": ocr_result, "csv_result": csv_result}
+
+
+def _build_alert_explanations(tax_calc: dict[str, Any]) -> list[dict[str, Any]]:
+    """
+    Gắn giải thích tương ứng cho từng alert sau bước tính thuế.
+    Ưu tiên map theo code; fallback về giải thích chung.
+    """
+    alerts = list(tax_calc.get("alerts") or [])
+    explain_tax = list(tax_calc.get("explain_tax") or [])
+    explain_map = {
+        str(item.get("case")): item
+        for item in explain_tax
+        if isinstance(item, dict) and item.get("case")
+    }
+
+    alert_to_case = {
+        "ABOVE_THRESHOLD": "ABOVE_THRESHOLD",
+        "APPROACHING_THRESHOLD": "ABOVE_THRESHOLD",
+        "HIGH_REFUND_RATIO": "CSV_VLM_MISMATCH",
+        "HIGH_PLATFORM_FEE": "CSV_VLM_MISMATCH",
+    }
+
+    output: list[dict[str, Any]] = []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        code = str(alert.get("code", "N/A"))
+        matched_case = alert_to_case.get(code)
+        explanation = explain_map.get(matched_case or "", {})
+        output.append({
+            "code": code,
+            "level": alert.get("level", "N/A"),
+            "message": alert.get("message", ""),
+            "explanation": explanation or {
+                "conclusion": "Cảnh báo được tạo sau bước tính thuế.",
+                "reason": "Không có giải thích chi tiết theo case cho cảnh báo này.",
+                "recommended_action": "Kiểm tra dữ liệu gốc (CSV/OCR), chỉnh sửa và tính lại.",
+            },
+        })
+    return output
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # 7. MAIN — logic tổng quát
 # ─────────────────────────────────────────────────────────────────────────────
@@ -365,12 +443,20 @@ def main(
     """
     Hàm tổng quát: khởi tạo pipeline → chạy → tổng hợp LLM → trả kết quả.
 
+    csv_path là BẮT BUỘC — pipeline không chạy nếu không có file CSV thực.
+    image_path là TÙY CHỌN — nếu có thì chạy OCR song song với CSV.
+
     Bước 1: Chạy LangGraph (invoke hoặc stream)
     Bước 2: Đọc lịch sử checkpoint
     Bước 3: LLM tổng hợp báo cáo Markdown
     """
-    if not image_path and not csv_path:
-        raise ValueError("Cần cung cấp ít nhất image_path hoặc csv_path.")
+    if not csv_path:
+        raise ValueError("csv_path là bắt buộc. Vui lòng cung cấp file CSV.")
+    if not Path(csv_path).is_file():
+        raise FileNotFoundError(f"File CSV không tìm thấy: '{csv_path}'")
+    if image_path and not Path(image_path).is_file():
+        logger.warning("[Main] Không tìm thấy ảnh '%s' — bỏ qua OCR.", image_path)
+        image_path = None
 
     # ── Checkpoint (MemorySaver mặc định, per-run) ───────────────────────────
     checkpointer = MemorySaver()
@@ -382,11 +468,9 @@ def main(
         ocr_node,
         csv_node,
         aggregate_node,
-        calc_vat_node,
-        calc_cit_node,
+        tax_graph_node,
         route_to_workers,
-        route_after_aggregate,
-        route_after_vat,
+        route_after_aggregate_tax,
         checkpointer=checkpointer,
     )
 
@@ -395,8 +479,7 @@ def main(
         "csv_path":          csv_path,
         "worker_results":    [],
         "financial_summary": None,
-        "vat_result":        None,
-        "cit_result":        None,
+        "tax_result":        None,
         "errors":            [],
     }
 
@@ -416,14 +499,9 @@ def main(
     history = list(app.get_state_history(config))
 
     # ── Chuẩn hoá output ─────────────────────────────────────────────────────
-    fs  = final_state.get("financial_summary") or {}
-    tax: dict[str, Any] = {}
-    if final_state.get("vat_result"):
-        tax["vat"] = final_state["vat_result"]
-    if final_state.get("cit_result"):
-        tax["corporate_income_tax"] = final_state["cit_result"]
-    elif fs.get("taxable_income", 0.0) <= 0:
-        tax["corporate_income_tax"] = {"note": "Thu nhập chịu thuế ≤ 0, không tính CIT."}
+    tax = build_pipeline_tax_calculations(final_state)
+    fs = final_state.get("financial_summary") or {}
+    worker_outputs = _extract_worker_outputs(final_state)
 
     errors = final_state.get("errors", [])
     pipeline_result = {
@@ -440,13 +518,17 @@ def main(
     # ── Bước 3: LLM tổng hợp ────────────────────────────────────────────────
     print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
     llm_report = synthesize_with_llm(pipeline_result)
+    final_tax_output = _build_final_tax_output(tax)
+    alert_explanations = _build_alert_explanations(tax)
 
     return {
-        "pipeline_result":  pipeline_result,
-        "llm_report":       llm_report,
-        "thread_id":        thread_id,
-        "checkpoint_steps": len(history),
-        "app":              app,          # trả về để caller dùng resume nếu cần
+        "csv_result":         worker_outputs.get("csv_result") or {},
+        "ocr_result":         worker_outputs.get("ocr_result") or {},
+        "tax_result":         final_tax_output.get("tax_result") or {},
+        "alerts":             list(tax.get("alerts") or []),
+        "alert_explanations": alert_explanations,
+        "dashboard":          final_tax_output.get("dashboard") or {},
+        "llm_report":         llm_report,
     }
 
 
@@ -454,50 +536,114 @@ def main(
 # 8. CONSOLE OUTPUT
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _print_output(result: dict[str, Any]) -> None:
-    """In kết quả cuối ra console."""
-    pipeline = result["pipeline_result"]
-    summary  = pipeline.get("financial_summary", {})
-    taxes    = pipeline.get("tax_calculations", {})
-    wide     = "=" * 70
-    sep      = "-" * 70
+def _fmt(v: Any) -> str:
+    try:
+        return f"{float(v):>18,.0f} VND"
+    except (TypeError, ValueError):
+        return f"{'N/A':>18}"
 
+
+def _print_output(result: dict[str, Any]) -> None:
+    """In kết quả pipeline ra console theo cấu trúc mới."""
+    csv_out  = result.get("csv_result") or {}
+    ocr_out  = result.get("ocr_result") or {}
+    tr       = result.get("tax_result") or {}
+    dash     = result.get("dashboard") or {}
+    alerts   = result.get("alerts") or []
+    explains = result.get("alert_explanations") or []
+
+    wide = "=" * 70
+    sep  = "-" * 70
+
+    # ── Header ─────────────────────────────────────────────────────────────
     print("\n" + wide)
-    print("  HỆ THỐNG PHÂN TÍCH TÀI CHÍNH — MULTI-AGENT LANGGRAPH")
+    print("  KẾT QUẢ PIPELINE ĐA AGENT")
     print(wide)
 
-    inputs = pipeline.get("inputs", {})
-    print(f"\n  Ảnh hóa đơn  : {inputs.get('image_path') or '(không có)'}")
-    print(f"  File CSV      : {inputs.get('csv_path') or '(không có)'}")
-    print(f"  Trạng thái    : {pipeline.get('status', 'unknown').upper()}")
-    print(f"  Thread ID     : {result.get('thread_id', 'N/A')}")
-    print(f"  Checkpoints   : {result.get('checkpoint_steps', 0)} snapshot")
-
-    if pipeline.get("errors"):
-        print("\n  ⚠ Cảnh báo:")
-        for err in pipeline["errors"]:
-            print(f"    • {err}")
-
+    # ── 1. CSV RESULT ───────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  SỐ LIỆU THÔ")
+    print("  1. KẾT QUẢ CSV (csv_extractor)")
     print(sep)
-    print(f"  Tổng doanh thu     : {summary.get('total_revenue', 0):>18,.0f} VND")
-    print(f"  Tổng chi phí       : {summary.get('total_expenses', 0):>18,.0f} VND")
-    print(f"  Thu nhập chịu thuế : {summary.get('taxable_income', 0):>18,.0f} VND")
+    csv_data = csv_out.get("data") if isinstance(csv_out.get("data"), dict) else {}
+    csv_sum  = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
+    records  = csv_data.get("records") or []
+    first    = records[0] if records else {}
 
-    vat = taxes.get("vat") or {}
-    if vat and "error" not in vat:
-        print(f"  Thuế VAT phải nộp  : {vat.get('tax_amount', 0):>18,.0f} VND")
+    print(f"  Ngành                : {first.get('industry', 'N/A')}")
+    print(f"  Doanh thu gộp (revenue_raw)  : {_fmt((csv_sum.get('revenue_raw') or {}).get('sum', 0))}")
+    print(f"  Phí sàn (platform_fees)      : {_fmt((csv_sum.get('platform_fees') or {}).get('sum', 0))}")
+    print(f"  Hoàn trả (refunds)           : {_fmt((csv_sum.get('refunds') or {}).get('sum', 0))}")
 
-    cit = taxes.get("corporate_income_tax") or {}
-    if cit and "note" not in cit and "error" not in cit:
-        print(f"  Thuế TNDN phải nộp : {cit.get('tax_amount', 0):>18,.0f} VND")
-        print(f"  Lợi nhuận sau thuế : {cit.get('net_income', 0):>18,.0f} VND")
-
+    # ── 2. OCR RESULT ───────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  BÁO CÁO TỔNG HỢP (LLM)")
+    print("  2. KẾT QUẢ OCR (image_ocr)")
+    print(sep)
+    if ocr_out:
+        ocr_data = ocr_out.get("data") if isinstance(ocr_out.get("data"), dict) else {}
+        print(f"  Tổng tiền chứng từ   : {_fmt(ocr_data.get('total', 0))}")
+        print(f"  Ngày chứng từ        : {ocr_data.get('issue_date', 'N/A')}")
+        print(f"  Mã số thuế           : {ocr_data.get('withholding_org_tax_code', 'N/A')}")
+    else:
+        print("  (Không có dữ liệu OCR)")
+
+    # ── 3. KẾT QUẢ TÍNH THUẾ ───────────────────────────────────────────────
+    print("\n" + sep)
+    print("  3. KẾT QUẢ TÍNH THUẾ")
+    print(sep)
+    print(f"  Doanh thu thuần       : {_fmt(tr.get('net_revenue', 0))}")
+    print(f"  Doanh thu quy đổi năm : {_fmt(tr.get('annualized_revenue', 0))}")
+    print(f"  Thuế GTGT phải nộp    : {_fmt(tr.get('gtgt_due', 0))}")
+    print(f"  Thuế TNCN phải nộp    : {_fmt(tr.get('tncn_due', 0))}")
+    print(f"  Thuế GTGT đã khấu trừ : {_fmt(tr.get('tax_withheld_gtgt', 0))}")
+    print(f"  Thuế TNCN đã khấu trừ : {_fmt(tr.get('tax_withheld_tncn', 0))}")
+    print(f"  Tổng thuế còn phải nộp: {_fmt(tr.get('total_tax_due', 0))}")
+    print(f"  Mức rủi ro            : {dash.get('risk_level', 'N/A')}")
+    print(f"  Số cảnh báo           : {dash.get('alerts_count', 0)}")
+
+    # ── 4. CẢNH BÁO ────────────────────────────────────────────────────────
+    print("\n" + sep)
+    print("  4. CẢNH BÁO SAU TÍNH THUẾ")
+    print(sep)
+    if alerts:
+        for a in alerts:
+            if not isinstance(a, dict):
+                continue
+            lvl  = a.get("level", "N/A")
+            code = a.get("code", "N/A")
+            msg  = a.get("message", "")
+            mark = "!!" if lvl == "WARNING" else "?"
+            print(f"  {mark} [{lvl}] {code}")
+            print(f"      {msg}")
+    else:
+        print("  Không có cảnh báo.")
+
+    # ── 5. GIẢI THÍCH CHO TỪNG CẢNH BÁO ───────────────────────────────────
+    print("\n" + sep)
+    print("  5. GIẢI THÍCH CẢNH BÁO")
+    print(sep)
+    if explains:
+        for i, item in enumerate(explains, 1):
+            if not isinstance(item, dict):
+                continue
+            ex   = item.get("explanation") if isinstance(item.get("explanation"), dict) else {}
+            code = item.get("code", "N/A")
+            print(f"\n  [{i}] {code}  ({item.get('level', '')})")
+            print(f"      Kết luận  : {ex.get('conclusion', 'N/A')}")
+            print(f"      Lý do     : {ex.get('reason', 'N/A')}")
+            data = ex.get("data_used") if isinstance(ex.get("data_used"), dict) else {}
+            if data:
+                print("      Dữ liệu đã dùng:")
+                for k, v in data.items():
+                    print(f"        • {k}: {v}")
+            print(f"      Đề xuất   : {ex.get('recommended_action', 'N/A')}")
+    else:
+        print("  Không có giải thích (dưới ngưỡng hoặc không có cảnh báo).")
+
+    # ── 6. BÁO CÁO LLM ─────────────────────────────────────────────────────
+    print("\n" + sep)
+    print("  BAO CAO TONG HOP (LLM)")
     print(sep + "\n")
-    print(result["llm_report"])
+    print(result.get("llm_report", "N/A"))
     print("\n" + wide + "\n")
 
 
@@ -512,10 +658,54 @@ if __name__ == "__main__":
     _stream  = "--stream"  in sys.argv
     _diagram = "--diagram" in sys.argv
 
-    # Lọc positional args (bỏ qua flags --xxx)
-    pos_args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    _image   = pos_args[0] if len(pos_args) > 0 else "data_test/pdf/000601_Nguyễn_Văn_Hùng.pdf"
-    _csv     = pos_args[1] if len(pos_args) > 1 else "transactions_jan.csv"
+    # ── Diagram mode: không cần file input ──────────────────────────────────
+    if _diagram:
+        _tmp_app = build_graph(
+            ocr_node,
+            csv_node,
+            aggregate_node,
+            tax_graph_node,
+            route_to_workers,
+            route_after_aggregate_tax,
+        )
+        _mermaid = _tmp_app.get_graph().draw_mermaid()
+
+        # Xuất ra console
+        print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
+        print(_mermaid)
+
+        sys.exit(0)
+
+    # ── Auto-detect file type từ extension trong args ────────────────────────
+    _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+    _image: Optional[str] = None
+    _csv:   Optional[str] = None
+
+    for arg in sys.argv[1:]:
+        if arg.startswith("--"):
+            continue
+        ext = Path(arg).suffix.lower()
+        if ext == ".csv":
+            _csv = arg
+        elif ext in _IMAGE_EXTS:
+            _image = arg
+
+    # ── CSV là BẮT BUỘC — hỏi vòng lặp cho đến khi có file hợp lệ ──────────
+    while not _csv or not Path(_csv).is_file():
+        if _csv and not Path(_csv).is_file():
+            print(f"  ⚠  Không tìm thấy file: '{_csv}'")
+        _csv = input("📂 Nhập đường dẫn file CSV (bắt buộc): ").strip()
+        if not _csv:
+            print("  ⚠  Đường dẫn không được để trống.")
+            _csv = None
+
+    # ── Ảnh hóa đơn là TÙY CHỌN ─────────────────────────────────────────────
+    if not _image:
+        _inp = input("📷 Nhập đường dẫn ảnh hóa đơn (Enter để bỏ qua): ").strip()
+        if _inp and Path(_inp).is_file():
+            _image = _inp
+        elif _inp:
+            print(f"  ⚠  Không tìm thấy ảnh '{_inp}' — bỏ qua OCR.")
 
     final = main(image_path=_image, csv_path=_csv, use_streaming=_stream)
     _print_output(final)
@@ -533,6 +723,3 @@ if __name__ == "__main__":
             keys   = [k for k, v in h.values.items() if v is not None]
             print(f"  step {step:>2} | {status:20s} | {keys}")
 
-    if _diagram:
-        print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
-        print(final["app"].get_graph().draw_mermaid())

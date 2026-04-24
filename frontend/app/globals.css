@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f3f0e8;
+  --background: #fcfaf5;
   --surface: #ffffff;
-  --surface-low: #f4f7f3;
-  --surface-high: #e2e9e4;
-  --primary: #123c31;
-  --primary-deep: #002d20;
-  --text: #17201c;
-  --muted: #61706a;
-  --outline: #d4ddd8;
-  --outline-strong: #95a89f;
+  --surface-low: #fff7ed;
+  --surface-high: #fde7d7;
+  --primary: #f08a4b;
+  --primary-deep: #e1674a;
+  --text: #2f241f;
+  --muted: #7c6d66;
+  --outline: #eadccf;
+  --outline-strong: #d5b8a1;
   --error: #ba1a1a;
   --warning: #b67a16;
   --success: #2f7d5d;
@@ -30,6 +30,7 @@ body {
 
 .app-card {
   @apply rounded-2xl bg-white shadow-sm;
+  box-shadow: 0 18px 40px rgba(228, 203, 180, 0.18);
 }
 
 .app-muted {
@@ -41,17 +42,18 @@ body {
 }
 
 .app-sidebar-link-active {
-  background: var(--primary);
-  color: white;
+  background: linear-gradient(135deg, #fff1e6, #ffe4d6);
+  color: var(--primary-deep);
+  box-shadow: inset 0 0 0 1px rgba(225, 103, 74, 0.08);
 }
 
 .app-sidebar-link-idle {
-  @apply text-stone-600 hover:bg-stone-200/50;
+  @apply text-stone-600 hover:bg-orange-50;
 }
 
 .app-btn-primary {
   @apply rounded-full px-4 py-2 text-sm font-semibold text-white transition;
-  background: linear-gradient(135deg, var(--primary-deep), var(--primary));
+  background: linear-gradient(135deg, #f08a4b, #f3a35c);
 }
 
 .app-btn-secondary {
@@ -72,6 +74,7 @@ body {
 
 .app-kpi {
   @apply rounded-2xl bg-white p-5 shadow-sm;
+  box-shadow: 0 18px 40px rgba(228, 203, 180, 0.16);
 }
 
 .app-badge {

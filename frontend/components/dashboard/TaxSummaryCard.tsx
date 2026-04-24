@@ -23,7 +23,7 @@ export default function TaxSummaryCard({
   const citWidth = total > 0 ? Math.max(12, (citAmount / total) * 100) : 0;
 
   return (
-    <div className="flex flex-col rounded-2xl bg-stone-100 p-8">
+    <div className="flex flex-col rounded-2xl border border-[color:var(--outline)] bg-[linear-gradient(180deg,#fffaf4_0%,#fff2e8_100%)] p-8">
       <h3 className="mb-6 text-xl font-bold text-stone-900">Tax Breakdown</h3>
 
       <div className="space-y-6">
@@ -31,21 +31,21 @@ export default function TaxSummaryCard({
           label="VAT"
           value={formatCurrency(vatAmount)}
           width={`${vatWidth}%`}
-          barClass="bg-[#1A4335]"
+          barClass="bg-[color:var(--primary)]"
         />
 
         <ProgressRow
           label="Corporate Tax"
           value={formatCurrency(citAmount)}
           width={`${citWidth}%`}
-          barClass="bg-emerald-300"
+          barClass="bg-orange-300"
         />
 
         <ProgressRow
           label="Taxable Income"
           value={formatCurrency(taxableIncome)}
           width={`${Math.max(10, Math.min(100, revenueWidth))}%`}
-          barClass="bg-stone-400"
+          barClass="bg-orange-200"
         />
       </div>
 
@@ -56,7 +56,7 @@ export default function TaxSummaryCard({
       </div>
 
       <div className="mt-auto pt-8">
-        <div className="flex items-center justify-between rounded-2xl bg-[#1A4335] p-4 text-white">
+        <div className="flex items-center justify-between rounded-2xl bg-[linear-gradient(135deg,#f08a4b,#f3a35c)] p-4 text-white">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] opacity-70">
               Next Action
@@ -85,7 +85,7 @@ function ProgressRow({
     <div className="space-y-2">
       <div className="flex justify-between text-sm font-bold">
         <span className="text-stone-800">{label}</span>
-        <span className="text-[#1A4335]">{value}</span>
+        <span className="text-[color:var(--primary-deep)]">{value}</span>
       </div>
       <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200">
         <div className={`h-full ${barClass}`} style={{ width }} />

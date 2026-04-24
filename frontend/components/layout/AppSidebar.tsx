@@ -13,9 +13,9 @@ export default function AppSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="fixed left-0 top-0 h-screen w-64 bg-[#f4f3f2] p-6">
+    <aside className="fixed left-0 top-0 h-screen w-64 border-r border-[color:var(--outline)] bg-[linear-gradient(180deg,#fffdf9_0%,#fff5eb_100%)] p-6">
       <div className="mb-8">
-        <h1 className="text-2xl font-black tracking-tight text-[#1A4335]">
+        <h1 className="text-2xl font-black tracking-tight text-[color:var(--primary-deep)]">
           Scaify
         </h1>
         <p className="mt-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">

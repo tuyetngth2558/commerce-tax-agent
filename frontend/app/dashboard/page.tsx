@@ -74,13 +74,13 @@ export default function DashboardPage() {
             </div>
 
             <div className="flex gap-2">
-              <button className="rounded bg-stone-100 px-3 py-1 text-xs font-bold text-stone-500">
+              <button className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-stone-500">
                 1M
               </button>
-              <button className="rounded bg-[#1A4335] px-3 py-1 text-xs font-bold text-white">
+              <button className="rounded-full bg-[color:var(--primary)] px-3 py-1 text-xs font-bold text-white shadow-sm">
                 Current
               </button>
-              <button className="rounded bg-stone-100 px-3 py-1 text-xs font-bold text-stone-500">
+              <button className="rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-stone-500">
                 1Y
               </button>
             </div>
@@ -142,10 +142,10 @@ function Bar({
   soft?: boolean;
 }) {
   const bg = active
-    ? "bg-[#1A4335]"
+    ? "bg-[color:var(--primary)]"
     : soft
-    ? "bg-emerald-200"
-    : "bg-stone-200";
+    ? "bg-orange-200"
+    : "bg-orange-100";
 
   return <div className={`flex-1 rounded-t-lg ${bg}`} style={{ height }} />;
 }
