@@ -1,4 +1,4 @@
-
+#python -m src.main
 
 import os
 import sys
@@ -296,7 +296,7 @@ Nhiệm vụ: Viết **báo cáo tổng hợp tài chính chuyên nghiệp** b�
 1. **Tổng quan** — doanh thu thuần, chi phí, tình trạng vượt ngưỡng thuế.
 2. **Phân tích hóa đơn** — chi tiết từ OCR (nếu có).
 3. **Phân tích doanh thu TMĐT** — chi tiết từ file CSV (theo sàn nếu có).
-4. **Nghĩa vụ thuế preview** — GTGT + TNCN phải nộp, lưu ý đây là *tax preview*.
+4. **Nghĩa vụ thuế preview** — GTGT + TNCN phải nộp  dựa trên thu nhập chịu thuế, lưu ý đây là *tax preview*.
 5. **Cảnh báo ngưỡng** — trạng thái vượt / sắp vượt 500 triệu và rủi ro liên quan.
 6. **Khuyến nghị** — 2–3 khuyến nghị thực tiễn.
 
@@ -330,7 +330,7 @@ def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
 
 def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
     """
-    Chuẩn hoá output cuối theo mục 4.1 tax.md + cảnh báo ngưỡng + note luật.
+    Chuẩn hoá output cuối + cảnh báo ngưỡng + note luật.
     """
     tr = tax_calc.get("tax_result") or {}
     dashboard = tax_calc.get("dashboard") or {}
@@ -641,7 +641,7 @@ def _print_output(result: dict[str, Any]) -> None:
 
     # ── 6. BÁO CÁO LLM ─────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  6. BÁO CÁO TỔNG HỢP (LLM)")
+    print("  BAO CAO TONG HOP (LLM)")
     print(sep + "\n")
     print(result.get("llm_report", "N/A"))
     print("\n" + wide + "\n")
@@ -674,14 +674,6 @@ if __name__ == "__main__":
         print("\n[GRAPH DIAGRAM — paste vào https://mermaid.live]")
         print(_mermaid)
 
-        # Xuất ra file graph_diagram.md
-        _diagram_path = Path(__file__).parent.parent / "graph_diagram.md"
-        _diagram_path.write_text(
-            f"# Multi-Agent Financial Pipeline — Graph Diagram\n\n"
-            f"```mermaid\n{_mermaid}\n```\n",
-            encoding="utf-8",
-        )
-        print(f"\n✅ Diagram đã lưu vào: {_diagram_path}")
         sys.exit(0)
 
     # ── Auto-detect file type từ extension trong args ────────────────────────
@@ -717,4 +709,17 @@ if __name__ == "__main__":
 
     final = main(image_path=_image, csv_path=_csv, use_streaming=_stream)
     _print_output(final)
+
+    # Hiển thị lịch sử checkpoint
+    _app     = final.get("app")
+    _tid     = final["thread_id"]
+    _config  = {"configurable": {"thread_id": _tid}}
+    _history = list(_app.get_state_history(_config)) if _app else []
+    if _history:
+        print("\n[CHECKPOINT HISTORY]")
+        for h in reversed(_history):
+            step   = h.metadata.get("step", "?") if h.metadata else "?"
+            status = "✓ DONE" if not h.next else f"→ {list(h.next)}"
+            keys   = [k for k, v in h.values.items() if v is not None]
+            print(f"  step {step:>2} | {status:20s} | {keys}")
 

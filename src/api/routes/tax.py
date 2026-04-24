@@ -8,9 +8,10 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..session_store import get_session
+from ..ui_contract import build_dashboard_payload
 
 router = APIRouter()
 
@@ -26,8 +27,7 @@ class TaxResponse(BaseModel):
     status:     str
     tax_result: Optional[dict[str, Any]] = None
     dashboard:  Optional[dict[str, Any]] = None
-    alerts:     list[AlertItem]          = []
-
+    alerts:     list[AlertItem]          = Field(default_factory=list)
 
 @router.get("/{job_id}/tax", response_model=TaxResponse)
 def get_tax(job_id: str):
@@ -53,14 +53,15 @@ def get_tax(job_id: str):
     result = session.result or {}
     tr     = result.get("tax_result") or {}
     dash   = result.get("dashboard")  or {}
+    raw_alerts = [a for a in (result.get("alerts") or []) if isinstance(a, dict)]
+
     alerts = [
         AlertItem(
             level   = a.get("level", "N/A"),
             code    = a.get("code", "N/A"),
             message = a.get("message", ""),
         )
-        for a in (result.get("alerts") or [])
-        if isinstance(a, dict)
+        for a in raw_alerts
     ]
 
     return TaxResponse(
@@ -75,10 +76,6 @@ def get_tax(job_id: str):
             "tax_withheld_gtgt":   tr.get("tax_withheld_gtgt", 0),
             "tax_withheld_tncn":   tr.get("tax_withheld_tncn", 0),
         },
-        dashboard  = {
-            "risk_level":       dash.get("risk_level", "N/A"),
-            "pct_of_threshold": dash.get("pct_of_threshold", 0),
-            "alerts_count":     dash.get("alerts_count", 0),
-        },
+        dashboard  = build_dashboard_payload(tr, dash, raw_alerts),
         alerts = alerts,
     )
