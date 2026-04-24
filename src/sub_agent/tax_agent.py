@@ -188,6 +188,9 @@ def _extract_ocr_inputs(state: AgentState) -> dict:
     out: dict[str, Any] = {
         "tax_withheld_gtgt": 0.0,
         "tax_withheld_tncn": 0.0,
+        "revenue_extracted": 0.0,
+        "total_amount":      0.0,
+        "confidence":        {},
         "vendor":            "N/A",
         "document_no":       "N/A",
         "issue_date":        "N/A",
@@ -200,6 +203,9 @@ def _extract_ocr_inputs(state: AgentState) -> dict:
         data = result.get("data", {})
         out["tax_withheld_gtgt"] = _safe_float(data.get("vat_tax") or data.get("vat_amount"), 0.0)
         out["tax_withheld_tncn"] = _safe_float(data.get("pit_tax"), 0.0)
+        out["revenue_extracted"] = _safe_float(data.get("revenue") or data.get("subtotal"), 0.0)
+        out["total_amount"]      = _safe_float(data.get("total"), 0.0)
+        out["confidence"]        = data.get("confidence") if isinstance(data.get("confidence"), dict) else {}
         out["vendor"]      = data.get("withholding_org_name") or data.get("vendor", "N/A")
         out["document_no"] = data.get("document_no") or data.get("invoice_number", "N/A")
         out["issue_date"]  = data.get("issue_date") or data.get("date", "N/A")
@@ -207,6 +213,139 @@ def _extract_ocr_inputs(state: AgentState) -> dict:
         break
 
     return out
+
+
+def _build_explain_tax(
+    state: AgentState,
+    csv_inputs: dict,
+    ocr_inputs: dict,
+    tax: dict,
+) -> list[dict[str, Any]]:
+    """
+    Chỉ sinh giải thích cho case có thể hành động được.
+    Nếu chưa vượt ngưỡng doanh thu năm, kết thúc luồng giải thích.
+    """
+    if not tax.get("is_above_threshold"):
+        return []
+
+    explain_items: list[dict[str, Any]] = []
+
+    annualized = tax.get("annualized_revenue", 0.0)
+    threshold = tax.get("threshold_annual", _THRESHOLD_ANNUAL)
+    explain_items.append({
+        "case": "ABOVE_THRESHOLD",
+        "conclusion": "Doanh thu quy đổi năm đã chạm hoặc vượt ngưỡng chịu thuế.",
+        "reason": (
+            f"annualized_revenue={annualized:,.0f} VND >= threshold_annual={threshold:,.0f} VND, "
+            "nên hệ thống kích hoạt cảnh báo nghĩa vụ thuế."
+        ),
+        "data_used": {
+            "revenue_raw": csv_inputs.get("revenue_raw", 0.0),
+            "platform_fees": csv_inputs.get("platform_fees", 0.0),
+            "refunds": csv_inputs.get("refunds", 0.0),
+            "net_revenue": tax.get("net_revenue", 0.0),
+            "period": csv_inputs.get("period", "N/A"),
+            "annualized_revenue": annualized,
+            "threshold_annual": threshold,
+        },
+        "recommended_action": (
+            "Kiểm tra và sửa dữ liệu gốc tại CSV settlement review "
+            "(revenue_raw/platform_fees/refunds/industry/period), sau đó bấm Tính lại."
+        ),
+    })
+
+    # Case 2.2 - CSV và OCR/VLM lệch dữ liệu
+    csv_revenue = _safe_float(csv_inputs.get("revenue_raw"), 0.0)
+    vlm_revenue = _safe_float(ocr_inputs.get("revenue_extracted"), 0.0)
+    if csv_revenue > 0 and vlm_revenue > 0:
+        diff = abs(csv_revenue - vlm_revenue)
+        diff_ratio = diff / max(csv_revenue, 1.0)
+        if diff_ratio >= 0.10:
+            explain_items.append({
+                "case": "CSV_VLM_MISMATCH",
+                "conclusion": "Doanh thu từ CSV và dữ liệu trích xuất từ ảnh/PDF đang lệch đáng kể.",
+                "reason": (
+                    f"Chênh {diff:,.0f} VND ({diff_ratio*100:.1f}%) giữa revenue_raw (CSV) "
+                    "và revenue_extracted (VLM)."
+                ),
+                "data_used": {
+                    "csv_revenue_raw": csv_revenue,
+                    "vlm_revenue_extracted": vlm_revenue,
+                    "difference": diff,
+                    "difference_ratio_pct": round(diff_ratio * 100, 2),
+                    "comparison_priority": "CSV được ưu tiên cho tính thuế hiện tại.",
+                },
+                "recommended_action": (
+                    "Mở Document review/correction drawer để đối chiếu total_amount và chứng từ; "
+                    "đồng thời kiểm tra lại file CSV import rồi Tính lại."
+                ),
+            })
+
+    # Case 2.3 - confidence thấp (nếu OCR có trả confidence)
+    conf = ocr_inputs.get("confidence") or {}
+    total_amount_conf = _safe_float(conf.get("total_amount"), -1.0) if isinstance(conf, dict) else -1.0
+    if 0.0 <= total_amount_conf < 0.8:
+        explain_items.append({
+            "case": "LOW_EXTRACTION_CONFIDENCE",
+            "conclusion": "VLM đã trích xuất được dữ liệu nhưng độ tin cậy còn thấp.",
+            "reason": (
+                f"confidence.total_amount={total_amount_conf:.2f} < 0.80 nên cần user xác nhận "
+                "trước khi chốt kết quả."
+            ),
+            "data_used": {
+                "field": "total_amount",
+                "confidence": total_amount_conf,
+                "ocr_document_no": ocr_inputs.get("document_no", "N/A"),
+                "ocr_issue_date": ocr_inputs.get("issue_date", "N/A"),
+            },
+            "recommended_action": (
+                "Vào Document review/correction drawer để xác nhận hoặc sửa total_amount, "
+                "invoice_date, tax_code rồi bấm Tính lại."
+            ),
+        })
+
+    # Case 2.4 - Có thuế đã khấu trừ
+    withheld_gtgt = _safe_float(tax.get("tax_withheld_gtgt"), 0.0)
+    withheld_tncn = _safe_float(tax.get("tax_withheld_tncn"), 0.0)
+    if withheld_gtgt > 0 or withheld_tncn > 0:
+        explain_items.append({
+            "case": "HAS_WITHHELD_TAX",
+            "conclusion": "Có thuế đã khấu trừ tại nguồn nên số thuế còn phải nộp đã giảm.",
+            "reason": (
+                "GTGT/TNCN phải nộp được offset bởi phần đã khấu trừ, "
+                "sau đó mới ra số thuế còn lại."
+            ),
+            "data_used": {
+                "tax_withheld_gtgt": withheld_gtgt,
+                "tax_withheld_tncn": withheld_tncn,
+                "gtgt_due_after_offset": tax.get("gtgt_due", 0.0),
+                "tncn_due_after_offset": tax.get("tncn_due", 0.0),
+                "total_tax_due": tax.get("total_tax_due", 0.0),
+            },
+            "recommended_action": (
+                "Kiểm tra chứng từ khấu trừ và chỉnh lại tax_withheld_gtgt/tax_withheld_tncn "
+                "nếu hệ thống nhận chưa đúng, rồi Tính lại."
+            ),
+        })
+
+    # Case 2.5 - Sau khi user sửa dữ liệu (nếu state có metadata chỉnh sửa)
+    changed_fields = state.get("changed_fields") or state.get("corrected_fields") or []
+    if isinstance(changed_fields, list) and changed_fields:
+        explain_items.append({
+            "case": "USER_RECALC_AFTER_EDIT",
+            "conclusion": "Hệ thống đã ghi nhận dữ liệu vừa sửa và cập nhật kết quả thuế.",
+            "reason": "Các field gốc đã thay đổi, vì vậy tax preview và cảnh báo được tính lại.",
+            "data_used": {
+                "changed_fields": changed_fields,
+                "new_total_tax_due": tax.get("total_tax_due", 0.0),
+            },
+            "recommended_action": (
+                "So sánh warning còn lại với trước khi sửa; nếu vẫn còn cảnh báo, "
+                "tiếp tục chỉnh tại field gốc liên quan."
+            ),
+        })
+
+    return explain_items
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -398,6 +537,7 @@ class TaxAgent:
         )
 
         validation, alerts = _build_validation(csv_inputs, core)
+        explain_tax = _build_explain_tax(state, csv_inputs, ocr_inputs, core)
 
         result: dict[str, Any] = {
             "source":      "tax_agent",
@@ -415,6 +555,7 @@ class TaxAgent:
             # ── Validation & cảnh báo ngưỡng ──────────────────────────────
             "validation":  validation,
             "alerts":      alerts,
+            "explain_tax": explain_tax,
             # ── Dashboard summary ──────────────────────────────────────────
             "dashboard": {
                 "alerts_count":     len(alerts),
@@ -494,6 +635,7 @@ def format_tax_prompt_block(tax_calculations: dict[str, Any]) -> str:
     validation = tax_calculations.get("validation") or {}
     dashboard  = tax_calculations.get("dashboard") or {}
     alerts     = tax_calculations.get("alerts") or []
+    explain_tax = tax_calculations.get("explain_tax") or []
 
     if not tr:
         return ""
@@ -533,5 +675,10 @@ def format_tax_prompt_block(tax_calculations: dict[str, Any]) -> str:
 
     if tr.get("note"):
         lines.append(f"  [{tr['note']}]")
+
+    if explain_tax:
+        lines.append("  Explain Tax (actionable):")
+        for item in explain_tax:
+            lines.append(f"    - {item.get('case', 'N/A')}: {item.get('conclusion', '')}")
 
     return "\n".join(lines)

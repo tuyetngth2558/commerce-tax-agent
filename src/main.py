@@ -335,6 +335,7 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
     tr = tax_calc.get("tax_result") or {}
     dashboard = tax_calc.get("dashboard") or {}
     validation = tax_calc.get("validation") or {}
+    explain_tax = list(tax_calc.get("explain_tax") or [])
 
     annualized = _safe_float(tr.get("annualized_revenue"), 0.0)
     threshold = _safe_float(tr.get("threshold_annual"), 500_000_000.0)
@@ -367,8 +368,67 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
         },
         "threshold_warning": threshold_msg,
         "warnings": list(validation.get("warnings") or []),
+        "explain_tax": explain_tax,
         "tax_law_explain": law_explain,
     }
+
+
+def _extract_worker_outputs(final_state: dict[str, Any]) -> dict[str, Any]:
+    """Tách kết quả OCR/CSV từ worker_results để trả về output cuối."""
+    worker_results = final_state.get("worker_results") or []
+    ocr_result: dict[str, Any] = {}
+    csv_result: dict[str, Any] = {}
+
+    for item in worker_results:
+        if not isinstance(item, dict):
+            continue
+        source = item.get("source")
+        if source == "image_ocr" and not ocr_result:
+            ocr_result = item
+        elif source == "csv_extractor" and not csv_result:
+            csv_result = item
+
+    return {"ocr_result": ocr_result, "csv_result": csv_result}
+
+
+def _build_alert_explanations(tax_calc: dict[str, Any]) -> list[dict[str, Any]]:
+    """
+    Gắn giải thích tương ứng cho từng alert sau bước tính thuế.
+    Ưu tiên map theo code; fallback về giải thích chung.
+    """
+    alerts = list(tax_calc.get("alerts") or [])
+    explain_tax = list(tax_calc.get("explain_tax") or [])
+    explain_map = {
+        str(item.get("case")): item
+        for item in explain_tax
+        if isinstance(item, dict) and item.get("case")
+    }
+
+    alert_to_case = {
+        "ABOVE_THRESHOLD": "ABOVE_THRESHOLD",
+        "APPROACHING_THRESHOLD": "ABOVE_THRESHOLD",
+        "HIGH_REFUND_RATIO": "CSV_VLM_MISMATCH",
+        "HIGH_PLATFORM_FEE": "CSV_VLM_MISMATCH",
+    }
+
+    output: list[dict[str, Any]] = []
+    for alert in alerts:
+        if not isinstance(alert, dict):
+            continue
+        code = str(alert.get("code", "N/A"))
+        matched_case = alert_to_case.get(code)
+        explanation = explain_map.get(matched_case or "", {})
+        output.append({
+            "code": code,
+            "level": alert.get("level", "N/A"),
+            "message": alert.get("message", ""),
+            "explanation": explanation or {
+                "conclusion": "Cảnh báo được tạo sau bước tính thuế.",
+                "reason": "Không có giải thích chi tiết theo case cho cảnh báo này.",
+                "recommended_action": "Kiểm tra dữ liệu gốc (CSV/OCR), chỉnh sửa và tính lại.",
+            },
+        })
+    return output
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -441,6 +501,7 @@ def main(
     # ── Chuẩn hoá output ─────────────────────────────────────────────────────
     tax = build_pipeline_tax_calculations(final_state)
     fs = final_state.get("financial_summary") or {}
+    worker_outputs = _extract_worker_outputs(final_state)
 
     errors = final_state.get("errors", [])
     pipeline_result = {
@@ -458,14 +519,16 @@ def main(
     print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
     llm_report = synthesize_with_llm(pipeline_result)
     final_tax_output = _build_final_tax_output(tax)
+    alert_explanations = _build_alert_explanations(tax)
 
     return {
-        "result_tax":       final_tax_output,
-        "llm_report":       llm_report,
-        "thread_id":        thread_id,
-        "checkpoint_steps": len(history),
-        "pipeline_result":  pipeline_result,  # giữ để debug/tương thích
-        "app":              app,
+        "csv_result":         worker_outputs.get("csv_result") or {},
+        "ocr_result":         worker_outputs.get("ocr_result") or {},
+        "tax_result":         final_tax_output.get("tax_result") or {},
+        "alerts":             list(tax.get("alerts") or []),
+        "alert_explanations": alert_explanations,
+        "dashboard":          final_tax_output.get("dashboard") or {},
+        "llm_report":         llm_report,
     }
 
 
@@ -473,58 +536,114 @@ def main(
 # 8. CONSOLE OUTPUT
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _fmt(v: Any) -> str:
+    try:
+        return f"{float(v):>18,.0f} VND"
+    except (TypeError, ValueError):
+        return f"{'N/A':>18}"
+
+
 def _print_output(result: dict[str, Any]) -> None:
-    """In kết quả cuối ra console."""
-    tax_out = result.get("result_tax") or {}
-    tr = tax_out.get("tax_result") or {}
-    dashboard = tax_out.get("dashboard") or {}
-    warnings = tax_out.get("warnings") or []
-    wide      = "=" * 70
-    sep       = "-" * 70
+    """In kết quả pipeline ra console theo cấu trúc mới."""
+    csv_out  = result.get("csv_result") or {}
+    ocr_out  = result.get("ocr_result") or {}
+    tr       = result.get("tax_result") or {}
+    dash     = result.get("dashboard") or {}
+    alerts   = result.get("alerts") or []
+    explains = result.get("alert_explanations") or []
 
+    wide = "=" * 70
+    sep  = "-" * 70
+
+    # ── Header ─────────────────────────────────────────────────────────────
     print("\n" + wide)
-    print("  TAX OUTPUT")
+    print("  KẾT QUẢ PIPELINE ĐA AGENT")
     print(wide)
-    print(f"  Thread ID    : {result.get('thread_id', 'N/A')}")
-    print(f"  Checkpoints  : {result.get('checkpoint_steps', 0)} snapshot")
 
+    # ── 1. CSV RESULT ───────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  DASHBOARD")
+    print("  1. KẾT QUẢ CSV (csv_extractor)")
     print(sep)
-    print(f"  alerts_count         : {dashboard.get('alerts_count', 0)}")
+    csv_data = csv_out.get("data") if isinstance(csv_out.get("data"), dict) else {}
+    csv_sum  = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
+    records  = csv_data.get("records") or []
+    first    = records[0] if records else {}
 
+    print(f"  Ngành                : {first.get('industry', 'N/A')}")
+    print(f"  Doanh thu gộp (revenue_raw)  : {_fmt((csv_sum.get('revenue_raw') or {}).get('sum', 0))}")
+    print(f"  Phí sàn (platform_fees)      : {_fmt((csv_sum.get('platform_fees') or {}).get('sum', 0))}")
+    print(f"  Hoàn trả (refunds)           : {_fmt((csv_sum.get('refunds') or {}).get('sum', 0))}")
+
+    # ── 2. OCR RESULT ───────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  TAX_RESULT")
+    print("  2. KẾT QUẢ OCR (image_ocr)")
     print(sep)
-    print(f"  net_revenue          : {tr.get('net_revenue', 0):>18,.0f} VND")
-    print(f"  annualized_revenue   : {tr.get('annualized_revenue', 0):>18,.0f} VND")
-    print(f"  gtgt_due             : {tr.get('gtgt_due', 0):>18,.0f} VND")
-    print(f"  tncn_due             : {tr.get('tncn_due', 0):>18,.0f} VND")
-    print(f"  total_tax_due        : {tr.get('total_tax_due', 0):>18,.0f} VND")
-    print(f"  tax_withheld_gtgt    : {tr.get('tax_withheld_gtgt', 0):>18,.0f} VND")
-    print(f"  tax_withheld_tncn    : {tr.get('tax_withheld_tncn', 0):>18,.0f} VND")
+    if ocr_out:
+        ocr_data = ocr_out.get("data") if isinstance(ocr_out.get("data"), dict) else {}
+        print(f"  Tổng tiền chứng từ   : {_fmt(ocr_data.get('total', 0))}")
+        print(f"  Ngày chứng từ        : {ocr_data.get('issue_date', 'N/A')}")
+        print(f"  Mã số thuế           : {ocr_data.get('withholding_org_tax_code', 'N/A')}")
+    else:
+        print("  (Không có dữ liệu OCR)")
 
+    # ── 3. KẾT QUẢ TÍNH THUẾ ───────────────────────────────────────────────
     print("\n" + sep)
-    print("  THRESHOLD WARNING")
+    print("  3. KẾT QUẢ TÍNH THUẾ")
     print(sep)
-    print(f"  {tax_out.get('threshold_warning', 'N/A')}")
+    print(f"  Doanh thu thuần       : {_fmt(tr.get('net_revenue', 0))}")
+    print(f"  Doanh thu quy đổi năm : {_fmt(tr.get('annualized_revenue', 0))}")
+    print(f"  Thuế GTGT phải nộp    : {_fmt(tr.get('gtgt_due', 0))}")
+    print(f"  Thuế TNCN phải nộp    : {_fmt(tr.get('tncn_due', 0))}")
+    print(f"  Thuế GTGT đã khấu trừ : {_fmt(tr.get('tax_withheld_gtgt', 0))}")
+    print(f"  Thuế TNCN đã khấu trừ : {_fmt(tr.get('tax_withheld_tncn', 0))}")
+    print(f"  Tổng thuế còn phải nộp: {_fmt(tr.get('total_tax_due', 0))}")
+    print(f"  Mức rủi ro            : {dash.get('risk_level', 'N/A')}")
+    print(f"  Số cảnh báo           : {dash.get('alerts_count', 0)}")
 
-    if warnings:
-        print("\n" + sep)
-        print("  WARNINGS")
-        print(sep)
-        for w in warnings:
-            print(f"  - {w}")
-
+    # ── 4. CẢNH BÁO ────────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  TAX LAW EXPLAIN")
+    print("  4. CẢNH BÁO SAU TÍNH THUẾ")
     print(sep)
-    print(f"  {tax_out.get('tax_law_explain', 'N/A')}")
+    if alerts:
+        for a in alerts:
+            if not isinstance(a, dict):
+                continue
+            lvl  = a.get("level", "N/A")
+            code = a.get("code", "N/A")
+            msg  = a.get("message", "")
+            mark = "!!" if lvl == "WARNING" else "?"
+            print(f"  {mark} [{lvl}] {code}")
+            print(f"      {msg}")
+    else:
+        print("  Không có cảnh báo.")
 
+    # ── 5. GIẢI THÍCH CHO TỪNG CẢNH BÁO ───────────────────────────────────
     print("\n" + sep)
-    print("  BAO CAO TONG HOP (LLM)")
+    print("  5. GIẢI THÍCH CẢNH BÁO")
+    print(sep)
+    if explains:
+        for i, item in enumerate(explains, 1):
+            if not isinstance(item, dict):
+                continue
+            ex   = item.get("explanation") if isinstance(item.get("explanation"), dict) else {}
+            code = item.get("code", "N/A")
+            print(f"\n  [{i}] {code}  ({item.get('level', '')})")
+            print(f"      Kết luận  : {ex.get('conclusion', 'N/A')}")
+            print(f"      Lý do     : {ex.get('reason', 'N/A')}")
+            data = ex.get("data_used") if isinstance(ex.get("data_used"), dict) else {}
+            if data:
+                print("      Dữ liệu đã dùng:")
+                for k, v in data.items():
+                    print(f"        • {k}: {v}")
+            print(f"      Đề xuất   : {ex.get('recommended_action', 'N/A')}")
+    else:
+        print("  Không có giải thích (dưới ngưỡng hoặc không có cảnh báo).")
+
+    # ── 6. BÁO CÁO LLM ─────────────────────────────────────────────────────
+    print("\n" + sep)
+    print("  6. BÁO CÁO TỔNG HỢP (LLM)")
     print(sep + "\n")
-    print(result["llm_report"])
+    print(result.get("llm_report", "N/A"))
     print("\n" + wide + "\n")
 
 
@@ -598,17 +717,4 @@ if __name__ == "__main__":
 
     final = main(image_path=_image, csv_path=_csv, use_streaming=_stream)
     _print_output(final)
-
-    # Hiển thị lịch sử checkpoint
-    _app     = final.get("app")
-    _tid     = final["thread_id"]
-    _config  = {"configurable": {"thread_id": _tid}}
-    _history = list(_app.get_state_history(_config)) if _app else []
-    if _history:
-        print("\n[CHECKPOINT HISTORY]")
-        for h in reversed(_history):
-            step   = h.metadata.get("step", "?") if h.metadata else "?"
-            status = "✓ DONE" if not h.next else f"→ {list(h.next)}"
-            keys   = [k for k, v in h.values.items() if v is not None]
-            print(f"  step {step:>2} | {status:20s} | {keys}")
 
