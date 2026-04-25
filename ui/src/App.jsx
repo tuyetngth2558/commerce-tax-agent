@@ -56,7 +56,9 @@ export default function App() {
     showToast,
     loading,
     error,
+    jobId,
     extraction,
+    taxResponse,
     csvFile,
     invoiceFile,
     selectedFiles,
@@ -70,6 +72,8 @@ export default function App() {
     onSelectFiles,
     onDismissProcessingNotice,
     onStartProcessing,
+    onRemoveFile,
+    onExportReport,
     onRecalculate,
   } = useFlowController();
   const [isSidebarCompact, setIsSidebarCompact] = useState(false);
@@ -121,14 +125,22 @@ export default function App() {
   // Derive active frame from controller
   const currentFrame = activeFrame || 1;
 
+  const scrollToPageTop = () => {
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  };
+
   /** Navigate and automatically pick the representative frame */
   const handleNavigate = (viewOrFrame) => {
     // If it's a number, go directly to that frame
     if (typeof viewOrFrame === "number") {
       setFrameMode(viewOrFrame);
+      scrollToPageTop();
       return;
     }
     navigate(viewOrFrame);
+    scrollToPageTop();
   };
 
   // Choose which frame component to render
@@ -141,23 +153,28 @@ export default function App() {
         } else {
           navigate(v);
         }
+        scrollToPageTop();
       },
       dashboardData,
       formValue,
       ocrValue,
       issueDate,
       extraction,
+      taxResponse,
       csvFile,
       invoiceFile,
       selectedFiles,
       loading,
       error,
+      jobId,
       onFormChange: setFormValue,
       onIssueDateChange: setIssueDate,
       onSelectCsvFile,
       onSelectInvoiceFile,
       onSelectFiles,
       onStartProcessing,
+      onRemoveFile,
+      onExportReport,
       onRecalculate,
       legalBasis,
       confirmationMessage,
