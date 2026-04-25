@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatVnd, parseVnd } from "./formatters";
-import { getExplain, getExtraction, getTax, postCorrection, uploadFile } from "./api";
+import { getExplain, getExtraction, getTax, postCorrection, uploadFile, uploadFiles } from "./api";
 
 const POLL_MS = 1500;
 
@@ -135,14 +135,54 @@ export default function useFlowController() {
         return;
       }
 
-      const results = await Promise.allSettled(
-        filesToProcess.map(async (item) => {
+      const csvItems = filesToProcess.filter((item) => item.type === "CSV");
+      const documentItems = filesToProcess.filter((item) => item.type !== "CSV");
+      const pairedCsvItem = csvItems[0];
+      const pairedDocumentItem = documentItems[0];
+      const pairedIds = new Set(
+        [pairedCsvItem?.clientId, pairedDocumentItem?.clientId].filter(Boolean)
+      );
+      const remainingItems = filesToProcess.filter((item) => !pairedIds.has(item.clientId));
+
+      const tasks = [];
+
+      if (pairedCsvItem && pairedDocumentItem) {
+        tasks.push((async () => {
+          const pairedClientId = pairedCsvItem.clientId;
+          const pairedPatch = { status: "processing", statusLabel: "Đang xử lý", error: "" };
+          updateFileStatus(pairedCsvItem.clientId, pairedPatch);
+          updateFileStatus(pairedDocumentItem.clientId, pairedPatch);
+
+          const uploadData = await uploadFiles({
+            csvFile: pairedCsvItem.file,
+            invoiceFile: pairedDocumentItem.file,
+          });
+
+          updateFileStatus(pairedCsvItem.clientId, { jobId: uploadData.job_id });
+          updateFileStatus(pairedDocumentItem.clientId, { jobId: uploadData.job_id });
+
+          const result = await pollFileJob(pairedClientId, uploadData.job_id);
+          updateFileStatus(pairedDocumentItem.clientId, {
+            status: "done",
+            statusLabel: "Sẵn sàng",
+            extraction: result.extractionData,
+            tax: result.taxData,
+            explain: result.explainData,
+          });
+          return result;
+        })());
+      }
+
+      tasks.push(
+        ...remainingItems.map(async (item) => {
           updateFileStatus(item.clientId, { status: "processing", statusLabel: "Đang xử lý", error: "" });
           const uploadData = await uploadFile(item.file);
           updateFileStatus(item.clientId, { jobId: uploadData.job_id });
           return pollFileJob(item.clientId, uploadData.job_id);
         })
       );
+
+      const results = await Promise.allSettled(tasks);
 
       const fulfilled = results
         .filter((result) => result.status === "fulfilled")
@@ -168,7 +208,10 @@ export default function useFlowController() {
         });
       }
 
-      const primary = fulfilled.find((item) => item.extractionData?.csv_result?.row_count > 0) || fulfilled[0];
+      const primary =
+        fulfilled.find((item) => Number(item.extractionData?.ocr_result?.total || 0) > 0) ||
+        fulfilled.find((item) => item.extractionData?.csv_result?.row_count > 0) ||
+        fulfilled[0];
       if (primary) {
         applyPrimaryResult(primary.extractionData, primary.taxData, primary.explainData);
         setActiveView("Dashboard");

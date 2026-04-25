@@ -20,7 +20,23 @@ export async function uploadFile(file) {
 }
 
 export async function uploadFiles({ csvFile, invoiceFile, file }) {
-  return uploadFile(file || csvFile || invoiceFile);
+  if (file) {
+    return uploadFile(file);
+  }
+
+  const formData = new FormData();
+  if (csvFile) {
+    formData.append("csv_file", csvFile);
+  }
+  if (invoiceFile) {
+    formData.append("invoice_file", invoiceFile);
+  }
+
+  const response = await fetch(`${API_BASE}/upload`, {
+    method: "POST",
+    body: formData,
+  });
+  return parseJson(response);
 }
 
 export async function getExtraction(jobId) {
