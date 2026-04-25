@@ -57,7 +57,6 @@ export const processMock = {
   ],
   frameModes: [
     { id: 1, label: "Frame 01", title: "Upload Default", view: "Upload" },
-    { id: 2, label: "Frame 02", title: "Upload Selected", view: "Upload" },
     { id: 3, label: "Frame 03", title: "Processing / OCR Review", view: "Process" },
     { id: 4, label: "Frame 04", title: "Dashboard Clean", view: "Dashboard" },
     { id: 5, label: "Frame 05", title: "Dashboard Warning", view: "Dashboard" },
@@ -70,7 +69,6 @@ export const processMock = {
 
 export const frameToPanelNote = {
   1: "Mặc định chờ upload CSV + ảnh hóa đơn.",
-  2: "Đã chọn file, sẵn sàng process OCR + parse CSV.",
   3: "Đang đối soát CSV và VLM extraction.",
   4: "Dashboard bình thường, chưa mở explain/correction.",
   5: "Dashboard có cảnh báo nghiệp vụ đang kích hoạt.",

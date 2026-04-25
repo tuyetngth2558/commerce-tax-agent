@@ -10,7 +10,7 @@ export default function Button({
   iconRight,
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-neutral-900 select-none";
+    "inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-white select-none";
 
   const sizes = {
     sm: "px-3 py-1.5 text-xs",
@@ -21,17 +21,17 @@ export default function Button({
 
   const variants = {
     primary:
-      "bg-brand-gradient text-white shadow-glow-sm hover:shadow-glow hover:scale-[1.02] focus:ring-brand-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none",
+      "bg-blue-600 text-white shadow-sm hover:bg-blue-700 hover:scale-[1.02] focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:hover:shadow-none",
     secondary:
-      "text-ink-medium hover:text-white hover:bg-white/8 border border-white/10 hover:border-white/20 focus:ring-neutral-500 disabled:opacity-40",
+      "text-slate-600 bg-white hover:text-blue-700 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 focus:ring-blue-500 disabled:opacity-40",
     ghost:
-      "text-ink-medium hover:text-white hover:bg-white/5 focus:ring-neutral-500 disabled:opacity-40",
+      "text-slate-600 hover:text-blue-700 hover:bg-blue-50 focus:ring-blue-500 disabled:opacity-40",
     danger:
       "bg-danger text-white hover:bg-red-500 hover:scale-[1.02] focus:ring-danger disabled:opacity-50",
     success:
       "bg-success text-neutral-950 hover:bg-green-400 hover:scale-[1.02] focus:ring-success disabled:opacity-50",
     outline:
-      "border border-brand-primary/40 text-brand-indigo-light hover:bg-brand-primary/10 hover:border-brand-primary/60 focus:ring-brand-primary disabled:opacity-40",
+      "border border-blue-200 text-blue-700 bg-white hover:bg-blue-50 hover:border-blue-300 focus:ring-blue-500 disabled:opacity-40",
   };
 
   return (

@@ -17,8 +17,10 @@ _lock = threading.Lock()
 @dataclass
 class SessionData:
     job_id:       str
-    csv_path:     str
+    csv_path:     Optional[str]        = None
     invoice_path: Optional[str]       = None
+    filename:     Optional[str]       = None
+    file_kind:    Optional[str]       = None
     status:       str                 = "processing"   # processing | done | error
     error:        Optional[str]       = None
     result:       Optional[dict]      = None           # main_output từ main()

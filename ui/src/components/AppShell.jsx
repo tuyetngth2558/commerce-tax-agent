@@ -6,11 +6,11 @@
 export default function AppShell({ children }) {
   return (
     <div
-      className="overflow-hidden rounded-3xl"
+      className="overflow-hidden rounded-2xl shadow-sm"
       style={{
         minHeight: "calc(100vh - 140px)",
-        border: "1px solid rgba(255,255,255,0.07)",
-        background: "rgba(255,255,255,0.015)",
+        border: "1px solid rgba(148,163,184,0.22)",
+        background: "rgba(255,255,255,0.86)",
       }}
     >
       <div className="relative">

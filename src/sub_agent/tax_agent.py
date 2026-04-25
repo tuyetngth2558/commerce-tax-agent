@@ -609,10 +609,6 @@ def route_after_aggregate_tax(state: AgentState) -> str:
     if has_csv:
         return "tax"
 
-    fs = state.get("financial_summary") or {}
-    if _safe_float(fs.get("total_revenue"), 0.0) > 0:
-        return "tax"
-
     logger.info("[TaxAgent] Bỏ qua bước thuế — không có dữ liệu CSV hợp lệ.")
     return END
 
