@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatVnd, parseVnd } from "./formatters";
-import { getExplain, getExtraction, getTax, postCorrection, uploadFile, uploadFiles } from "./api";
+import {
+  deleteUploadedFile,
+  exportReport,
+  getExplain,
+  getExtraction,
+  getTax,
+  postCorrection,
+  uploadFile,
+  uploadFiles,
+} from "./api";
 
 const POLL_MS = 1500;
 
@@ -137,48 +146,47 @@ export default function useFlowController() {
 
       const csvItems = filesToProcess.filter((item) => item.type === "CSV");
       const documentItems = filesToProcess.filter((item) => item.type !== "CSV");
-      const pairedCsvItem = csvItems[0];
-      const pairedDocumentItem = documentItems[0];
-      const pairedIds = new Set(
-        [pairedCsvItem?.clientId, pairedDocumentItem?.clientId].filter(Boolean)
-      );
-      const remainingItems = filesToProcess.filter((item) => !pairedIds.has(item.clientId));
+      const pairedCsv = csvItems[0];
+      const pairedDocument = documentItems[0];
+      const combinedItems = pairedCsv && pairedDocument ? [pairedCsv, pairedDocument] : [];
+      const standaloneItems = filesToProcess.filter((item) => !combinedItems.includes(item));
+      const processingUnits = [
+        ...(combinedItems.length === 2
+          ? [{
+              clientId: pairedCsv.clientId,
+              items: combinedItems,
+              upload: () => uploadFiles({ csvFile: pairedCsv.file, invoiceFile: pairedDocument.file }),
+            }]
+          : []),
+        ...standaloneItems.map((item) => ({
+          clientId: item.clientId,
+          items: [item],
+          upload: () => uploadFile(item.file),
+        })),
+      ];
 
-      const tasks = [];
-
-      if (pairedCsvItem && pairedDocumentItem) {
-        tasks.push((async () => {
-          const pairedClientId = pairedCsvItem.clientId;
-          const pairedPatch = { status: "processing", statusLabel: "Đang xử lý", error: "" };
-          updateFileStatus(pairedCsvItem.clientId, pairedPatch);
-          updateFileStatus(pairedDocumentItem.clientId, pairedPatch);
-
-          const uploadData = await uploadFiles({
-            csvFile: pairedCsvItem.file,
-            invoiceFile: pairedDocumentItem.file,
+      const results = await Promise.allSettled(
+        processingUnits.map(async (unit) => {
+          unit.items.forEach((item) => {
+            updateFileStatus(item.clientId, { status: "processing", statusLabel: "Đang xử lý", error: "" });
           });
-
-          updateFileStatus(pairedCsvItem.clientId, { jobId: uploadData.job_id });
-          updateFileStatus(pairedDocumentItem.clientId, { jobId: uploadData.job_id });
-
-          const result = await pollFileJob(pairedClientId, uploadData.job_id);
-          updateFileStatus(pairedDocumentItem.clientId, {
-            status: "done",
-            statusLabel: "Sẵn sàng",
-            extraction: result.extractionData,
-            tax: result.taxData,
-            explain: result.explainData,
+          const uploadData = await unit.upload();
+          unit.items.forEach((item) => {
+            updateFileStatus(item.clientId, { jobId: uploadData.job_id });
+          });
+          const result = await pollFileJob(unit.clientId, uploadData.job_id);
+          unit.items.forEach((item) => {
+            if (item.clientId !== unit.clientId) {
+              updateFileStatus(item.clientId, {
+                status: "done",
+                statusLabel: "Sẵn sàng",
+                extraction: result.extractionData,
+                tax: result.taxData,
+                explain: result.explainData,
+              });
+            }
           });
           return result;
-        })());
-      }
-
-      tasks.push(
-        ...remainingItems.map(async (item) => {
-          updateFileStatus(item.clientId, { status: "processing", statusLabel: "Đang xử lý", error: "" });
-          const uploadData = await uploadFile(item.file);
-          updateFileStatus(item.clientId, { jobId: uploadData.job_id });
-          return pollFileJob(item.clientId, uploadData.job_id);
         })
       );
 
@@ -191,11 +199,13 @@ export default function useFlowController() {
 
       results.forEach((result, index) => {
         if (result.status === "rejected") {
-          const item = filesToProcess[index];
-          updateFileStatus(item.clientId, {
-            status: "error",
-            statusLabel: "Lỗi",
-            error: result.reason?.message || "Xử lý thất bại.",
+          const unit = processingUnits[index];
+          unit.items.forEach((item) => {
+            updateFileStatus(item.clientId, {
+              status: "error",
+              statusLabel: "Lỗi",
+              error: result.reason?.message || "Xử lý thất bại.",
+            });
           });
         }
       });
@@ -204,7 +214,7 @@ export default function useFlowController() {
         setProcessingNotice({
           id: Date.now(),
           failedCount,
-          totalCount: filesToProcess.length,
+          totalCount: processingUnits.length,
         });
       }
 
@@ -262,6 +272,64 @@ export default function useFlowController() {
       setActiveFrame(9);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const removeSelectedFile = async (clientId) => {
+    const fileItem = selectedFiles.find((item) => item.clientId === clientId);
+    if (!fileItem || fileItem.status === "processing") return;
+
+    setError("");
+    try {
+      if (fileItem.jobId) {
+        await deleteUploadedFile(fileItem.jobId);
+      }
+
+      const removedJobId = fileItem.jobId;
+      const remaining = selectedFiles.filter((item) => {
+        if (item.clientId === clientId) return false;
+        if (removedJobId && item.jobId === removedJobId) return false;
+        return true;
+      });
+      setSelectedFiles(remaining);
+
+      const nextCsv = remaining.find((item) => item.type === "CSV")?.file || null;
+      const nextDocument = remaining.find((item) => item.type !== "CSV")?.file || null;
+      setCsvFile(nextCsv);
+      setInvoiceFile(nextDocument);
+
+      if (fileItem.jobId && fileItem.jobId === jobId) {
+        const nextDone = remaining.find((item) => item.status === "done" && item.jobId);
+        if (nextDone) {
+          applyPrimaryResult(nextDone.extraction, nextDone.tax, nextDone.explain);
+        } else {
+          setJobId(null);
+          setExtraction(null);
+          setTaxResponse(null);
+          setExplainResponse(null);
+          setOcrValue("0");
+          setFormValue("");
+          setIssueDate("");
+          setActiveView("Upload");
+          setActiveFrame(1);
+        }
+      }
+    } catch (err) {
+      setError(err?.message || "Xoa file that bai.");
+    }
+  };
+
+  const downloadReport = async () => {
+    if (!jobId) {
+      setError("Can xu ly file thanh cong truoc khi xuat bao cao.");
+      return;
+    }
+
+    setError("");
+    try {
+      await exportReport(jobId);
+    } catch (err) {
+      setError(err?.message || "Xuat bao cao that bai.");
     }
   };
 
@@ -392,6 +460,7 @@ export default function useFlowController() {
     error,
     jobId,
     extraction,
+    taxResponse,
     csvFile,
     invoiceFile,
     selectedFiles,
@@ -406,6 +475,8 @@ export default function useFlowController() {
     onSelectFiles: addSelectedFiles,
     onDismissProcessingNotice: () => setProcessingNotice(null),
     onStartProcessing: startProcessing,
+    onRemoveFile: removeSelectedFile,
+    onExportReport: downloadReport,
     onRecalculate: runCorrection,
   };
 }

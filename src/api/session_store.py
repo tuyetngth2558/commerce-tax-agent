@@ -47,3 +47,8 @@ def update_session(job_id: str, **kwargs) -> Optional[SessionData]:
         for k, v in kwargs.items():
             setattr(s, k, v)
         return s
+
+
+def delete_session(job_id: str) -> Optional[SessionData]:
+    with _lock:
+        return _store.pop(job_id, None)

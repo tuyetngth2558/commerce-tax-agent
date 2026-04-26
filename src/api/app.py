@@ -8,7 +8,7 @@ Chạy:
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routes import upload, extraction, tax, explain, correction
+from .routes import upload, extraction, tax, explain, correction, report
 
 app = FastAPI(
     title="VIN Tax Agent API",
@@ -37,6 +37,7 @@ app.include_router(extraction.router, prefix="/api", tags=["2. Extraction"])
 app.include_router(tax.router,        prefix="/api", tags=["3. Tax"])
 app.include_router(explain.router,    prefix="/api", tags=["4. Explain"])
 app.include_router(correction.router, prefix="/api", tags=["5. Correction"])
+app.include_router(report.router,     prefix="/api", tags=["6. Report"])
 
 
 @app.get("/", tags=["Health"])

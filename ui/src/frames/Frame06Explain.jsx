@@ -30,9 +30,9 @@ export default function Frame06Explain({ onNavigate, legalBasis = [], confirmati
               Tóm tắt cách hệ thống chọn căn cứ pháp lý, dữ liệu đầu vào và kết luận tính thuế.
             </p>
           </div>
-          <Button variant="outline" onClick={() => onNavigate?.("Dashboard")}>
+          {/* <Button variant="outline" onClick={() => onNavigate?.("Dashboard")}>
             Quay về dashboard
-          </Button>
+          </Button> */}
         </div>
       </section>
 
