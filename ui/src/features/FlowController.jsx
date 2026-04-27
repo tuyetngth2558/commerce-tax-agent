@@ -216,7 +216,10 @@ export default function useFlowController() {
         });
       }
 
-      const primary = fulfilled.find((item) => item.extractionData?.csv_result?.row_count > 0) || fulfilled[0];
+      const primary =
+        fulfilled.find((item) => Number(item.extractionData?.ocr_result?.total || 0) > 0) ||
+        fulfilled.find((item) => item.extractionData?.csv_result?.row_count > 0) ||
+        fulfilled[0];
       if (primary) {
         applyPrimaryResult(primary.extractionData, primary.taxData, primary.explainData);
         setActiveView("Dashboard");
