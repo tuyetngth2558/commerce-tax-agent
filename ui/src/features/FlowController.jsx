@@ -190,8 +190,6 @@ export default function useFlowController() {
         })
       );
 
-      const results = await Promise.allSettled(tasks);
-
       const fulfilled = results
         .filter((result) => result.status === "fulfilled")
         .map((result) => result.value);

@@ -93,6 +93,8 @@ async def upload_files(
     invoice_path: Optional[str] = None
     file_kind: Optional[str] = None
     filename: Optional[str] = None
+    csv_filename: Optional[str] = None
+    invoice_filename: Optional[str] = None
 
     # Legacy single-field mode: FE gui qua `file`.
     if file is not None:
@@ -100,10 +102,12 @@ async def upload_files(
         if ext in _CSV_EXTS:
             file_kind = "csv"
             filename = file.filename
+            csv_filename = file.filename
             csv_path = str(_save_upload(file, dest_dir, "csv"))
         elif ext in _DOCUMENT_EXTS:
             file_kind = "document"
             filename = file.filename
+            invoice_filename = file.filename
             invoice_path = str(_save_upload(file, dest_dir, "document"))
         else:
             allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
@@ -117,6 +121,7 @@ async def upload_files(
             csv_ext = Path(csv_file.filename or "").suffix.lower()
             if csv_ext not in _CSV_EXTS:
                 raise HTTPException(400, f"csv_file phai la .csv (nhan: '{csv_ext}')")
+            csv_filename = csv_file.filename
             csv_path = str(_save_upload(csv_file, dest_dir, "csv"))
 
         if invoice_file is not None:
@@ -124,6 +129,7 @@ async def upload_files(
             if doc_ext not in _DOCUMENT_EXTS:
                 allowed_docs = ", ".join(sorted(_DOCUMENT_EXTS))
                 raise HTTPException(400, f"invoice_file phai la mot trong: {allowed_docs} (nhan: '{doc_ext}')")
+            invoice_filename = invoice_file.filename
             invoice_path = str(_save_upload(invoice_file, dest_dir, "document"))
 
         if csv_path and invoice_path:
@@ -141,7 +147,6 @@ async def upload_files(
         csv_path=csv_path,
         invoice_path=invoice_path,
         filename=filename,
-        filename=filename,
         file_kind=file_kind,
         status="processing",
     ))
@@ -150,7 +155,6 @@ async def upload_files(
     return UploadResponse(
         job_id=job_id,
         status="processing",
-        filename=filename,
         filename=filename,
         file_kind=file_kind,
         csv_filename=csv_filename,

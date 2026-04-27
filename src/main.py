@@ -461,7 +461,7 @@ def main(
     if csv_path and not Path(csv_path).is_file():
         raise FileNotFoundError(f"File CSV không tìm thấy: '{csv_path}'")
     if image_path and not Path(image_path).is_file():
-        logger.warning("[Main] Không tìm thấy ảnh '%s' — bỏ qua OCR.", image_path)
+        logger.warning("[Main] Không tìm thấy ảnh '%s' — bỏ q   ua OCR.", image_path)
         image_path = None
 
     # ── Checkpoint (MemorySaver mặc định, per-run) ───────────────────────────
@@ -528,6 +528,7 @@ def main(
     alert_explanations = _build_alert_explanations(tax)
 
     return {
+        "thread_id":          thread_id,
         "csv_result":         worker_outputs.get("csv_result") or {},
         "ocr_result":         worker_outputs.get("ocr_result") or {},
         "tax_result":         final_tax_output.get("tax_result") or {},
@@ -717,10 +718,12 @@ if __name__ == "__main__":
     _print_output(final)
 
     # Hiển thị lịch sử checkpoint
-    _app     = final.get("app")
-    _tid     = final["thread_id"]
-    _config  = {"configurable": {"thread_id": _tid}}
-    _history = list(_app.get_state_history(_config)) if _app else []
+    _app = final.get("app")
+    _tid = final.get("thread_id")
+    _history = []
+    if _app and _tid:
+        _config = {"configurable": {"thread_id": _tid}}
+        _history = list(_app.get_state_history(_config))
     if _history:
         print("\n[CHECKPOINT HISTORY]")
         for h in reversed(_history):
