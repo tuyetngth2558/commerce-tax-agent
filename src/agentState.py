@@ -18,6 +18,5 @@ class AgentState(TypedDict):
     csv_path:          Optional[str]                        # đường dẫn file CSV
     worker_results:    Annotated[list[dict], operator.add]  # kết quả từ sub-agents
     financial_summary: Optional[dict]                       # sau aggregate node
-    vat_result:        Optional[dict]                       # sau calc_vat node
-    cit_result:        Optional[dict]                       # sau calc_cit node
+    tax_result:        Optional[dict]                       # sau tax node (TaxAgent output)
     errors:            Annotated[list[str], operator.add]   # lỗi từ mọi node
