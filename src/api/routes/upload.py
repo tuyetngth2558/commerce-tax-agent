@@ -15,7 +15,7 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from ..session_store import SessionData, set_session, update_session
+from ..session_store import SessionData, delete_session, set_session, update_session
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,14 @@ class UploadResponse(BaseModel):
     message: str
     filename: Optional[str] = None
     file_kind: Optional[str] = None
+    csv_filename: Optional[str] = None
+    invoice_filename: Optional[str] = None
+
+
+class DeleteUploadResponse(BaseModel):
+    job_id: str
+    status: str
+    message: str
 
 
 def _save_upload(file: UploadFile, dest_dir: Path, prefix: str) -> Path:
@@ -40,6 +48,16 @@ def _save_upload(file: UploadFile, dest_dir: Path, prefix: str) -> Path:
     with dest.open("wb") as f:
         shutil.copyfileobj(file.file, f)
     return dest
+
+
+def _kind_for_upload(upload: UploadFile) -> str:
+    ext = Path(upload.filename or "").suffix.lower()
+    if ext in _CSV_EXTS:
+        return "csv"
+    if ext in _DOCUMENT_EXTS:
+        return "document"
+    allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
+    raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
 
 
 def _run_pipeline(job_id: str, csv_path: Optional[str], invoice_path: Optional[str]) -> None:
@@ -68,32 +86,40 @@ async def upload_files(
 
     Ho tro field moi `file`; van giu `csv_file` va `invoice_file` de tuong thich cu.
     """
-    upload = file or csv_file or invoice_file
-    if upload is None:
+    uploads = [item for item in (file, csv_file, invoice_file) if item is not None]
+    if not uploads:
         raise HTTPException(400, "Can chon it nhat mot file CSV, PDF hoac anh.")
-
-    ext = Path(upload.filename or "").suffix.lower()
-    if ext in _CSV_EXTS:
-        file_kind = "csv"
-    elif ext in _DOCUMENT_EXTS:
-        file_kind = "document"
-    else:
-        allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
-        raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
 
     job_id = str(uuid.uuid4())
     dest_dir = _UPLOAD_DIR / job_id
     dest_dir.mkdir(parents=True, exist_ok=True)
 
-    saved_path = str(_save_upload(upload, dest_dir, file_kind))
-    csv_path: Optional[str] = saved_path if file_kind == "csv" else None
-    invoice_path: Optional[str] = saved_path if file_kind == "document" else None
+    csv_path: Optional[str] = None
+    invoice_path: Optional[str] = None
+    csv_filename: Optional[str] = None
+    invoice_filename: Optional[str] = None
+
+    for upload in uploads:
+        file_kind = _kind_for_upload(upload)
+        if file_kind == "csv":
+            if csv_path is not None:
+                raise HTTPException(400, "Moi job chi ho tro mot file CSV.")
+            csv_path = str(_save_upload(upload, dest_dir, "csv"))
+            csv_filename = upload.filename
+        else:
+            if invoice_path is not None:
+                raise HTTPException(400, "Moi job chi ho tro mot file chung tu.")
+            invoice_path = str(_save_upload(upload, dest_dir, "document"))
+            invoice_filename = upload.filename
+
+    file_kind = "combined" if csv_path and invoice_path else ("csv" if csv_path else "document")
+    filename = " + ".join(name for name in (csv_filename, invoice_filename) if name)
 
     set_session(SessionData(
         job_id=job_id,
         csv_path=csv_path,
         invoice_path=invoice_path,
-        filename=upload.filename,
+        filename=filename,
         file_kind=file_kind,
         status="processing",
     ))
@@ -102,7 +128,28 @@ async def upload_files(
     return UploadResponse(
         job_id=job_id,
         status="processing",
-        filename=upload.filename,
+        filename=filename,
         file_kind=file_kind,
+        csv_filename=csv_filename,
+        invoice_filename=invoice_filename,
         message="Pipeline dang chay. Dung job_id de lay ket qua tai cac endpoint 2-4.",
+    )
+
+
+@router.delete("/upload/{job_id}", response_model=DeleteUploadResponse)
+def delete_upload(job_id: str):
+    session = delete_session(job_id)
+    upload_dir = _UPLOAD_DIR / job_id
+
+    if session is None and not upload_dir.exists():
+        raise HTTPException(404, f"Khong tim thay job_id: '{job_id}'")
+
+    if upload_dir.exists():
+        shutil.rmtree(upload_dir)
+
+    logger.info("[Upload] Da xoa upload/session - job_id=%s", job_id)
+    return DeleteUploadResponse(
+        job_id=job_id,
+        status="deleted",
+        message="Da xoa file upload va session lien quan.",
     )

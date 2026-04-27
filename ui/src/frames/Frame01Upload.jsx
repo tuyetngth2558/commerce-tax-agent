@@ -7,6 +7,7 @@ export default function Frame01Upload({
   selectedFiles = [],
   onSelectFiles,
   onStartProcessing,
+  onRemoveFile,
   loading,
   error,
 }) {
@@ -141,6 +142,7 @@ export default function Frame01Upload({
                     <th>Tên file</th>
                     <th>Trạng thái</th>
                     <th>Loại</th>
+                    <th>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -172,6 +174,16 @@ export default function Frame01Upload({
                         <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
                           {file.type}
                         </span>
+                      </td>
+                      <td>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={file.status === "processing"}
+                          onClick={() => onRemoveFile?.(file.clientId)}
+                        >
+                          Xóa
+                        </Button>
                       </td>
                     </tr>
                   ))}

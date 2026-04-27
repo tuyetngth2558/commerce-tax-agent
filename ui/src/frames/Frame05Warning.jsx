@@ -14,22 +14,7 @@ const alertCopy = {
 };
 
 export default function Frame05Warning({ onNavigate, alerts = [] }) {
-  const defaultAlerts = alerts.length > 0 ? alerts : [
-    {
-      type: "DATA_DISCREPANCY",
-      severity: "high",
-      message: "Số tiền trên hóa đơn và dữ liệu CSV đang lệch quá ngưỡng 5.000.000 đ.",
-      actionLabel: "Xem giải thích",
-    },
-    {
-      type: "THRESHOLD_500M_EXCEEDED",
-      severity: "medium",
-      message: "Ngưỡng doanh thu đang được theo dõi theo số liệu quy đổi năm.",
-      actionLabel: "Xem giải thích",
-    },
-  ];
-
-  const highCount = defaultAlerts.filter((alert) => alert.severity === "high").length;
+  const highCount = alerts.filter((alert) => alert.severity === "high").length;
 
   return (
     <AppShell activeMenu="Dashboard" onNavigate={onNavigate}>
@@ -46,11 +31,11 @@ export default function Frame05Warning({ onNavigate, alerts = [] }) {
           <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
             <div>
               <span className="inline-flex rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
-                Cần kiểm tra
+                {alerts.length > 0 ? "Cần kiểm tra" : "Không có cảnh báo"}
               </span>
               <h3 className="mt-4 font-heading text-2xl font-bold tracking-tight text-slate-950">Cảnh báo dữ liệu</h3>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                Các cảnh báo dưới đây giúp bạn nhìn nhanh điểm lệch giữa dữ liệu upload, kết quả OCR và quy tắc tính thuế.
+                Danh sách này được lấy trực tiếp từ backend sau khi xử lý file.
               </p>
             </div>
             <Button variant="outline" onClick={() => onNavigate?.("Dashboard")}>
@@ -60,9 +45,9 @@ export default function Frame05Warning({ onNavigate, alerts = [] }) {
 
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             {[
-              { label: "Tổng cảnh báo", value: defaultAlerts.length, tone: "text-blue-700 bg-blue-50" },
+              { label: "Tổng cảnh báo", value: alerts.length, tone: "text-blue-700 bg-blue-50" },
               { label: "Mức cao", value: highCount, tone: "text-red-700 bg-red-50" },
-              { label: "Đang chờ xử lý", value: defaultAlerts.length, tone: "text-amber-700 bg-amber-50" },
+              { label: "Đang chờ xử lý", value: alerts.length, tone: "text-amber-700 bg-amber-50" },
             ].map((item) => (
               <div key={item.label} className="rounded-2xl bg-white p-4 shadow-sm" style={{ border: "1px solid rgba(148,163,184,0.18)" }}>
                 <p className="text-xs font-medium text-slate-500">{item.label}</p>
@@ -97,7 +82,14 @@ export default function Frame05Warning({ onNavigate, alerts = [] }) {
           </div>
         </div>
         <div className="divide-y divide-slate-100">
-          {defaultAlerts.map((alert, index) => {
+          {alerts.length === 0 && (
+            <div className="p-5">
+              <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                Chưa có cảnh báo nào từ backend cho job hiện tại.
+              </p>
+            </div>
+          )}
+          {alerts.map((alert, index) => {
             const isHigh = alert.severity === "high";
             const copy = alertCopy[alert.type] || {
               title: alert.type,
