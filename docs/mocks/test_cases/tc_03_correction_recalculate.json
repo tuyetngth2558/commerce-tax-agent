@@ -1,0 +1,71 @@
+{
+  "case_id": "TC_03",
+  "title": "Luồng chỉnh sửa và tính lại",
+  "scenario": "Bắt đầu từ case lệch dữ liệu, sau đó người dùng sửa VLM extraction và hệ thống tính lại.",
+  "input": {
+    "before_correction": {
+      "csv": {
+        "seller_id": "shop_demo_warning",
+        "period": "2026-04",
+        "industry": "goods",
+        "platform_name": "Shopee",
+        "revenue_raw": 150000000,
+        "platform_fees": 10000000,
+        "refunds": 3200000
+      },
+      "vlm": {
+        "document_id": "doc_inv_001",
+        "total_amount": 18800000,
+        "needs_confirmation": true,
+        "extraction_quality": "review",
+        "matched_csv_amount": 25000000,
+        "discrepancy_amount": 6200000
+      }
+    },
+    "correction": {
+      "field": "document_result.extracted_fields.total_amount.value",
+      "from": 18800000,
+      "to": 25000000
+    },
+    "tax_withheld": {
+      "gtgt": 0,
+      "tncn": 0
+    }
+  },
+  "expected": {
+    "before_correction": {
+      "dashboard": {
+        "alerts_count": 2,
+        "estimated_tax": 2052000
+      },
+      "validation": {
+        "risk_level": "WARNING"
+      }
+    },
+    "after_correction": {
+      "dashboard": {
+        "total_revenue": 136800000,
+        "estimated_tax": 2052000,
+        "alerts_count": 1
+      },
+      "tax_result": {
+        "net_revenue": 136800000,
+        "annualized_revenue": 1641600000,
+        "gtgt_due": 1368000,
+        "tncn_due": 684000,
+        "total_tax_due": 2052000
+      },
+      "validation": {
+        "risk_level": "WARNING",
+        "warnings": [
+          "THRESHOLD_500M_EXCEEDED"
+        ],
+        "can_proceed": true
+      },
+      "ui": {
+        "banner": "red",
+        "success_toast": "Đã cập nhật dữ liệu và tính lại kết quả thành công"
+      }
+    }
+  }
+}

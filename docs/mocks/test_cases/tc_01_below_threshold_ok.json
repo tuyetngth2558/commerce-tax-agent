@@ -1,0 +1,52 @@
+{
+  "case_id": "TC_01",
+  "title": "Dưới ngưỡng, không cảnh báo",
+  "scenario": "CSV hợp lệ, VLM không cần xác nhận, doanh thu quy đổi năm chưa vượt ngưỡng 500 triệu.",
+  "input": {
+    "csv": {
+      "seller_id": "shop_demo_low",
+      "period": "2026-04",
+      "industry": "services",
+      "platform_name": "Shopee",
+      "revenue_raw": 30000000,
+      "platform_fees": 2000000,
+      "refunds": 1000000
+    },
+    "vlm": {
+      "document_id": "doc_low_001",
+      "total_amount": 2800000,
+      "needs_confirmation": false,
+      "extraction_quality": "good",
+      "matched_csv_amount": 2800000,
+      "discrepancy_amount": 0
+    },
+    "tax_withheld": {
+      "gtgt": 0,
+      "tncn": 0
+    }
+  },
+  "expected": {
+    "dashboard": {
+      "total_revenue": 27000000,
+      "estimated_tax": 0,
+      "alerts_count": 0
+    },
+    "tax_result": {
+      "net_revenue": 27000000,
+      "annualized_revenue": 324000000,
+      "is_above_threshold": false,
+      "gtgt_due": 0,
+      "tncn_due": 0,
+      "total_tax_due": 0
+    },
+    "validation": {
+      "risk_level": "OK",
+      "warnings_count": 0,
+      "can_proceed": true
+    },
+    "ui": {
+      "banner": "none",
+      "vlm_status": "confirmed"
+    }
+  }
+}

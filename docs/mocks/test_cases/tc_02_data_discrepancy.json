@@ -1,0 +1,59 @@
+{
+  "case_id": "TC_02",
+  "title": "Cảnh báo lệch dữ liệu",
+  "scenario": "CSV và VLM extraction lệch nhau trên ngưỡng, field tổng tiền VLM cần xác nhận, doanh thu quy đổi năm vượt ngưỡng.",
+  "input": {
+    "csv": {
+      "seller_id": "shop_demo_warning",
+      "period": "2026-04",
+      "industry": "goods",
+      "platform_name": "Shopee",
+      "revenue_raw": 150000000,
+      "platform_fees": 10000000,
+      "refunds": 3200000
+    },
+    "vlm": {
+      "document_id": "doc_inv_001",
+      "total_amount": 18800000,
+      "needs_confirmation": true,
+      "extraction_quality": "review",
+      "matched_csv_amount": 25000000,
+      "discrepancy_amount": 6200000
+    },
+    "tax_withheld": {
+      "gtgt": 0,
+      "tncn": 0
+    }
+  },
+  "expected": {
+    "dashboard": {
+      "total_revenue": 136800000,
+      "estimated_tax": 2052000,
+      "alerts_count": 2
+    },
+    "tax_result": {
+      "net_revenue": 136800000,
+      "annualized_revenue": 1641600000,
+      "is_above_threshold": true,
+      "gtgt_due": 1368000,
+      "tncn_due": 684000,
+      "total_tax_due": 2052000
+    },
+    "validation": {
+      "risk_level": "WARNING",
+      "warnings": [
+        "DATA_DISCREPANCY",
+        "THRESHOLD_500M_EXCEEDED"
+      ],
+      "can_proceed": true
+    },
+    "ui": {
+      "banner": "red",
+      "vlm_status": "needs_confirmation",
+      "actions": [
+        "Xem giải thích",
+        "Sửa dữ liệu"
+      ]
+    }
+  }
+}

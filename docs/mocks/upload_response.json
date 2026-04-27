@@ -1,0 +1,52 @@
+{
+  "upload_id": "upload_20260413_001",
+  "status": "uploaded",
+  "seller_id": "shop_tuyet_demo",
+  "period": "2026-04",
+  "files": {
+    "csv": {
+      "file_id": "file_csv_001",
+      "file_name": "shopee_settlement_2026_04.csv",
+      "rows_detected": 3,
+      "rows_parsed": 3
+    },
+    "images": [
+      {
+        "document_id": "doc_inv_001",
+        "file_id": "file_img_001",
+        "file_name": "hoa_don_001.jpg",
+        "status": "vlm_ready"
+      }
+    ]
+  },
+  "csv_preview": {
+    "platforms": [
+      {
+        "name": "Shopee",
+        "revenue_raw": 150000000,
+        "platform_fees": 5000000,
+        "refunds": 2000000,
+        "category": "goods"
+      }
+    ],
+    "total_revenue_raw": 150000000,
+    "total_platform_fees": 5000000,
+    "total_refunds": 2000000
+  },
+  "vlm_preview": [
+    {
+      "document_id": "doc_inv_001",
+      "needs_confirmation": true,
+      "extraction_quality": "review",
+      "extracted_fields": {
+        "total_amount": {
+          "value": 18800000
+        },
+        "invoice_date": {
+          "value": "2026-04-02"
+        }
+      }
+    }
+  ],
+  "can_process": true
+}
