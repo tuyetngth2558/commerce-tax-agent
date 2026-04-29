@@ -89,6 +89,29 @@ def run_ocr(image_path: str) -> dict:
     }
 
 
+class OCRAgent:
+    """
+    OCR Sub-agent: Trích xuất dữ liệu hóa đơn từ ảnh.
+
+    Tuân theo MiAI pattern — class với method run(state) -> dict.
+    Dùng mock OCR data; thay run_ocr() bằng engine thật khi cần.
+    """
+
+    def run(self, state) -> dict:
+        """LangGraph node — nhận state, trả dict update."""
+        image_path = state.get("image_path") or ""
+        print(f"\n🤖[OCR Agent] Đọc ảnh hóa đơn: {image_path}...")
+
+        if not image_path:
+            print("⚠️ [OCR Agent] Thiếu image_path.")
+            return {"errors": ["OCRAgent: thiếu image_path."]}
+
+        result = run_ocr(image_path)
+        vendor = result.get("data", {}).get("vendor", "N/A")
+        print(f"✅[OCR Agent] Hoàn thành — vendor: {vendor}")
+        return {"worker_results": [result]}
+
+
 def get_schema() -> dict:
     """Return the tool schema for this subagent (used by the main agent)."""
     return {
