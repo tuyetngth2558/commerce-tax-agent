@@ -1,28 +1,19 @@
-import Sidebar from "./Sidebar";
-
 /**
- * AppShell – wraps Sidebar + scrollable main content area.
- * Each Frame component renders inside the `children` slot.
- *
- * Props:
- *   activeMenu: string – which sidebar item is active
- *   onNavigate: fn
- *   footerNote: string (optional)
+ * AppShell – provides the bordered content container for frames.
+ * `Sidebar` is intentionally NOT rendered here; it should be placed
+ * outside the AppShell (e.g., in `App.jsx`) so it can be sticky under the header.
  */
-export default function AppShell({ children, activeMenu, onNavigate, footerNote }) {
+export default function AppShell({ children }) {
   return (
     <div
-      className="flex overflow-hidden rounded-3xl"
+      className="overflow-hidden rounded-2xl shadow-sm"
       style={{
         minHeight: "calc(100vh - 140px)",
-        border: "1px solid rgba(255,255,255,0.07)",
-        background: "rgba(255,255,255,0.015)",
+        border: "1px solid rgba(148,163,184,0.22)",
+        background: "rgba(255,255,255,0.86)",
       }}
     >
-      <Sidebar activeId={activeMenu} onNavigate={onNavigate} footerNote={footerNote} />
-
-      {/* Main scrollable area */}
-      <div className="relative flex-1 overflow-y-auto">
+      <div className="relative">
         <div className="flex flex-col gap-4 p-5 min-h-full">
           {children}
         </div>

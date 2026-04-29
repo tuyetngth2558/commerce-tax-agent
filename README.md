@@ -44,7 +44,8 @@ Open `.env` and fill in your `ANTHROPIC_API_KEY`. The `AI_LOG_*` variables are p
 
 ```bash
 python -m venv venv
-source venv/bin/activate       # Linux/Mac
+venv\Scripts\activate
+# source venv/bin/activate       # Linux/Mac
 # or: venv\Scripts\activate    # Windows
 
 pip install -r requirements.txt

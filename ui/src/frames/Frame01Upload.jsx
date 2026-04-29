@@ -1,113 +1,201 @@
+import { useRef } from "react";
 import AppShell from "../components/AppShell";
 import Topbar from "../components/Topbar";
 import Button from "../components/Button";
 
-/**
- * Frame 01 – Upload Default
- * Initial state: empty drop zone + file requirements + recent uploads
- */
-export default function Frame01Upload({ onNavigate }) {
+export default function Frame01Upload({
+  selectedFiles = [],
+  onSelectFiles,
+  onStartProcessing,
+  onRemoveFile,
+  loading,
+  error,
+}) {
+  const csvInputRef = useRef(null);
+  const documentInputRef = useRef(null);
+  const hasFiles = selectedFiles.length > 0;
+  const csvCount = selectedFiles.filter((item) => item.type === "CSV").length;
+  const documentCount = selectedFiles.length - csvCount;
+
+  const handleFileChange = (event) => {
+    onSelectFiles?.(event.target.files || []);
+    event.target.value = "";
+  };
+
   return (
     <AppShell
       activeMenu="Upload"
-      onNavigate={onNavigate}
-      footerNote="Gợi ý: màn này chỉ cần upload CSV settlement và ảnh hóa đơn."
+      footerNote="Gợi ý: có thể chọn nhiều file qua nhiều lần upload, hệ thống sẽ giữ lại danh sách cũ."
     >
-      {/* Topbar */}
       <Topbar
-        crumbs="Home / Upload / Tax MVP"
+        crumbs="Trang chủ / Upload / Tax MVP"
         actions={[
           { label: "Tải mẫu CSV", variant: "secondary" },
-          { label: "Xử lý", variant: "primary", onClick: () => onNavigate?.("Process") },
+          {
+            label: loading ? "Đang xử lý..." : "Xử lý",
+            variant: "primary",
+            onClick: onStartProcessing,
+          },
         ]}
       />
 
-      {/* Page header */}
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h3 className="font-heading text-2xl font-bold text-white tracking-tight">Tải dữ liệu lên</h3>
-          <p className="mt-1.5 text-sm text-white/45">Tải file CSV settlement và ảnh / PDF chứng từ để hệ thống xử lý.</p>
+          <h3 className="font-heading text-2xl font-bold tracking-tight text-slate-900">Tải dữ liệu lên</h3>
+          <p className="mt-1.5 text-sm text-slate-500">
+            Chọn CSV settlement hoặc ảnh/PDF chứng từ. Mỗi lần bấm upload có thể chọn nhiều file.
+          </p>
         </div>
-        <div className="flex-shrink-0 flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-white/30" />
-          <span className="text-xs text-white/50">Ready to upload</span>
+        <div className="flex-shrink-0 flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5">
+          <span className={`h-1.5 w-1.5 rounded-full ${hasFiles ? "bg-emerald-500" : "bg-slate-300"}`} />
+          <span className="text-xs font-medium text-slate-600">{hasFiles ? `${selectedFiles.length} file đã chọn` : "Sẵn sàng upload"}</span>
         </div>
       </div>
 
-      {/* Content grid */}
       <div className="grid flex-1 gap-4 lg:grid-cols-2">
-        {/* Upload zone */}
-        <div
-          className="group relative flex min-h-72 flex-col items-center justify-center gap-5 rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-300 cursor-pointer"
-          style={{ borderColor: "rgba(255,255,255,0.12)" }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = "rgba(99,102,241,0.5)")}
-          onMouseLeave={(e) => (e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)")}
-        >
-          <div
-            className="flex h-16 w-16 items-center justify-center rounded-2xl transition-all duration-300"
-            style={{ border: "1px solid rgba(99,102,241,0.3)", background: "rgba(99,102,241,0.1)" }}
-          >
-            <svg className="h-7 w-7 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <div className="rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/60 p-8 text-center transition-all duration-300 hover:border-blue-300 hover:bg-blue-50">
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            multiple
+            className="hidden"
+            onChange={handleFileChange}
+          />
+          <input
+            ref={documentInputRef}
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,.pdf"
+            multiple
+            className="hidden"
+            onChange={handleFileChange}
+          />
+
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-blue-100 bg-white text-blue-600 shadow-sm">
+            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
             </svg>
           </div>
-          <div>
-            <h4 className="font-heading text-lg font-semibold text-white">Kéo thả file vào đây</h4>
-            <p className="mt-1.5 text-sm text-white/40 leading-relaxed">
-              Hỗ trợ CSV, JPG, PNG, PDF.<br />Có thể chọn nhiều ảnh hoặc PDF chứng từ.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3 justify-center">
-            <Button size="sm">Chọn CSV</Button>
-            <Button size="sm" variant="secondary">Chọn ảnh / PDF</Button>
+
+          <h4 className="mt-5 font-heading text-lg font-semibold text-slate-900">Chọn file để upload</h4>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
+            Hệ thống chỉ nhận CSV, ảnh hóa đơn hoặc pdf chứng từ nha!
+          </p>
+
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Button size="sm" onClick={() => csvInputRef.current?.click()}>
+              Chọn CSV
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => documentInputRef.current?.click()}>
+              Chọn ảnh / PDF
+            </Button>
           </div>
         </div>
 
-        {/* Side info */}
         <div className="flex flex-col gap-4">
-          {/* File requirements */}
-          <div className="rounded-2xl" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
-            <div className="border-b border-white/5 px-4 py-3">
-              <p className="text-sm font-semibold text-white">File Requirement</p>
+          <div className="rounded-2xl bg-white" style={{ border: "1px solid rgba(148,163,184,0.22)" }}>
+            <div className="border-b border-slate-200 px-4 py-3">
+              <p className="text-sm font-semibold text-slate-900">Yêu cầu file</p>
             </div>
             <div className="p-4">
               <div className="flex flex-wrap gap-2">
-                {["1 file CSV", "1 hoặc nhiều ảnh", "Ngày đúng kỳ", "Dung lượng hợp lệ"].map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full px-3 py-1 text-xs text-white/60"
-                    style={{ border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.04)" }}
-                  >
+                {["CSV: .csv", "Chứng từ: ảnh/PDF", "Cho phép chọn nhiều file", "Không thêm file trùng"].map((tag) => (
+                  <span key={tag} className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs text-blue-700">
                     {tag}
                   </span>
                 ))}
               </div>
+              <div className="mt-4 space-y-2 text-xs text-slate-500">
+                <p>CSV: {csvCount} file</p>
+                <p>Chứng từ: {documentCount} file</p>
+              </div>
+              {error && <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">{error}</p>}
             </div>
           </div>
 
-          {/* Recent uploads */}
-          <div className="rounded-2xl" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
-            <div className="border-b border-white/5 px-4 py-3">
-              <p className="text-sm font-semibold text-white">Recent Uploads</p>
+          <div className="rounded-2xl bg-white" style={{ border: "1px solid rgba(148,163,184,0.22)" }}>
+            <div className="border-b border-slate-200 px-4 py-3">
+              <p className="text-sm font-semibold text-slate-900">Thao tác nhanh</p>
             </div>
-            <div className="p-4 space-y-2">
-              {[
-                { name: "Settlement April 2026", status: "Processed", color: "text-emerald-400 bg-emerald-400/10" },
-                { name: "Invoice batch", status: "Draft", color: "text-amber-400 bg-amber-400/10" },
-              ].map((f) => (
-                <div
-                  key={f.name}
-                  className="flex items-center justify-between rounded-xl px-3 py-2.5"
-                  style={{ background: "rgba(255,255,255,0.03)" }}
-                >
-                  <p className="text-xs text-white/60">{f.name}</p>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${f.color}`}>
-                    {f.status}
-                  </span>
-                </div>
-              ))}
+            <div className="p-4">
+              <Button className="w-full" disabled={!hasFiles || loading} onClick={onStartProcessing}>
+                {loading ? "Đang xử lý..." : "Bắt đầu xử lý"}
+              </Button>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-white" style={{ border: "1px solid rgba(148,163,184,0.22)" }}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+          <p className="text-sm font-semibold text-slate-900">File đã chọn</p>
+          <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+            {selectedFiles.length} file
+          </span>
+        </div>
+        <div className="p-5">
+          {selectedFiles.length > 0 ? (
+            <>
+              <table className="table-premium w-full">
+                <thead>
+                  <tr>
+                    <th>Tên file</th>
+                    <th>Trạng thái</th>
+                    <th>Loại</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedFiles.map((file) => (
+                    <tr key={file.clientId || file.name}>
+                      <td>
+                        <div>
+                          <p className="font-mono text-xs text-slate-800">{file.name}</p>
+                          {file.jobId && <p className="mt-1 text-[10px] text-slate-400">Job: {file.jobId}</p>}
+                          {file.error && <p className="mt-1 text-[10px] text-red-600">{file.error}</p>}
+                        </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                            file.status === "done"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : file.status === "processing"
+                              ? "bg-blue-50 text-blue-700"
+                              : file.status === "error"
+                              ? "bg-red-50 text-red-700"
+                              : "bg-slate-50 text-slate-600"
+                          }`}
+                        >
+                          {file.statusLabel || "Chờ xử lý"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
+                          {file.type}
+                        </span>
+                      </td>
+                      <td>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={file.status === "processing"}
+                          onClick={() => onRemoveFile?.(file.clientId)}
+                        >
+                          Xóa
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-4 border-t border-slate-200 pt-3 text-xs text-slate-500">
+                Tóm tắt: {csvCount} CSV, {documentCount} chứng từ.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">Chưa có file nào được chọn.</p>
+          )}
         </div>
       </div>
     </AppShell>

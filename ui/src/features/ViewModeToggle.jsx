@@ -1,8 +1,7 @@
 export default function ViewModeToggle({ activeFrame, onSelectFrame }) {
-  const frames = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const frames = [1, 3, 4, 5, 6, 7, 8, 9];
   const labels = {
     1: "Upload",
-    2: "Selected",
     3: "Process",
     4: "Dashboard",
     5: "Warning",

@@ -2,111 +2,120 @@ import AppShell from "../components/AppShell";
 import Topbar from "../components/Topbar";
 import Button from "../components/Button";
 
-/**
- * Frame 05 – Dashboard Warning
- * Alert banners + alert list with severity cards
- */
+const alertCopy = {
+  DATA_DISCREPANCY: {
+    title: "Lệch dữ liệu giữa CSV và chứng từ",
+    detail: "Số tiền trên chứng từ và dữ liệu CSV đang lệch quá ngưỡng kiểm tra.",
+  },
+  THRESHOLD_500M_EXCEEDED: {
+    title: "Doanh thu gần hoặc vượt ngưỡng",
+    detail: "Doanh thu quy đổi năm cần được theo dõi theo ngưỡng 500.000.000 đ.",
+  },
+};
+
 export default function Frame05Warning({ onNavigate, alerts = [] }) {
-  const defaultAlerts = alerts.length > 0 ? alerts : [
-    {
-      type: "DATA_DISCREPANCY",
-      severity: "high",
-      message: "Số tiền trên hóa đơn và dữ liệu CSV đang lệch quá ngưỡng 5.000.000 VND.",
-      actionLabel: "Xem giải thích",
-    },
-    {
-      type: "THRESHOLD_500M_EXCEEDED",
-      severity: "medium",
-      message: "Ngưỡng doanh thu đang được theo dõi theo số liệu quy đổi năm.",
-      actionLabel: "Xem giải thích",
-    },
-  ];
+  const highCount = alerts.filter((alert) => alert.severity === "high").length;
 
   return (
     <AppShell activeMenu="Dashboard" onNavigate={onNavigate}>
       <Topbar
-        crumbs="Home / Dashboard / Alerts"
+        crumbs="Trang chủ / Dashboard / Cảnh báo"
         actions={[
-          { label: "Xem log", variant: "secondary" },
-          { label: "Mở Explain Tax", variant: "primary", onClick: () => onNavigate?.("Explain") },
+          { label: "Về dashboard", variant: "secondary", onClick: () => onNavigate?.("Dashboard") },
+          { label: "Giải thích luật", variant: "primary", onClick: () => onNavigate?.("Explain") },
         ]}
       />
 
-      {/* Header */}
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <h3 className="font-heading text-2xl font-bold text-white tracking-tight">Cảnh báo dữ liệu</h3>
-          <p className="mt-1.5 text-sm text-white/45">
-            Hiển thị warning khi dữ liệu CSV và VLM không khớp hoặc doanh thu chạm ngưỡng.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 rounded-full border border-red-500/25 bg-red-500/10 px-3 py-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-red-400 animate-pulse" />
-          <span className="text-xs text-red-400 font-medium">Warning</span>
-        </div>
+      <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <section className="rounded-2xl bg-gradient-to-br from-blue-50 via-white to-white p-6" style={{ border: "1px solid rgba(147,197,253,0.55)" }}>
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <span className="inline-flex rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
+                {alerts.length > 0 ? "Cần kiểm tra" : "Không có cảnh báo"}
+              </span>
+              <h3 className="mt-4 font-heading text-2xl font-bold tracking-tight text-slate-950">Cảnh báo dữ liệu</h3>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                Danh sách này được lấy trực tiếp từ backend sau khi xử lý file.
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => onNavigate?.("Dashboard")}>
+              Về dashboard
+            </Button>
+          </div>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            {[
+              { label: "Tổng cảnh báo", value: alerts.length, tone: "text-blue-700 bg-blue-50" },
+              { label: "Mức cao", value: highCount, tone: "text-red-700 bg-red-50" },
+              { label: "Đang chờ xử lý", value: alerts.length, tone: "text-amber-700 bg-amber-50" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-2xl bg-white p-4 shadow-sm" style={{ border: "1px solid rgba(148,163,184,0.18)" }}>
+                <p className="text-xs font-medium text-slate-500">{item.label}</p>
+                <p className={`mt-3 inline-flex min-w-12 justify-center rounded-xl px-3 py-1.5 font-heading text-2xl font-bold ${item.tone}`}>
+                  {item.value}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <aside className="rounded-2xl bg-white p-5" style={{ border: "1px solid rgba(148,163,184,0.22)" }}>
+          <p className="text-sm font-semibold text-slate-900">Ưu tiên xử lý</p>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-xl border border-red-100 bg-red-50 p-3">
+              <p className="text-xs font-semibold text-red-700">1. Kiểm tra số tiền OCR</p>
+              <p className="mt-1 text-xs leading-5 text-red-700/75">Đối chiếu chứng từ với dòng dữ liệu CSV.</p>
+            </div>
+            <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
+              <p className="text-xs font-semibold text-blue-700">2. Xem căn cứ luật</p>
+              <p className="mt-1 text-xs leading-5 text-blue-700/75">Mở phần giải thích để hiểu rule đang áp dụng.</p>
+            </div>
+          </div>
+        </aside>
       </div>
 
-      {/* Alert Banner Row */}
-      <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
-        <div className="border-b border-white/5 px-4 py-3.5">
-          <p className="text-sm font-semibold text-white">Alert Banner Row</p>
-        </div>
-        <div className="grid gap-3 p-4 md:grid-cols-2">
-          <div className="alert-card danger">
-            <p className="font-semibold text-red-400 mb-1">Phát hiện lệch dữ liệu giữa CSV và VLM</p>
-            <p className="text-xs text-white/40 leading-relaxed">
-              Số tiền trên chứng từ và dữ liệu CSV đang lệch quá ngưỡng 5.000.000 VND.
-            </p>
-          </div>
-          <div className="alert-card warning">
-            <p className="font-semibold text-amber-400 mb-1">Doanh thu đã vượt/gần ngưỡng 500.000.000 VND</p>
-            <p className="text-xs text-white/40 leading-relaxed">
-              Ngưỡng doanh thu đang được theo dõi theo số liệu quy đổi năm.
-            </p>
+      <div className="rounded-2xl bg-white" style={{ border: "1px solid rgba(148,163,184,0.22)" }}>
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Danh sách cảnh báo</p>
+            <p className="mt-1 text-xs text-slate-500">Nhấn “Xem giải thích” để mở trang căn cứ luật.</p>
           </div>
         </div>
-      </div>
+        <div className="divide-y divide-slate-100">
+          {alerts.length === 0 && (
+            <div className="p-5">
+              <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                Chưa có cảnh báo nào từ backend cho job hiện tại.
+              </p>
+            </div>
+          )}
+          {alerts.map((alert, index) => {
+            const isHigh = alert.severity === "high";
+            const copy = alertCopy[alert.type] || {
+              title: alert.type,
+              detail: alert.message,
+            };
 
-      {/* Alert List */}
-      <div className="rounded-2xl overflow-hidden" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
-        <div className="border-b border-white/5 px-4 py-3.5">
-          <p className="text-sm font-semibold text-white">Alert List</p>
-        </div>
-        <div className="p-4 space-y-3">
-          {defaultAlerts.map((alert, i) => {
-            const isDanger = alert.severity === "high";
             return (
-              <div key={i} className={`alert-card ${isDanger ? "danger" : "warning"}`}>
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${isDanger ? "bg-red-500/20 text-red-400" : "bg-amber-500/20 text-amber-400"}`}
-                  >
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-                    </svg>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <p className={`text-sm font-semibold ${isDanger ? "text-red-400" : "text-amber-400"}`}>
-                        {alert.type}
-                      </p>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${isDanger ? "bg-red-500/20 text-red-400" : "bg-amber-500/20 text-amber-400"}`}
-                      >
-                        {alert.severity}
-                      </span>
-                    </div>
-                    <p className="text-xs text-white/45 leading-relaxed">{alert.message}</p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant={isDanger ? "danger" : "secondary"}
-                    onClick={() => onNavigate?.("Explain")}
-                    className="flex-shrink-0"
-                  >
-                    {alert.actionLabel}
-                  </Button>
+              <div key={`${alert.type}-${index}`} className="grid gap-4 p-5 md:grid-cols-[44px_1fr_auto] md:items-start">
+                <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${isHigh ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-600"}`}>
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m0 3.75h.007M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                  </svg>
                 </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-heading text-base font-semibold text-slate-900">{copy.title}</h4>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${isHigh ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>
+                      {isHigh ? "Cao" : "Trung bình"}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{alert.message || copy.detail}</p>
+                  <p className="mt-2 text-xs text-slate-400">{alert.type}</p>
+                </div>
+                <Button size="sm" variant={isHigh ? "danger" : "secondary"} onClick={() => onNavigate?.("Explain")}>
+                  {alert.actionLabel || "Xem giải thích"}
+                </Button>
               </div>
             );
           })}

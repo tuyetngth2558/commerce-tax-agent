@@ -31,11 +31,11 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from openai import OpenAI
-client = OpenAI()
-from .sub_agent.ocr_agent import run_ocr
+# from ..mocks.mock_llm import get_openai_client
+# client = get_openai_client()
+from .sub_agent.ocr_agent import OCRAgent
 from .sub_agent.csv_agent import extract_csv
-from .mcp_tools.tax_calculator import run_tax_calculation
+from ..mcp_tools.tax_calculator import run_tax_calculation
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
