@@ -1,210 +1,223 @@
-# Database Schema Proposal (MVP - Clean Version + Notes)
+# MongoDB Schema Proposal - Tax System MVP
 
-Tài liệu này mô tả thiết kế database tối giản cho hệ thống tính thuế TMĐT
+Tài liệu này mô tả thiết kế MongoDB cho hệ thống tính thuế TMĐT.
+
 ---
 
-## 1. Các bảng chính (MVP)
+## 1. Các collection chính
 
 ### Core
-- users
-- platforms
-- stores
+- users: admin, user, role, trạng thái tài khoản
+- platforms: sàn TMDT - Shopee, TikTok Shop, Lazada
+- stores: shop của user
 
 ### Nghiệp vụ thuế
-- revenue_reports
-- tax_deduction_documents
-- tax_estimations
-- reconciliation_results
+- revenue_reports: dữ liệu CSV đã qua backend, tính theo tháng
+- tax_deduction_documents: dữ liệu PDF sau OCR/parse thành JSON (tính theo năm)
+- tax_estimations: kết quả hệ thống ước tính thuế
 
 ### Chatbot / RAG
-- rag_documents
-- rag_chunks
-- chatbot_messages
-- user_feedback
+- rag_documents: file luật/tài liệu gốc cho chatbot
+- rag_chunks: các đoạn nhỏ + embedding phục vụ RAG
+- user_feedback: đánh giá của người dùng
 
 ### System
-- audit_logs
+- audit_logs: log thao tác quan trọng
 
 ---
 
-## 2. Bảng `users`
+## 2. Collection `users`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| email | VARCHAR(255) | Email đăng nhập |
-| password_hash | TEXT | Mật khẩu đã hash |
-| full_name | VARCHAR(255) | Họ tên |
-| phone | VARCHAR(30) | Số điện thoại |
-| role | VARCHAR(30) | user / admin |
-| status | VARCHAR(30) | active / inactive |
-| created_at | TIMESTAMPTZ | Thời điểm đăng ký |
-| updated_at | TIMESTAMPTZ | Lần cập nhật gần nhất |
+| _id | ObjectId | Primary key |
+| email | String | Email đăng nhập |
+| password_hash | String | Mật khẩu đã hash |
+| full_name | String | Họ tên |
+| phone | String | SĐT |
+| role | String | user / admin |
+| status | String | active / inactive |
+| created_at | Date | Ngày tạo |
+| updated_at | Date | Ngày cập nhật |
 
 ---
 
-## 3. Bảng `platforms`
+## 3. Collection `platforms`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| code | VARCHAR(50) | shopee, tiktok, lazada |
-| name | VARCHAR(100) | Tên hiển thị |
+| _id | ObjectId | Primary key |
+| code | String | shopee / tiktok / lazada |
+| name | String | Tên hiển thị |
+| is_active | Boolean | Có còn dùng không |
 
 ---
 
-## 4. Bảng `stores`
+## 4. Collection `stores`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| user_id | UUID | FK → users |
-| platform_id | UUID | FK → platforms |
-| store_name | VARCHAR(255) | Tên shop |
-| store_code | VARCHAR(100) | Mã shop |
-| tax_code | VARCHAR(50) | Mã số thuế |
-| business_type | VARCHAR(50) | individual / company |
-| created_at | TIMESTAMPTZ | Ngày tạo |
-| updated_at | TIMESTAMPTZ | Lần cập nhật |
+| _id | ObjectId | Primary key |
+| user_id | ObjectId | Ref users |
+| platform_id | ObjectId | Ref platforms |
+| platform | Object | Dữ liệu hiển thị nhanh |
+| store_name | String | Tên shop |
+| store_code | String | Mã shop |
+| tax_code | String | MST |
+| business_type | String | individual / company |
+| created_at | Date | Ngày tạo |
+| updated_at | Date | Ngày cập nhật |
 
 ---
 
-## 5. Bảng `revenue_reports`
+## 5. Collection `revenue_reports`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| store_id | UUID | FK → stores |
-| month | INT | Tháng |
-| year | INT | Năm |
-| platform_name | VARCHAR(50) | Tên sàn |
-| revenue_raw | NUMERIC(18,2) | Doanh thu gốc |
-| platform_fees | NUMERIC(18,2) | Phí sàn |
-| refunds | NUMERIC(18,2) | Hoàn tiền |
-| net_revenue | NUMERIC(18,2) | Doanh thu thực nhận |
-| taxable_revenue | NUMERIC(18,2) | Doanh thu tính thuế |
-| source_csv_url | TEXT | Link file CSV |
-| created_at | TIMESTAMPTZ | Thời điểm import |
+| _id | ObjectId | Primary key |
+| store_id | ObjectId | Ref stores |
+| month | Number | Tháng |
+| year | Number | Năm |
+| platform_name | String | Tên sàn |
+| revenue_raw | Number | Doanh thu gốc |
+| platform_fees | Number | Phí sàn |
+| refunds | Number | Hoàn tiền |
+| net_revenue | Number | Doanh thu thực |
+| taxable_revenue | Number | Doanh thu tính thuế |
+| source_csv_url | String | Link CSV |
+| raw_data | Object | Dữ liệu gốc |
+| created_at | Date | Import time |
 
 ---
 
-## 6. Bảng `tax_deduction_documents`
+## 6. Collection `tax_deduction_documents`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| store_id | UUID | FK → stores |
-| tax_year | INT | Năm |
-| document_number | VARCHAR(100) | Số chứng từ |
-| issuer_name | VARCHAR(255) | Đơn vị phát hành |
-| issue_date | DATE | Ngày phát hành |
-| total_revenue_on_document | NUMERIC(18,2) | Doanh thu trên chứng từ |
-| deducted_tax_amount | NUMERIC(18,2) | Thuế đã khấu trừ |
-| pdf_url | TEXT | Link file PDF |
-| created_at | TIMESTAMPTZ | Ngày upload |
+| _id | ObjectId | Primary key |
+| store_id | ObjectId | Ref stores |
+| tax_year | Number | Năm |
+| document_number | String | Số chứng từ |
+| issuer_name | String | Đơn vị |
+| issue_date | Date | Ngày phát hành |
+| total_revenue_on_document | Number | Doanh thu |
+| deducted_tax_amount | Number | Thuế khấu trừ |
+| pdf_url | String | Link PDF |
+| parsed_json | Object | Dữ liệu OCR |
+| created_at | Date | Upload time |
 
 ---
 
-## 7. Bảng `tax_estimations`
+## 7. Collection `tax_estimations`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| store_id | UUID | FK → stores |
-| period_type | VARCHAR(20) | month / quarter / year |
-| month | INT | Nullable |
-| year | INT | Năm |
-| total_revenue | NUMERIC(18,2) | Tổng doanh thu |
-| estimated_tax | NUMERIC(18,2) | Thuế ước tính |
-| deducted_tax_amount | NUMERIC(18,2) | Thuế đã khấu trừ |
-| payable_tax | NUMERIC(18,2) | Thuế phải nộp |
-| created_at | TIMESTAMPTZ | Thời điểm tính |
+| _id | ObjectId | Primary key |
+| store_id | ObjectId | Ref stores |
+| period_type | String | month / quarter / year |
+| month | Number | Nullable |
+| quarter | Number | Nullable |
+| year | Number | Năm |
+| total_revenue | Number | Tổng doanh thu |
+| estimated_tax | Number | Thuế ước tính |
+| deducted_tax_amount | Number | Thuế đã khấu trừ |
+| payable_tax | Number | Thuế phải nộp |
+| difference_amount | Number | Chênh lệch |
+| calculation_detail | Object | Logic tính |
+| created_at | Date | Thời điểm |
 
 ---
 
-## 8. Bảng `reconciliation_results`
+## 8. Collection `rag_documents`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| store_id | UUID | FK → stores |
-| tax_year | INT | Năm |
-| revenue_from_csv | NUMERIC(18,2) | Tổng từ CSV |
-| revenue_from_pdf | NUMERIC(18,2) | Tổng từ PDF |
-| difference_amount | NUMERIC(18,2) | Chênh lệch |
-| matched_status | VARCHAR(20) | matched / mismatched |
-| created_at | TIMESTAMPTZ | Thời điểm so sánh |
+| _id | ObjectId | Primary key |
+| title | String | Tên tài liệu |
+| document_type | String | law / circular |
+| document_number | String | Số văn bản |
+| issued_date | Date | Ngày ban hành |
+| effective_date | Date | Ngày hiệu lực |
+| expired_date | Date | Hết hiệu lực |
+| file_url | String | Link file |
+| created_by | ObjectId | Admin |
+| status | String | active / expired |
+| created_at | Date | Upload time |
 
 ---
 
-## 9. Bảng `rag_documents`
+## 9. Collection `rag_chunks`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| title | VARCHAR(255) | Tên tài liệu |
-| document_type | VARCHAR(50) | law / circular |
-| document_number | VARCHAR(100) | Số văn bản |
-| issued_date | DATE | Ngày ban hành |
-| effective_date | DATE | Ngày hiệu lực |
-| file_url | TEXT | Link file |
-| created_at | TIMESTAMPTZ | Ngày upload |
+| _id | ObjectId | Primary key |
+| document_id | ObjectId | Ref rag_documents |
+| chunk_index | Number | Thứ tự |
+| content | String | Nội dung |
+| embedding | Array | Vector |
+| page_number | Number | Trang |
+| section_title | String | Mục |
+| created_at | Date | Ngày tạo |
 
 ---
 
-## 10. Bảng `rag_chunks`
+## 10. Collection `user_feedback`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| document_id | UUID | FK → rag_documents |
-| content | TEXT | Nội dung chunk |
-| embedding | VECTOR | Vector embedding |
-| created_at | TIMESTAMPTZ | Ngày tạo |
+| _id | ObjectId | Primary key |
+| user_id | ObjectId | Ref users |
+| message_id | ObjectId | Ref chatbot |
+| rating | Number | 1-5 |
+| feedback_type | String | loại |
+| comment | String | nội dung |
+| status | String | trạng thái |
+| created_at | Date | thời điểm |
 
 ---
 
-## 11. Bảng `chatbot_messages`
+## 11. Collection `audit_logs`
 
-| Cột | Kiểu dữ liệu | Ghi chú |
+| Field | Type | Description |
 |---|---|---|
-| id | UUID | Primary key |
-| user_id | UUID | FK → users |
-| store_id | UUID | FK → stores |
-| question | TEXT | Câu hỏi |
-| answer | TEXT | Câu trả lời |
-| confidence_score | NUMERIC | Độ tin cậy |
-| created_at | TIMESTAMPTZ | Thời điểm hỏi |
+| _id | ObjectId | Primary key |
+| actor_id | ObjectId | user/admin |
+| action | String | hành động |
+| entity_type | String | collection |
+| entity_id | ObjectId | id |
+| old_value | Object | dữ liệu cũ |
+| new_value | Object | dữ liệu mới |
+| created_at | Date | thời điểm |
 
 ---
 
-## 12. Bảng `user_feedback`
+## 12. Quan hệ chính
 
-| Cột | Kiểu dữ liệu | Ghi chú |
-|---|---|---|
-| id | UUID | Primary key |
-| user_id | UUID | FK → users |
-| message_id | UUID | FK → chatbot_messages |
-| rating | INT | 1–5 |
-| comment | TEXT | Nội dung |
-| created_at | TIMESTAMPTZ | Thời điểm gửi |
+users → stores
+
+stores → revenue_reports
+
+stores → tax_deduction_documents
+
+stores → tax_estimations
+
+rag_documents → rag_chunks
+
+users → chatbot_messages → user_feedback
+
+users → audit_logs
+
 
 ---
 
-## 13. Bảng `audit_logs`
+## 13. Nguyên tắc Mongo
 
-| Cột | Kiểu dữ liệu | Ghi chú |
-|---|---|---|
-| id | UUID | Primary key |
-| actor_id | UUID | User thực hiện |
-| action | VARCHAR(100) | Hành động |
-| entity_type | VARCHAR(50) | Bảng |
-| entity_id | UUID | ID bản ghi |
-| created_at | TIMESTAMPTZ | Thời điểm |
+- Không dùng foreign key cứng
+- Dùng ObjectId để reference
+- Không lưu file → chỉ lưu URL
+- Tính toán → dùng aggregation
+- CSV → revenue_reports
+- PDF → tax_deduction_documents
+- RAG → rag_documents + rag_chunks
 
 ---
-**Constraint:**
-```sql
-UNIQUE (store_id, month, year)
-
-
