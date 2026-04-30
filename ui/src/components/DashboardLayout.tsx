@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+﻿import { useState, type ReactNode } from 'react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
+import FloatingActions from './FloatingActions';
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -28,7 +29,7 @@ export default function DashboardLayout({
       {mobileNavOpen && (
         <button
           type="button"
-          aria-label="Đóng menu"
+          aria-label="Dong menu"
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] lg:hidden"
           onClick={closeMobile}
         />
@@ -47,6 +48,8 @@ export default function DashboardLayout({
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
+
+      <FloatingActions />
 
       <div className="pointer-events-none fixed bottom-0 right-0 -z-10 h-1/3 w-1/3 rounded-full bg-primary/5 blur-[120px]" />
       <div className="pointer-events-none fixed left-0 top-20 -z-10 h-1/4 w-1/4 rounded-full bg-primary/5 blur-[100px] lg:left-64" />

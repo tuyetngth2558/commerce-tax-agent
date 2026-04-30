@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { RefreshCcw, X } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -160,7 +160,7 @@ export default function CorrectionModal({
     setOkMsg(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!jobId) return;
     const payload = diffPayload(initial, form);

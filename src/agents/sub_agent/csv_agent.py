@@ -478,16 +478,16 @@ class CSVAgent:
     def run(self, state) -> dict:
         """LangGraph node — nhận state, trả dict update."""
         csv_path = state.get("csv_path") or ""
-        print(f"\n🤖[CSV Agent] Xử lý file CSV: {csv_path}...")
+        print(f"\n[AUTO][CSV Agent] Xử lý file CSV: {csv_path}...")
 
         if not csv_path:
-            print("⚠️ [CSV Agent] Thiếu csv_path.")
+            print("[WARN] [CSV Agent] Thiếu csv_path.")
             return {"errors": ["CSVAgent: thiếu csv_path."]}
 
         result = extract_csv(csv_path)
         row_count = result.get("data", {}).get("row_count", "?")
         label     = result.get("classification", {}).get("label_vn", "N/A")
-        print(f"✅[CSV Agent] Hoàn thành — {row_count} dòng | Phân loại: {label}")
+        print(f"[OK][CSV Agent] Hoàn thành — {row_count} dòng | Phân loại: {label}")
         return {"worker_results": [result]}
 
 
