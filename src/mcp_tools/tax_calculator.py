@@ -154,17 +154,17 @@ class TaxCalculatorMCP:
     def calc_vat(self, state) -> dict:
         """LangGraph node — tính VAT 10% trên tổng doanh thu."""
         revenue = (state.get("financial_summary") or {}).get("total_revenue", 0.0)
-        print(f"\n🤖[Tax MCP] Tính VAT trên doanh thu: {revenue:,.0f} VND")
+        print(f"\n[AUTO][Tax MCP] Tính VAT trên doanh thu: {revenue:,.0f} VND")
         result = run_tax_calculation(tax_type="vat", amount=revenue, rate_type="standard")
-        print(f"✅[Tax MCP] VAT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
+        print(f"[OK][Tax MCP] VAT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
         return {"vat_result": result}
 
     def calc_cit(self, state) -> dict:
         """LangGraph node — tính CIT 20% trên thu nhập chịu thuế."""
         taxable = (state.get("financial_summary") or {}).get("taxable_income", 0.0)
-        print(f"\n🤖[Tax MCP] Tính CIT trên thu nhập chịu thuế: {taxable:,.0f} VND")
+        print(f"\n[AUTO][Tax MCP] Tính CIT trên thu nhập chịu thuế: {taxable:,.0f} VND")
         result = run_tax_calculation(tax_type="cit", amount=taxable, rate_type="standard")
-        print(f"✅[Tax MCP] CIT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
+        print(f"[OK][Tax MCP] CIT phải nộp: {result.get('tax_amount', 0):,.0f} VND")
         return {"cit_result": result}
 
 

@@ -25,6 +25,10 @@ import logging
 from typing import Any, Optional
 
 from dotenv import load_dotenv
+
+from .io_encoding import ensure_stdio_utf8
+
+ensure_stdio_utf8()
 from langgraph.graph import StateGraph, END
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
@@ -67,7 +71,7 @@ def aggregate_node(state: AgentState) -> dict:
     Chạy SAU KHI cả hai worker hoàn thành (LangGraph tự đợi).
     """
     results = state.get("worker_results", [])
-    print(f"\n🤖[Aggregate] Gộp {len(results)} kết quả từ các worker...")
+    print(f"\n[AUTO][Aggregate] Gộp {len(results)} kết quả từ các worker...")
 
     summary: dict[str, Any] = {
         "total_revenue":  0.0,
@@ -125,7 +129,7 @@ def aggregate_node(state: AgentState) -> dict:
 
     summary["taxable_income"] = summary["total_revenue"] - summary["total_expenses"]
     print(
-        f"✅[Aggregate] Doanh thu: {summary['total_revenue']:,.0f} | "
+        f"[OK][Aggregate] Doanh thu: {summary['total_revenue']:,.0f} | "
         f"Chi phí: {summary['total_expenses']:,.0f} | "
         f"Chịu thuế: {summary['taxable_income']:,.0f} VND"
     )
@@ -152,7 +156,7 @@ def route_to_workers(state: AgentState) -> list[Send]:
     if state.get("csv_path"):
         sends.append(Send("csv_worker", state))
     if not sends:
-        print("⚠️ [Router] Không có input nào (image_path hoặc csv_path)!")
+        print("[WARN] [Router] Không có input nào (image_path hoặc csv_path)!")
     return sends
 
 
@@ -160,7 +164,7 @@ def route_after_aggregate(state: AgentState) -> str:
     """Tính VAT nếu có doanh thu dương, ngược lại kết thúc."""
     if (state.get("financial_summary") or {}).get("total_revenue", 0.0) > 0:
         return "calc_vat"
-    print("ℹ️ [Router] Doanh thu = 0 → bỏ qua tính thuế.")
+    print("[INFO] [Router] Doanh thu = 0 → bỏ qua tính thuế.")
     return END
 
 
@@ -168,7 +172,7 @@ def route_after_vat(state: AgentState) -> str:
     """Tính CIT nếu có lợi nhuận dương, ngược lại kết thúc."""
     if (state.get("financial_summary") or {}).get("taxable_income", 0.0) > 0:
         return "calc_cit"
-    print("ℹ️ [Router] Thu nhập chịu thuế ≤ 0 → bỏ qua CIT.")
+    print("[INFO] [Router] Thu nhập chịu thuế <= 0 → bỏ qua CIT.")
     return END
 
 
@@ -351,7 +355,7 @@ def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
         return report
     except Exception as exc:
         logger.error("[Main] LLM thất bại: %s", exc)
-        return f"⚠️ Không thể tổng hợp bằng LLM: {exc}"
+        return f"[WARN] Không thể tổng hợp bằng LLM: {exc}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -401,14 +405,14 @@ def main(
         "errors":            [],
     }
 
-    print(f"\n🤖Starting Multi-Agent Financial Pipeline — thread_id: {thread_id[:8]}...")
+    print(f"\n[AUTO] Starting Multi-Agent Financial Pipeline — thread_id: {thread_id[:8]}...")
 
     # ── Bước 1: Chạy pipeline ────────────────────────────────────────────────
     if use_streaming:
         print("\n  [STREAMING] Tiến trình pipeline:")
         for chunk in app.stream(initial_state, config=config, stream_mode="updates"):
             for node_name, update in chunk.items():
-                print(f"    ✓ [{node_name:15s}] → {list(update.keys())}")
+                print(f"    [OK] [{node_name:15s}] -> {list(update.keys())}")
         final_state = app.get_state(config).values
     else:
         final_state = app.invoke(initial_state, config=config)
@@ -436,10 +440,10 @@ def main(
         "errors":            errors,
     }
 
-    print(f"\n😴 Pipeline hoàn tất — status: {pipeline_result['status']} | checkpoints: {len(history)}")
+    print(f"\n[DONE] Pipeline hoàn tất — status: {pipeline_result['status']} | checkpoints: {len(history)}")
 
     # ── Bước 3: LLM tổng hợp ────────────────────────────────────────────────
-    print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
+    print("\n[AUTO][Main] Tổng hợp kết quả bằng LLM...")
     llm_report = synthesize_with_llm(pipeline_result)
 
     return {
@@ -475,9 +479,9 @@ def _print_output(result: dict[str, Any]) -> None:
     print(f"  Checkpoints   : {result.get('checkpoint_steps', 0)} snapshot")
 
     if pipeline.get("errors"):
-        print("\n  ⚠ Cảnh báo:")
+        print("\n  [WARN] Cảnh báo:")
         for err in pipeline["errors"]:
-            print(f"    • {err}")
+            print(f"    - {err}")
 
     print("\n" + sep)
     print("  SỐ LIỆU THÔ")
@@ -530,7 +534,7 @@ if __name__ == "__main__":
         print("\n[CHECKPOINT HISTORY]")
         for h in reversed(_history):
             step   = h.metadata.get("step", "?") if h.metadata else "?"
-            status = "✓ DONE" if not h.next else f"→ {list(h.next)}"
+            status = "[x] DONE" if not h.next else f"-> {list(h.next)}"
             keys   = [k for k, v in h.values.items() if v is not None]
             print(f"  step {step:>2} | {status:20s} | {keys}")
 

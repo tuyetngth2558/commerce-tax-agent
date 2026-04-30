@@ -100,15 +100,15 @@ class OCRAgent:
     def run(self, state) -> dict:
         """LangGraph node — nhận state, trả dict update."""
         image_path = state.get("image_path") or ""
-        print(f"\n🤖[OCR Agent] Đọc ảnh hóa đơn: {image_path}...")
+        print(f"\n[AUTO][OCR Agent] Đọc ảnh hóa đơn: {image_path}...")
 
         if not image_path:
-            print("⚠️ [OCR Agent] Thiếu image_path.")
+            print("[WARN] [OCR Agent] Thiếu image_path.")
             return {"errors": ["OCRAgent: thiếu image_path."]}
 
         result = run_ocr(image_path)
         vendor = result.get("data", {}).get("vendor", "N/A")
-        print(f"✅[OCR Agent] Hoàn thành — vendor: {vendor}")
+        print(f"[OK][OCR Agent] Hoàn thành — vendor: {vendor}")
         return {"worker_results": [result]}
 
 
