@@ -28,33 +28,52 @@ export default function UploadReviewPanel({ jobId, busy, onExplain }: Props) {
   const [ex, setEx] = useState<ExtractionResponse | null>(null);
   const [tx, setTx] = useState<TaxResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!jobId) {
       setEx(null);
       setTx(null);
+      setLoadError(null);
       return;
     }
     let cancelled = false;
-    setLoading(true);
-    void Promise.all([getExtraction(jobId), getTax(jobId)])
-      .then(([e, t]) => {
-        if (!cancelled) {
-          setEx(e.status !== 'processing' ? e : null);
-          setTx(t.status === 'done' ? t : null);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const poll = async () => {
+      if (cancelled) return;
+      setLoading(true);
+      try {
+        const [e, t] = await Promise.all([getExtraction(jobId), getTax(jobId)]);
+        if (cancelled) return;
+
+        const extractionDone = e.status !== 'processing';
+        const taxDone = t.status === 'done';
+
+        setEx(extractionDone ? e : null);
+        setTx(taxDone ? t : null);
+        setLoadError(null);
+
+        if (!extractionDone || !taxDone) {
+          timer = setTimeout(() => {
+            void poll();
+          }, 2000);
         }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setEx(null);
-          setTx(null);
-        }
-      })
-      .finally(() => {
+      } catch (error) {
+        if (cancelled) return;
+        setEx(null);
+        setTx(null);
+        setLoadError(error instanceof Error ? error.message : 'Không tải được kết quả từ máy chủ.');
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    };
+
+    void poll();
+
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [jobId]);
 
@@ -102,6 +121,11 @@ export default function UploadReviewPanel({ jobId, busy, onExplain }: Props) {
 
       {loading && !ex && (
         <p className="text-sm text-outline">Đang tải kết quả trích xuất…</p>
+      )}
+      {loadError && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {loadError}
+        </p>
       )}
 
       <div className="grid gap-4 lg:grid-cols-3">

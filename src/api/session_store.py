@@ -52,3 +52,9 @@ def update_session(job_id: str, **kwargs) -> Optional[SessionData]:
 def delete_session(job_id: str) -> Optional[SessionData]:
     with _lock:
         return _store.pop(job_id, None)
+
+
+def list_sessions_newest_first() -> list[SessionData]:
+    """Trả về session mới nhất trước (thứ tự chèn vào dict)."""
+    with _lock:
+        return list(reversed(list(_store.values())))

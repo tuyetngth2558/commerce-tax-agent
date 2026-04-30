@@ -62,6 +62,9 @@ def _kind_for_upload(upload: UploadFile) -> str:
 
 def _run_pipeline(job_id: str, csv_path: Optional[str], invoice_path: Optional[str]) -> None:
     """Chay trong background thread sau khi upload."""
+    from ...io_encoding import ensure_stdio_utf8
+
+    ensure_stdio_utf8()
     from ...main import main  # lazy import tranh circular
 
     try:
