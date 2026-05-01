@@ -62,6 +62,9 @@ def _kind_for_upload(upload: UploadFile) -> str:
 
 def _run_pipeline(job_id: str, csv_path: Optional[str], invoice_path: Optional[str]) -> None:
     """Chay trong background thread sau khi upload."""
+    from ...io_encoding import ensure_stdio_utf8
+
+    ensure_stdio_utf8()
     from ...main import main  # lazy import tranh circular
 
     try:
@@ -86,34 +89,61 @@ async def upload_files(
 
     Ho tro field moi `file`; van giu `csv_file` va `invoice_file` de tuong thich cu.
     """
-    uploads = [item for item in (file, csv_file, invoice_file) if item is not None]
-    if not uploads:
-        raise HTTPException(400, "Can chon it nhat mot file CSV, PDF hoac anh.")
-
     job_id = str(uuid.uuid4())
     dest_dir = _UPLOAD_DIR / job_id
     dest_dir.mkdir(parents=True, exist_ok=True)
-
     csv_path: Optional[str] = None
     invoice_path: Optional[str] = None
+    file_kind: Optional[str] = None
+    filename: Optional[str] = None
     csv_filename: Optional[str] = None
     invoice_filename: Optional[str] = None
 
-    for upload in uploads:
-        file_kind = _kind_for_upload(upload)
-        if file_kind == "csv":
-            if csv_path is not None:
-                raise HTTPException(400, "Moi job chi ho tro mot file CSV.")
-            csv_path = str(_save_upload(upload, dest_dir, "csv"))
-            csv_filename = upload.filename
+    # Legacy single-field mode: FE gui qua `file`.
+    if file is not None:
+        ext = Path(file.filename or "").suffix.lower()
+        if ext in _CSV_EXTS:
+            file_kind = "csv"
+            filename = file.filename
+            csv_filename = file.filename
+            csv_path = str(_save_upload(file, dest_dir, "csv"))
+        elif ext in _DOCUMENT_EXTS:
+            file_kind = "document"
+            filename = file.filename
+            invoice_filename = file.filename
+            invoice_path = str(_save_upload(file, dest_dir, "document"))
         else:
-            if invoice_path is not None:
-                raise HTTPException(400, "Moi job chi ho tro mot file chung tu.")
-            invoice_path = str(_save_upload(upload, dest_dir, "document"))
-            invoice_filename = upload.filename
+            allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
+            raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
+    else:
+        # Preferred mode: gui dang `csv_file` + `invoice_file` cung 1 request.
+        if csv_file is None and invoice_file is None:
+            raise HTTPException(400, "Can chon it nhat mot file CSV, PDF hoac anh.")
 
-    file_kind = "combined" if csv_path and invoice_path else ("csv" if csv_path else "document")
-    filename = " + ".join(name for name in (csv_filename, invoice_filename) if name)
+        if csv_file is not None:
+            csv_ext = Path(csv_file.filename or "").suffix.lower()
+            if csv_ext not in _CSV_EXTS:
+                raise HTTPException(400, f"csv_file phai la .csv (nhan: '{csv_ext}')")
+            csv_filename = csv_file.filename
+            csv_path = str(_save_upload(csv_file, dest_dir, "csv"))
+
+        if invoice_file is not None:
+            doc_ext = Path(invoice_file.filename or "").suffix.lower()
+            if doc_ext not in _DOCUMENT_EXTS:
+                allowed_docs = ", ".join(sorted(_DOCUMENT_EXTS))
+                raise HTTPException(400, f"invoice_file phai la mot trong: {allowed_docs} (nhan: '{doc_ext}')")
+            invoice_filename = invoice_file.filename
+            invoice_path = str(_save_upload(invoice_file, dest_dir, "document"))
+
+        if csv_path and invoice_path:
+            file_kind = "bundle"
+            filename = f"{csv_file.filename} + {invoice_file.filename}"
+        elif csv_path:
+            file_kind = "csv"
+            filename = csv_file.filename if csv_file else None
+        else:
+            file_kind = "document"
+            filename = invoice_file.filename if invoice_file else None
 
     set_session(SessionData(
         job_id=job_id,

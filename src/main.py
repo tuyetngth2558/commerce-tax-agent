@@ -528,6 +528,8 @@ def main(
     alert_explanations = _build_alert_explanations(tax)
 
     return {
+        "thread_id":          thread_id,
+        "app":                app,
         "csv_result":         worker_outputs.get("csv_result") or {},
         "ocr_result":         worker_outputs.get("ocr_result") or {},
         "tax_result":         final_tax_output.get("tax_result") or {},
@@ -728,4 +730,3 @@ if __name__ == "__main__":
             status = "✓ DONE" if not h.next else f"→ {list(h.next)}"
             keys   = [k for k, v in h.values.items() if v is not None]
             print(f"  step {step:>2} | {status:20s} | {keys}")
-
