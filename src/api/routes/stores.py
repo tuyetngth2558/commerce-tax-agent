@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+from bson import ObjectId
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from ..db import get_database, serialize_mongo
+
+router = APIRouter()
+
+
+class StoresResponse(BaseModel):
+    stores: list[dict[str, Any]]
+
+
+class CreateStoreRequest(BaseModel):
+    user_id: str | None = None
+    platform_code: str = Field(min_length=1, max_length=40)
+    platform_name: str = Field(min_length=1, max_length=80)
+    store_name: str = Field(min_length=1, max_length=160)
+    store_code: str = Field(min_length=1, max_length=80)
+    tax_code: str | None = Field(default=None, max_length=40)
+    business_type: str = Field(default="individual", pattern="^(individual|company)$")
+
+
+class StoreResponse(BaseModel):
+    store: dict[str, Any]
+
+
+def _platform_name(store: dict[str, Any], platform: dict[str, Any] | None) -> str | None:
+    embedded = store.get("platform")
+    if isinstance(embedded, dict):
+        name = embedded.get("name") or embedded.get("code")
+        if name:
+            return str(name)
+    if platform:
+        name = platform.get("name") or platform.get("code")
+        if name:
+            return str(name)
+    return None
+
+
+def _platform_code(store: dict[str, Any], platform: dict[str, Any] | None) -> str | None:
+    embedded = store.get("platform")
+    if isinstance(embedded, dict) and embedded.get("code"):
+        return str(embedded["code"])
+    if platform and platform.get("code"):
+        return str(platform["code"])
+    return None
+
+
+def _period(report: dict[str, Any] | None) -> str | None:
+    if not report:
+        return None
+    month = report.get("month")
+    year = report.get("year")
+    if month and year:
+        return f"{int(month):02d}/{int(year)}"
+    return None
+
+
+def _object_id(value: str | None, field_name: str) -> ObjectId | None:
+    if not value:
+        return None
+    if not ObjectId.is_valid(value):
+        raise HTTPException(status_code=400, detail=f"{field_name} không hợp lệ.")
+    return ObjectId(value)
+
+
+async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
+    db = get_database()
+    platform = None
+    platform_id = store.get("platform_id")
+    if isinstance(platform_id, ObjectId):
+        platform = await db.platforms.find_one({"_id": platform_id})
+
+    latest_report = await db.revenue_reports.find_one(
+        {"store_id": store.get("_id")},
+        sort=[("year", -1), ("month", -1), ("created_at", -1)],
+    )
+
+    return {
+        "id": str(store["_id"]),
+        "store_name": store.get("store_name"),
+        "store_code": store.get("store_code"),
+        "tax_code": store.get("tax_code"),
+        "business_type": store.get("business_type"),
+        "platform": {
+            "id": str(platform["_id"]) if platform else None,
+            "name": _platform_name(store, platform),
+            "code": _platform_code(store, platform),
+        },
+        "latest_period": _period(latest_report),
+        "latest_report": serialize_mongo(latest_report) if latest_report else None,
+        "created_at": serialize_mongo(store.get("created_at")),
+        "updated_at": serialize_mongo(store.get("updated_at")),
+    }
+
+
+@router.get("/stores", response_model=StoresResponse)
+async def list_stores(limit: int = Query(50, ge=1, le=200)):
+    db = get_database()
+    try:
+        docs = await db.stores.find({}).sort("created_at", -1).limit(limit).to_list(length=limit)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+
+    stores = [await _store_response(store) for store in docs]
+
+    return {"stores": stores}
+
+
+@router.post("/stores", response_model=StoreResponse, status_code=201)
+async def create_store(payload: CreateStoreRequest):
+    db = get_database()
+    now = datetime.now(timezone.utc)
+    platform_code = payload.platform_code.strip().lower()
+    platform_name = payload.platform_name.strip()
+
+    try:
+        platform = await db.platforms.find_one({"code": platform_code})
+        if not platform:
+            result = await db.platforms.insert_one(
+                {
+                    "code": platform_code,
+                    "name": platform_name,
+                    "is_active": True,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+            platform = {
+                "_id": result.inserted_id,
+                "code": platform_code,
+                "name": platform_name,
+                "is_active": True,
+            }
+
+        duplicate = await db.stores.find_one({"store_code": payload.store_code.strip()})
+        if duplicate:
+            raise HTTPException(status_code=409, detail="Mã shop đã tồn tại.")
+
+        doc = {
+            "user_id": _object_id(payload.user_id, "user_id"),
+            "platform_id": platform["_id"],
+            "platform": {
+                "code": platform_code,
+                "name": platform.get("name") or platform_name,
+            },
+            "store_name": payload.store_name.strip(),
+            "store_code": payload.store_code.strip(),
+            "tax_code": payload.tax_code.strip() if payload.tax_code else None,
+            "business_type": payload.business_type,
+            "created_at": now,
+            "updated_at": now,
+        }
+        result = await db.stores.insert_one(doc)
+        doc["_id"] = result.inserted_id
+        return {"store": await _store_response(doc)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
