@@ -1,11 +1,20 @@
 import type {
+  AuditLogsResponse,
+  AuthUser,
+  ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
+  CreateStorePayload,
+  CreateStoreResponse,
   ExtractionResponse,
   ExplainResponse,
   JobsListResponse,
+  LoginPayload,
+  RegisterPayload,
+  StoresResponse,
   TaxResponse,
   UploadResponse,
+  YearEndSummaryResponse,
 } from './types';
 
 function baseUrl(): string {
@@ -112,4 +121,44 @@ export async function waitForExtraction(
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error('Hết thời gian chờ xử lý trích xuất.');
+}
+
+export async function loginUser(payload: LoginPayload): Promise<AuthUser> {
+  return apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function registerUser(payload: RegisterPayload): Promise<AuthUser> {
+  return apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getStores(): Promise<StoresResponse> {
+  return apiFetch('/api/stores');
+}
+
+export async function createStore(payload: CreateStorePayload): Promise<CreateStoreResponse> {
+  return apiFetch('/api/stores', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getAuditLogs(): Promise<AuditLogsResponse> {
+  return apiFetch('/api/audit-logs');
+}
+
+export async function getComplianceSummary(): Promise<ComplianceSummaryResponse> {
+  return apiFetch('/api/compliance/summary');
+}
+
+export async function getYearEndSummary(): Promise<YearEndSummaryResponse> {
+  return apiFetch('/api/year-end/summary');
 }
