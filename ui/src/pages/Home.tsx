@@ -85,7 +85,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
   };
 
   const alerts = tax?.alerts ?? [];
-  const visibleStores = stores.slice(0, 2);
+  const visibleStores = stores;
   const platformIcon = (code?: string | null) => {
     const c = String(code ?? '').toLowerCase();
     return c.includes('shop') ? ShoppingCart : Store;
