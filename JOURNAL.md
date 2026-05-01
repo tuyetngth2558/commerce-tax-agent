@@ -261,7 +261,67 @@ Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đ�
 | **VLM (Vision API)**| Trích xuất dữ liệu từ các hóa đơn/chứng từ phức tạp | Vượt trội hơn OCR truyền thống trong việc hiểu cấu trúc bảng và các ghi chú viết tay |
 | **Cursor & Tailwind** | Redesign nhanh giao diện Dashboard theo chuẩn Fintech | Thay đổi toàn bộ phong cách thiết kế nhanh chóng mà không làm gián đoạn logic có sẵn |
 
+## TUẦN 5 - 01/05/2026
 
+**Thành viên:** Nguyễn Thị Tuyết, Nguyễn Thị Thùy Trang, Trịnh Đức Anh  
+
+---
+
+## Đã làm
+
+### Hoàn thiện & Demo MVP (Giai đoạn đầu tuần)
+- Thông luồng thành công Frontend - Backend (FE-BE) sau khi build lại Frontend Ver 3.  
+- Hoàn thiện bộ Logic AI và xây dựng Dataset kịch bản (có cảnh báo và không cảnh báo) phục vụ Demo Mentor Duty thành công.  
+
+### Mở rộng Scope & Tái thiết kế (Giai đoạn trọng tâm)
+- Họp team chốt hướng mở rộng: Quyết định nâng cấp SCAI thành một hệ thống quản trị toàn diện thay vì chỉ đối soát đơn lẻ.  
+- Thiết kế Figma mới: Hoàn thành UI cho các phân khu chức năng chuyên sâu:
+  - Workspace (Không gian làm việc)
+  - History (Lịch sử giao dịch)
+  - Report (Báo cáo chi tiết)
+  - Compliance Score (Thang điểm tuân thủ)  
+- Phát triển Frontend:
+  - Triển khai Code UI cho giao diện mới  
+  - Tích hợp panel RAG Chatbot với hiệu ứng loading và luồng phản hồi mượt mà  
+
+### Nâng cấp Hạ tầng & Dữ liệu (Backend/AI)
+- **Xây dựng Database:**
+  - Lựa chọn và triển khai thành công MongoDB để lưu trữ dữ liệu đa cấu trúc  
+  - Thiết lập kết nối từ DB đến toàn bộ dự án  
+- **Quản lý tài liệu:**
+  - Xử lý luồng lưu trữ file thô (CSV/PDF) người dùng upload  
+  - Quản lý lịch sử phiên làm việc  
+- **Tích hợp RAG:**
+  - Thiết kế luồng RAG giải thích luật dựa trên Database mới  
+  - Tối ưu hóa kiến trúc Multi-agent để tích hợp khả năng tra cứu pháp luật thời gian thực  
+
+## 🚀 Kế hoạch tuần tới
+- **Thông luồng toàn diện (FE - BE - DB):**  
+  Hoàn thiện việc kết nối cơ sở dữ liệu vào các màn hình UI mới (Workspace, History) để dữ liệu được lưu trữ và truy xuất thực tế.  
+
+- **Tối ưu hóa RAG:**  
+  Hoàn thiện bộ dữ liệu pháp luật và tinh chỉnh Prompt để RAG chatbot tư vấn chính xác theo từng loại hình kinh doanh của người dùng.  
+
+- **Kiểm thử hệ thống V2:**  
+  Test toàn bộ các testcase trên giao diện mới để xử lý các bug phát sinh sau khi mở rộng Scope.  
+
+## ⚠️ Khó khăn hiện tại
+- **Độ phức tạp của kiến trúc mới:**  
+  Việc tích hợp thêm cả Database và RAG vào hệ thống Multi-agent sẵn có đòi hỏi sự tinh chỉnh kỹ lưỡng về luồng dữ liệu để tránh xung đột hoặc giật lag.  
+
+- **Xử lý file Raw:**  
+  Việc tối ưu hóa lưu trữ và truy xuất lại các file CSV/PDF lớn từ Database cần được xử lý khéo léo để đảm bảo tốc độ phản hồi của hệ thống.  
+
+- **Thống nhất logic:**  
+  Giai đoạn đầu mở rộng gặp đôi chút khó khăn trong việc thống nhất ý kiến giữa các thành viên về logic luồng mới, tuy nhiên hiện đã đạt được sự đồng thuận cao.  
+
+## 🤖 AI tool đã dùng
+
+| Tool | Dùng để làm gì | Kết quả |
+|------|------------|------------|
+| MongoDB | Xây dựng cơ sở dữ liệu NoSQL cho dự án  | Lưu trữ linh hoạt các loại hóa đơn, lịch sử đối soát và dữ liệu từ VLM |
+| Figma  | Thiết kế UI/UX cho luồng Workspace & Report  | Giúp team hình dung rõ ràng luồng nghiệp vụ trước khi code   |
+| LangGraph (RAG) | Tích hợp Chatbot pháp luật vào hệ thống Multi-agent | Cho phép hỏi đáp luật thuế TMĐT dựa trên dữ liệu thực tế  |
 
 ### Đã làm
 -
