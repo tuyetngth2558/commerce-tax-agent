@@ -12,6 +12,112 @@ export type JobsListResponse = {
   jobs: JobSummary[];
 };
 
+export type DatabaseHealthResponse = {
+  status: string;
+  database: string;
+};
+
+export type StoreSummary = {
+  id: string;
+  store_name: string | null;
+  store_code: string | null;
+  tax_code?: string | null;
+  business_type?: string | null;
+  platform: {
+    id?: string | null;
+    name?: string | null;
+    code?: string | null;
+  };
+  latest_period?: string | null;
+  latest_report?: Record<string, unknown> | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type StoresResponse = {
+  stores: StoreSummary[];
+};
+
+export type CreateStorePayload = {
+  user_id?: string | null;
+  platform_code: string;
+  platform_name: string;
+  store_name: string;
+  store_code: string;
+  tax_code?: string | null;
+  business_type: 'individual' | 'company';
+};
+
+export type StoreResponse = {
+  store: StoreSummary;
+};
+
+export type AuditLogSummary = {
+  id: string;
+  actor_name?: string | null;
+  actor_email?: string | null;
+  action?: string | null;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  old_value?: Record<string, unknown> | null;
+  new_value?: Record<string, unknown> | null;
+  created_at?: string | null;
+};
+
+export type AuditLogsResponse = {
+  audit_logs: AuditLogSummary[];
+};
+
+export type ComplianceSummaryResponse = {
+  has_data: boolean;
+  score: number | null;
+  label: string | null;
+  metrics: Array<{ label: string; value: number }>;
+  latest_estimation: Record<string, unknown> | null;
+  alerts_count: number;
+};
+
+export type YearEndSummaryResponse = {
+  has_data: boolean;
+  year: number | null;
+  total_revenue: number;
+  deducted_tax_amount: number;
+  payable_tax: number;
+  completed_reports: number;
+  total_reports: number;
+  readiness_score: number;
+  checklist: Array<{
+    title: string;
+    sub: string;
+    meta: string;
+    done: boolean;
+  }>;
+  latest_document: Record<string, unknown> | null;
+};
+
+export type RegisterPayload = {
+  email: string;
+  password: string;
+  full_name: string;
+  phone?: string | null;
+};
+
+export type RegisterResponse = {
+  id: string;
+  email: string;
+  full_name: string;
+  phone?: string | null;
+  role: string;
+  status: string;
+};
+
+export type AuthUser = RegisterResponse;
+
+export type LoginPayload = {
+  identifier: string;
+  password: string;
+};
+
 export type UploadResponse = {
   job_id: string;
   status: string;

@@ -1,29 +1,52 @@
 import { useState } from 'react';
-import Login from './components/Login';
-import DashboardLayout from './components/DashboardLayout';
-import Home from './components/Home';
-import Shops from './components/Shops';
-import Upload from './components/Upload';
-import History from './components/History';
-import Compliance from './components/Compliance';
-import Audit from './components/Audit';
-import MonthlyReport from './components/MonthlyReport';
-import YearEnd from './components/YearEnd';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import DashboardLayout from './layout/DashboardLayout';
+import Home from './pages/Home';
+import Shops from './pages/Shops';
+import Upload from './pages/Upload';
+import History from './pages/History';
+import Compliance from './pages/Compliance';
+import Audit from './pages/Audit';
+import MonthlyReport from './pages/MonthlyReport';
+import YearEnd from './pages/YearEnd';
+import type { AuthUser } from './api/types';
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [activePage, setActivePage] = useState('home');
+  const [authPage, setAuthPage] = useState<'login' | 'register'>('login');
 
   if (!isLoggedIn) {
-    return <Login onLogin={() => setIsLoggedIn(true)} onNavigate={setActivePage} />;
+    if (authPage === 'register') {
+      return (
+        <Register
+          onBackToLogin={() => setAuthPage('login')}
+          onRegistered={(user) => {
+            setCurrentUser(user);
+            setIsLoggedIn(true);
+          }}
+        />
+      );
+    }
+    return (
+      <Login
+        onLogin={(user) => {
+          setCurrentUser(user);
+          setIsLoggedIn(true);
+        }}
+        onRegisterClick={() => setAuthPage('register')}
+      />
+    );
   }
 
   const renderContent = () => {
     switch (activePage) {
       case 'home':
-        return <Home onNavigate={setActivePage} />;
+        return <Home onNavigate={setActivePage} currentUser={currentUser} />;
       case 'shops':
-        return <Shops />;
+        return <Shops currentUser={currentUser} />;
       case 'upload':
         return <Upload />;
       case 'history':
@@ -66,7 +89,11 @@ export default function App() {
     <DashboardLayout
       activeId={activePage}
       onNavigate={setActivePage}
-      onLogout={() => setIsLoggedIn(false)}
+      currentUser={currentUser}
+      onLogout={() => {
+        setCurrentUser(null);
+        setIsLoggedIn(false);
+      }}
     >
       {renderContent()}
     </DashboardLayout>
