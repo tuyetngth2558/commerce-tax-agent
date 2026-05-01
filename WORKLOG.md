@@ -1,5 +1,8 @@
 # WORKLOG – SCAI (Smart Commerce AI)
 
+https://docs.google.com/spreadsheets/d/1607ot6LMRPyM5h1kHQsm8-oQdDejLOv9nTGDx8dgzk4/edit?usp=sharing
+
+
 ## Quyết định kỹ thuật (ADR)
 
 ### [ADR-1] Chọn FastAPI thay vì Flask cho Backend — 05/04/2025
@@ -146,3 +149,109 @@ Code thay đổi: `src/csv_parser.py` dòng 23.
   - [JOURNAL.md](./JOURNAL.md) – nhật ký tuần.  
   - [PRD.md](./docs/prd.md) – chi tiết tính năng.  
   - [System Architecture](./docs/system-architecture.md) – sơ đồ luồng dữ liệu.
+
+---
+
+## Quyết định Scope (ADR-4) — 25/04/2026
+
+**Bối cảnh:** Team đang có xu hướng làm nhiều thứ cùng lúc (UI, VLM, tax logic, giải thích luật, database) dẫn đến scope bị rộng, chưa có "source of truth" rõ ràng.
+
+**Các lựa chọn đã xem xét:**
+- **Làm tất cả cùng lúc:** Full RAG pháp lý, fine-tune model, tích hợp nhiều sàn, workflow kế toán đa vai trò, storage DMS đầy đủ.
+- **Tập trung 6 khối ưu tiên:** Login, Upload CSV+VLM, Đối soát, Tax preview, Explain+Correction, Persistence tối thiểu.
+
+**Quyết định:** Chọn **6 khối ưu tiên** và **KHÔNG làm sâu** trước 10/5:
+- Full RAG pháp lý
+- Fine-tune model riêng
+- Tích hợp nhiều sàn cùng lúc
+- Workflow kế toán đa vai trò
+- Storage DMS đầy đủ
+
+**Hệ quả:** Team cần focus vào đúng luồng, đúng output, đúng trải nghiệm người dùng trước.
+
+---
+
+## Vấn đề đang gặp — 25/04/2026
+
+### Vấn đề 1: Scope bị rộng
+
+Team đang có xu hướng làm nhiều thứ cùng lúc:
+- UI
+- VLM
+- Logic thuế
+- Giải thích luật
+- Database
+
+**Giải pháp:** Tập trung 6 khối ưu tiên, không làm sâu trước 10/5.
+
+### Vấn đề 2: Thiếu source of truth
+
+Chưa rõ:
+- Field nào là input
+- Field nào là output
+- Field nào user được sửa
+- Field nào chỉ đọc
+- Field nào lưu DB
+- Field nào chỉ là mock/demo
+
+**Giải pháp:** Thống nhất input/output final, VLM output schema, field editable, field lưu DB.
+
+### Vấn đề 3: Tax logic chưa đủ sạch
+
+Phần tính thuế hiện mới ở mức:
+- Tax preview
+- Rule-based
+- Đủ cho demo
+
+**Giải pháp:** Chưa đẩy sang chuẩn hóa pháp lý đầy đủ, tối ưu mọi case, hay thay thế nghiệp vụ kế toán.
+
+### Vấn đề 4: Explain yếu
+
+Explain Tax chỉ có giá trị khi trả lời được:
+- Vì sao cảnh báo
+- Dữ liệu nào gây ra cảnh báo
+- User cần sửa chỗ nào
+- Sau khi sửa thì kết quả đổi ra sao
+
+**Giải pháp:** Explain phải bám dữ liệu, không chỉ là đoạn luật chung chung.
+
+### Vấn đề 5: Thiếu cơ chế follow task
+
+- Task chưa rõ owner
+- Output chưa rõ
+- Update chưa đều
+- Dễ bị phụ thuộc lẫn nhau
+
+**Giải pháp:** Siết task, rõ owner và output.
+
+---
+
+## Kế hoạch các Giai đoạn — 25/04/2026
+
+https://docs.google.com/spreadsheets/d/1607ot6LMRPyM5h1kHQsm8-oQdDejLOv9nTGDx8dgzk4/edit?usp=sharing
+
+---
+
+## Định hướng dài hạn — 25/04/2026
+
+**SCAI = Compliance Copilot / Data Room cho HKD TMĐT**
+
+Nghĩa là:
+- Nơi dữ liệu được lưu lại
+- Nơi dữ liệu được đối soát
+- Nơi dữ liệu được giải thích
+- Nơi dữ liệu được chuẩn bị cho kế toán / quyết toán / kiểm tra
+
+**MVP = xử lý dữ liệu và cảnh báo**
+**Post-MVP = quản lý lịch sử, báo cáo, score, audit**
+**Long-term = Compliance Copilot / Data Room cho HKD TMĐT**
+
+### Mục tiêu đến buổi báo cáo
+
+- [ ] Trông như sản phẩm có dữ liệu thật
+- [ ] Có lịch sử xử lý
+- [ ] Có report
+- [ ] Có score
+- [ ] Có explain
+- [ ] Có correction
+- [ ] Có kế hoạch kiếm tiền rõ

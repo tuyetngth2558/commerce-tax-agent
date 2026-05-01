@@ -3,12 +3,12 @@
   "hooks": {
     "beforeSubmitPrompt": [
       {
-        "command": "python scripts/log_hook_cursor.py"
+        "command": "py -3 scripts/log_hook_cursor.py"
       }
     ],
     "stop": [
       {
-        "command": "python scripts/log_hook_cursor.py"
+        "command": "py -3 scripts/log_hook_cursor.py"
       }
     ]
   }
