@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
@@ -43,24 +44,47 @@ def _score_label(score: int | None) -> str | None:
     return "Cần chú ý"
 
 
-async def _latest_year() -> int | None:
+async def _store_ids_for_user(user_id: str | None) -> list[ObjectId] | None:
+    if not user_id:
+        return None
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="user_id khong hop le.")
+    db = get_database()
+    docs = await db.stores.find({"user_id": ObjectId(user_id)}, {"_id": 1}).to_list(length=500)
+    return [doc["_id"] for doc in docs]
+
+
+def _with_store_filter(query: dict[str, Any], store_ids: list[ObjectId] | None) -> dict[str, Any]:
+    if store_ids is None:
+        return query
+    return {**query, "store_id": {"$in": store_ids}}
+
+
+async def _latest_year(store_ids: list[ObjectId] | None = None) -> int | None:
     db = get_database()
     for collection, field in (
         ("tax_estimations", "year"),
         ("revenue_reports", "year"),
         ("tax_deduction_documents", "tax_year"),
     ):
-        doc = await db[collection].find_one({field: {"$ne": None}}, sort=[(field, -1)])
+        doc = await db[collection].find_one(
+            _with_store_filter({field: {"$ne": None}}, store_ids),
+            sort=[(field, -1)],
+        )
         if doc and doc.get(field):
             return int(doc[field])
     return None
 
 
 @router.get("/compliance/summary", response_model=ComplianceSummaryResponse)
-async def compliance_summary():
+async def compliance_summary(user_id: str | None = Query(None)):
     db = get_database()
     try:
-        latest = await db.tax_estimations.find_one({}, sort=[("created_at", -1)])
+        store_ids = await _store_ids_for_user(user_id)
+        latest = await db.tax_estimations.find_one(
+            _with_store_filter({}, store_ids),
+            sort=[("created_at", -1)],
+        )
         if not latest:
             return {
                 "has_data": False,
@@ -75,9 +99,9 @@ async def compliance_summary():
         payable_tax = float(latest.get("payable_tax") or 0)
         difference = abs(float(latest.get("difference_amount") or 0))
         deducted = float(latest.get("deducted_tax_amount") or 0)
-        alerts_count = await db.audit_logs.count_documents(
-            {"entity_type": {"$in": ["tax_estimations", "revenue_reports", "tax_deduction_documents"]}}
-        )
+        detail = latest.get("calculation_detail") if isinstance(latest.get("calculation_detail"), dict) else {}
+        alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
+        alerts_count = len(alerts)
 
         threshold_pct = min(100, round((total_revenue / 500_000_000) * 100)) if total_revenue else 0
         difference_pct = min(100, round((difference / max(payable_tax, 1)) * 100)) if payable_tax else 0
@@ -98,15 +122,21 @@ async def compliance_summary():
             "latest_estimation": serialize_mongo(latest),
             "alerts_count": alerts_count,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
 
 @router.get("/year-end/summary", response_model=YearEndSummaryResponse)
-async def year_end_summary(year: int | None = Query(None, ge=2000, le=2100)):
+async def year_end_summary(
+    year: int | None = Query(None, ge=2000, le=2100),
+    user_id: str | None = Query(None),
+):
     db = get_database()
     try:
-        target_year = year or await _latest_year()
+        store_ids = await _store_ids_for_user(user_id)
+        target_year = year or await _latest_year(store_ids)
         if target_year is None:
             return {
                 "has_data": False,
@@ -121,10 +151,19 @@ async def year_end_summary(year: int | None = Query(None, ge=2000, le=2100)):
                 "latest_document": None,
             }
 
-        revenue_docs = await db.revenue_reports.find({"year": target_year}).to_list(length=500)
-        tax_docs = await db.tax_estimations.find({"year": target_year}).to_list(length=200)
-        deduction_docs = await db.tax_deduction_documents.find({"tax_year": target_year}).to_list(length=200)
-        latest_doc = await db.tax_deduction_documents.find_one({"tax_year": target_year}, sort=[("created_at", -1)])
+        revenue_docs = await db.revenue_reports.find(
+            _with_store_filter({"year": target_year}, store_ids)
+        ).to_list(length=500)
+        tax_docs = await db.tax_estimations.find(
+            _with_store_filter({"year": target_year}, store_ids)
+        ).to_list(length=200)
+        deduction_docs = await db.tax_deduction_documents.find(
+            _with_store_filter({"tax_year": target_year}, store_ids)
+        ).to_list(length=200)
+        latest_doc = await db.tax_deduction_documents.find_one(
+            _with_store_filter({"tax_year": target_year}, store_ids),
+            sort=[("created_at", -1)],
+        )
 
         total_revenue = sum(float(doc.get("net_revenue") or doc.get("taxable_revenue") or doc.get("revenue_raw") or 0) for doc in revenue_docs)
         deducted_tax = sum(float(doc.get("deducted_tax_amount") or 0) for doc in deduction_docs)
@@ -169,5 +208,7 @@ async def year_end_summary(year: int | None = Query(None, ge=2000, le=2100)):
             "checklist": checklist,
             "latest_document": serialize_mongo(latest_doc) if latest_doc else None,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
