@@ -16,10 +16,18 @@ class AuditLogsResponse(BaseModel):
 
 
 @router.get("/audit-logs", response_model=AuditLogsResponse)
-async def list_audit_logs(limit: int = Query(50, ge=1, le=200)):
+async def list_audit_logs(
+    limit: int = Query(50, ge=1, le=200),
+    user_id: str | None = Query(None),
+):
     db = get_database()
+    query: dict[str, Any] = {}
+    if user_id:
+        if not ObjectId.is_valid(user_id):
+            raise HTTPException(status_code=400, detail="user_id khong hop le.")
+        query["actor_id"] = ObjectId(user_id)
     try:
-        docs = await db.audit_logs.find({}).sort("created_at", -1).limit(limit).to_list(length=limit)
+        docs = await db.audit_logs.find(query).sort("created_at", -1).limit(limit).to_list(length=limit)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
