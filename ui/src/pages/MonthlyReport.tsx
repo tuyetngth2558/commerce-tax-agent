@@ -49,6 +49,78 @@ function asAlerts(value: unknown): AlertItem[] {
   });
 }
 
+type TrendPoint = {
+  period: string;
+  total_revenue: number;
+  alerts_count: number;
+};
+
+function TrendChart({
+  data,
+  field,
+  stroke,
+  fillId,
+  emptyLabel,
+}: {
+  data: TrendPoint[];
+  field: 'total_revenue' | 'alerts_count';
+  stroke: string;
+  fillId: string;
+  emptyLabel: string;
+}) {
+  if (data.length === 0) {
+    return (
+      <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-outline-variant text-sm text-outline sm:h-64">
+        {emptyLabel}
+      </div>
+    );
+  }
+
+  const width = 400;
+  const height = 120;
+  const values = data.map((point) => Number(point[field]) || 0);
+  const max = Math.max(...values, 1);
+  const xStep = data.length > 1 ? width / (data.length - 1) : width;
+  const points = values.map((value, index) => {
+    const x = data.length > 1 ? index * xStep : width / 2;
+    const y = height - (value / max) * 92 - 14;
+    return { x, y, value, label: data[index].period };
+  });
+  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
+  const area = `${points[0].x},${height} ${line} ${points[points.length - 1].x},${height}`;
+
+  return (
+    <div className="h-48 w-full sm:h-64">
+      <svg className="size-full" viewBox={`0 0 ${width} ${height + 22}`} preserveAspectRatio="none">
+        <defs>
+          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={stroke} stopOpacity="0.22" />
+            <stop offset="100%" stopColor={stroke} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <polygon points={area} fill={`url(#${fillId})`} />
+        <polyline points={line} fill="none" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {points.map((point) => (
+          <g key={`${point.label}-${point.x}`}>
+            <circle cx={point.x} cy={point.y} r="3.5" fill="white" stroke={stroke} strokeWidth="2" />
+          </g>
+        ))}
+        {points.map((point, index) => (
+          <text
+            key={`${point.label}-label`}
+            x={point.x}
+            y={height + 16}
+            textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}
+            className="fill-outline text-[9px] font-bold"
+          >
+            {point.label}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,9 +133,14 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
   const alerts = asAlerts(detail.alerts);
   const risk = String(dash.risk_level ?? '').toUpperCase();
   const hasTax = Boolean(summary?.has_data && summary.latest_estimation);
-  const net = Number(latest.total_revenue ?? 0) || 0;
-  const totalTax = Number(latest.payable_tax ?? latest.estimated_tax ?? 0) || 0;
-  const alertCount = Number(dash.alerts_count ?? alerts.length) || 0;
+  const net = Number(summary?.total_revenue ?? latest.total_revenue ?? 0) || 0;
+  const totalTax = Number(summary?.payable_tax ?? latest.payable_tax ?? latest.estimated_tax ?? 0) || 0;
+  const alertCount = Number(summary?.alerts_count ?? dash.alerts_count ?? alerts.length) || 0;
+  const trend = (summary?.trend ?? []).map((point) => ({
+    period: point.period,
+    total_revenue: Number(point.total_revenue) || 0,
+    alerts_count: Number(point.alerts_count) || 0,
+  }));
   const jobId = '';
 
   useEffect(() => {
@@ -93,11 +170,10 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Báo cáo kinh doanh theo phiên
+            Báo cáo kinh doanh theo tháng
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-outline">
-            Số liệu lấy từ phiên xử lý <strong>hoàn tất gần nhất</strong> trên API. Nếu chưa có phiên,
-            các ô hiển thị 0 hoặc dữ liệu rỗng.
+            Số liệu tổng hợp từ các shop trong MongoDB; xu hướng doanh thu và cảnh báo được vẽ theo tháng.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -105,7 +181,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             <span className="size-2 rounded-full bg-sky-700" />
             {periodLabel}
           </span>
-          <Badge variant="outline">Phiên mới nhất</Badge>
+          <Badge variant="outline">Tổng các shop</Badge>
           {jobId && (
             <button
               type="button"
@@ -139,7 +215,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
           <div className="mb-2 flex justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-outline">
-              Doanh thu thuần (phiên)
+              Tổng doanh thu thuần
             </span>
             <FileText className="size-5 text-primary-container" />
           </div>
@@ -148,7 +224,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
           </p>
           <p className="mt-3 flex items-center gap-1 text-xs text-sky-800">
             <TrendingUp className="size-3.5" />
-            Theo kết quả trích xuất &amp; tính thuế
+            Tổng hợp doanh thu của các shop
           </p>
         </div>
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
@@ -206,7 +282,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng doanh thu
                 </h2>
-                <p className="text-sm text-outline">Minh họa — chưa có chuỗi thời gian từ API</p>
+                <p className="text-sm text-outline">Trend theo tổng doanh thu các shop trong MongoDB</p>
               </div>
               <div className="flex gap-2">
                 <button
@@ -223,26 +299,13 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 </button>
               </div>
             </div>
-            <div className="h-48 w-full sm:h-64">
-              <svg className="size-full" viewBox="0 0 400 100" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4136c3" stopOpacity="0.25" />
-                    <stop offset="100%" stopColor="#4136c3" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0,80 Q50,40 100,60 T200,30 T300,50 T400,20 L400,100 L0,100 Z"
-                  fill="url(#g1)"
-                />
-                <path
-                  d="M0,80 Q50,40 100,60 T200,30 T300,50 T400,20"
-                  fill="none"
-                  stroke="#2812ad"
-                  strokeWidth="2"
-                />
-              </svg>
-            </div>
+            <TrendChart
+              data={trend}
+              field="total_revenue"
+              stroke="#2812ad"
+              fillId="monthlyRevenueTrend"
+              emptyLabel="Chua co du lieu trend doanh thu."
+            />
           </div>
 
           <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
@@ -251,33 +314,20 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng cảnh báo
                 </h2>
-                <p className="text-sm text-outline">Minh họa</p>
+                <p className="text-sm text-outline">Trend theo tổng số cảnh báo các shop</p>
               </div>
               <span className="inline-flex items-center gap-2 text-[11px] font-bold text-red-600">
                 <span className="size-2 rounded-full bg-red-600" />
                 Mức độ nghiêm trọng
               </span>
             </div>
-            <div className="h-48 w-full sm:h-64">
-              <svg className="size-full" viewBox="0 0 400 100" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ba1a1a" stopOpacity="0.12" />
-                    <stop offset="100%" stopColor="#ba1a1a" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0,20 Q100,90 200,40 T400,10 L400,100 L0,100 Z"
-                  fill="url(#g2)"
-                />
-                <path
-                  d="M0,20 Q100,90 200,40 T400,10"
-                  fill="none"
-                  stroke="#ba1a1a"
-                  strokeWidth="2"
-                />
-              </svg>
-            </div>
+            <TrendChart
+              data={trend}
+              field="alerts_count"
+              stroke="#ba1a1a"
+              fillId="monthlyAlertTrend"
+              emptyLabel="Chua co du lieu trend canh bao."
+            />
           </div>
         </div>
 
