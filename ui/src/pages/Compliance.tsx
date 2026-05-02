@@ -105,14 +105,14 @@ export default function ComplianceScore() {
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="space-y-8"
+      className="space-y-6"
     >
       <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <h1 className="mb-2 font-display text-3xl font-bold text-primary">
+          <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Sức khỏe tuân thủ
           </h1>
-          <p className="max-w-2xl leading-relaxed text-outline italic">
+          <p className="max-w-2xl text-sm leading-relaxed text-outline">
             Đánh giá dựa trên phiên xử lý gần nhất trên máy chủ (thuế GTGT/TNCN, cảnh báo, ngưỡng
             doanh thu). Dữ liệu minh họa dưới đây chỉ hiển thị khi chưa có phiên hoàn tất.
           </p>
@@ -137,11 +137,11 @@ export default function ComplianceScore() {
             </p>
           )}
         </div>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-4">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Button
             variant="outline"
             size="md"
-            className="gap-2 text-xs uppercase tracking-widest"
+            className="gap-2 text-xs uppercase tracking-widest text-on-surface hover:text-primary"
             onClick={() => {
               const id = jobs.find((j) => j.status === 'done')?.job_id;
               if (id) window.open(reportDownloadUrl(id), '_blank', 'noopener,noreferrer');
@@ -151,7 +151,7 @@ export default function ComplianceScore() {
           </Button>
           <Button
             size="md"
-            className="gap-2 text-xs uppercase tracking-widest shadow-lg shadow-primary/20"
+            className="gap-2 text-xs uppercase tracking-widest text-white shadow-lg shadow-primary/20"
             onClick={() => void refetch()}
           >
             <RefreshCw size={16} /> Làm mới
@@ -159,16 +159,16 @@ export default function ComplianceScore() {
         </div>
       </div>
 
-      <div className="grid grid-cols-12 gap-8">
-        <div className="relative col-span-12 flex min-h-[420px] flex-col items-center justify-center overflow-hidden rounded-3xl border border-primary/20 bg-primary/5 p-8 lg:col-span-7 lg:min-h-[500px] lg:p-12">
+      <div className="grid grid-cols-12 gap-5">
+        <div className="relative col-span-12 flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-5 lg:col-span-7 lg:min-h-[380px] lg:p-6">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,#4136C3_0%,transparent_50%)] opacity-10" />
 
           <div className="relative z-10 text-center">
-            <h3 className="mb-8 font-display text-2xl font-bold text-primary lg:mb-12">
+            <h3 className="mb-5 font-display text-xl font-bold text-primary lg:mb-6">
               Điểm tổng quát
             </h3>
 
-            <div className="relative mx-auto flex h-64 w-64 items-center justify-center sm:h-80 sm:w-80">
+            <div className="relative mx-auto flex h-52 w-52 items-center justify-center sm:h-64 sm:w-64">
               <svg className="absolute inset-0 size-full -rotate-90" viewBox="0 0 100 100">
                 <circle
                   cx="50"
@@ -192,16 +192,16 @@ export default function ComplianceScore() {
                 />
               </svg>
               <div className="text-center">
-                <p className="font-black leading-none tracking-tighter text-primary text-7xl sm:text-[100px]">
+                <p className="font-black leading-none tracking-tighter text-primary text-5xl sm:text-7xl">
                   {hasData ? score : '--'}
                 </p>
-                <div className="mt-4 inline-block rounded-full bg-emerald-100 px-4 py-1.5 text-xs font-black uppercase tracking-[0.2em] text-emerald-800">
+                <div className="mt-3 inline-block rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-800">
                   {hasData ? scoreLabel(score) : 'Chưa có dữ liệu'}
                 </div>
               </div>
             </div>
 
-            <div className="mt-10 flex flex-wrap justify-center gap-6 lg:mt-12 lg:gap-10">
+            <div className="mt-6 flex flex-wrap justify-center gap-4 lg:mt-8 lg:gap-6">
               {[
                 { label: 'Rủi ro &lt; 50', color: 'bg-red-500' },
                 { label: 'Cảnh báo 50–79', color: 'bg-amber-500' },
@@ -218,27 +218,27 @@ export default function ComplianceScore() {
           </div>
         </div>
 
-        <div className="col-span-12 flex flex-col rounded-3xl border border-outline-variant bg-white p-8 shadow-sm lg:col-span-5 lg:p-10">
-          <div className="mb-10 flex items-center justify-between">
-            <h3 className="font-display text-xl font-bold text-on-surface">Chi tiết</h3>
-            <span className="rounded-lg border border-primary/10 bg-primary/5 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-primary">
+        <div className="col-span-12 flex flex-col rounded-2xl border border-outline-variant bg-white p-5 shadow-sm lg:col-span-5 lg:p-6">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <h3 className="font-display text-lg font-bold text-on-surface">Chi tiết</h3>
+            <span className="rounded-lg border border-primary/10 bg-primary/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-primary">
               Phiên mới nhất
             </span>
           </div>
 
-          <div className="flex-grow space-y-10">
+          <div className="flex-grow space-y-6">
             {metrics.length === 0 && (
               <div className="rounded-2xl border border-dashed border-outline-variant p-6 text-sm text-outline">
                 Chưa có chỉ số compliance từ database.
               </div>
             )}
             {metrics.map((m, i) => (
-              <div key={m.label} className="space-y-4">
+              <div key={m.label} className="space-y-3">
                 <div className="flex items-end justify-between">
-                  <label className="text-sm font-bold text-on-surface/80">{m.label}</label>
+                  <label className="text-xs font-bold text-on-surface/80">{m.label}</label>
                   <span className="font-mono text-base font-bold text-primary">{m.value}%</span>
                 </div>
-                <div className="h-3 w-full overflow-hidden rounded-full bg-surface-container">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${m.value}%` }}
@@ -248,16 +248,16 @@ export default function ComplianceScore() {
                     <div className="absolute inset-0 bg-gradient-to-r from-white/10 to-transparent" />
                   </motion.div>
                 </div>
-                <div className="flex gap-4">
+                <div className="flex gap-2">
                   <button
                     type="button"
-                    className="text-[10px] font-black uppercase tracking-widest text-primary hover:underline"
+                    className="text-[10px] font-black uppercase tracking-widest text-on-surface/60 transition-colors hover:text-primary hover:underline"
                   >
                     Xem lý do
                   </button>
                   <button
                     type="button"
-                    className="text-[10px] font-black uppercase tracking-widest text-primary hover:underline"
+                    className="text-[10px] font-black uppercase tracking-widest text-on-surface/60 transition-colors hover:text-primary hover:underline"
                   >
                     Cách cải thiện
                   </button>
@@ -266,10 +266,10 @@ export default function ComplianceScore() {
             ))}
           </div>
 
-          <div className="mt-12 rounded-2xl border-l-4 border-primary bg-primary/5 p-6">
-            <div className="flex gap-4">
+          <div className="mt-7 rounded-xl border-l-4 border-primary bg-primary/5 p-4">
+            <div className="flex gap-3">
               <Lightbulb size={20} className="shrink-0 text-primary" />
-              <p className="text-sm italic leading-relaxed text-on-surface">
+              <p className="text-xs leading-relaxed text-on-surface">
                 {hasData
                   ? `Mức rủi ro hệ thống: ${risk}. Theo dõi ngưỡng doanh thu và xử lý cảnh báo trước khi chốt số liệu.`
                   : 'Chưa có phiên hoàn tất: hãy tải file tại mục Tải dữ liệu và đợi trạng thái “đã đồng bộ” trên Lịch sử.'}
@@ -281,18 +281,18 @@ export default function ComplianceScore() {
         {insightCards.map((c) => (
           <div
             key={c.title}
-            className={`group col-span-12 flex flex-col justify-between rounded-3xl border border-outline-variant bg-white p-8 shadow-sm transition-all hover:shadow-md lg:col-span-4 border-l-8 ${c.accent}`}
+            className={`group col-span-12 flex flex-col justify-between rounded-2xl border border-outline-variant bg-white p-5 shadow-sm transition-all hover:shadow-md lg:col-span-4 border-l-4 ${c.accent}`}
           >
-            <div className="space-y-4">
-              <h4 className="text-[10px] font-black uppercase tracking-[0.25em] text-primary">
+            <div className="space-y-3">
+              <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">
                 {c.title}
               </h4>
-              <p className="text-lg font-bold leading-tight text-on-surface">{c.lead}</p>
-              <p className="text-sm leading-relaxed text-outline">{c.body}</p>
+              <p className="text-base font-bold leading-tight text-on-surface">{c.lead}</p>
+              <p className="text-xs leading-relaxed text-outline">{c.body}</p>
             </div>
             <button
               type="button"
-              className="mt-8 h-12 w-full rounded-xl border border-outline-variant bg-surface text-xs font-bold uppercase tracking-widest text-on-surface transition-all hover:border-primary hover:text-primary"
+              className="mt-5 h-10 w-full rounded-lg border border-outline-variant bg-white text-[11px] font-bold uppercase tracking-widest text-on-surface transition-all hover:border-primary hover:bg-primary/5 hover:text-primary"
             >
               {c.btn}
             </button>
