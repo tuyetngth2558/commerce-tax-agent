@@ -19,6 +19,11 @@ class ComplianceSummaryResponse(BaseModel):
     metrics: list[dict[str, Any]]
     latest_estimation: dict[str, Any] | None
     alerts_count: int
+    total_revenue: float = 0
+    payable_tax: float = 0
+    deducted_tax_amount: float = 0
+    difference_amount: float = 0
+    trend: list[dict[str, Any]] = []
 
 
 class YearEndSummaryResponse(BaseModel):
@@ -81,11 +86,17 @@ async def compliance_summary(user_id: str | None = Query(None)):
     db = get_database()
     try:
         store_ids = await _store_ids_for_user(user_id)
-        latest = await db.tax_estimations.find_one(
-            _with_store_filter({}, store_ids),
-            sort=[("created_at", -1)],
-        )
-        if not latest:
+        query = _with_store_filter({}, store_ids)
+        latest = await db.tax_estimations.find_one(query, sort=[("created_at", -1)])
+        latest_by_store = await db.tax_estimations.aggregate(
+            [
+                {"$match": query},
+                {"$sort": {"created_at": -1}},
+                {"$group": {"_id": "$store_id", "doc": {"$first": "$$ROOT"}}},
+            ]
+        ).to_list(length=500)
+
+        if not latest or not latest_by_store:
             return {
                 "has_data": False,
                 "score": None,
@@ -93,21 +104,64 @@ async def compliance_summary(user_id: str | None = Query(None)):
                 "metrics": [],
                 "latest_estimation": None,
                 "alerts_count": 0,
+                "total_revenue": 0,
+                "payable_tax": 0,
+                "deducted_tax_amount": 0,
+                "difference_amount": 0,
+                "trend": [],
             }
 
-        total_revenue = float(latest.get("total_revenue") or 0)
-        payable_tax = float(latest.get("payable_tax") or 0)
-        difference = abs(float(latest.get("difference_amount") or 0))
-        deducted = float(latest.get("deducted_tax_amount") or 0)
-        detail = latest.get("calculation_detail") if isinstance(latest.get("calculation_detail"), dict) else {}
-        alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
-        alerts_count = len(alerts)
+        docs = [item["doc"] for item in latest_by_store if isinstance(item.get("doc"), dict)]
+        total_revenue = sum(float(doc.get("total_revenue") or 0) for doc in docs)
+        payable_tax = sum(float(doc.get("payable_tax") or 0) for doc in docs)
+        difference = sum(abs(float(doc.get("difference_amount") or 0)) for doc in docs)
+        deducted = sum(float(doc.get("deducted_tax_amount") or 0) for doc in docs)
+        alerts_count = 0
+        for doc in docs:
+            detail = doc.get("calculation_detail") if isinstance(doc.get("calculation_detail"), dict) else {}
+            alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
+            alerts_count += len(alerts)
 
         threshold_pct = min(100, round((total_revenue / 500_000_000) * 100)) if total_revenue else 0
         difference_pct = min(100, round((difference / max(payable_tax, 1)) * 100)) if payable_tax else 0
         deduction_pct = min(100, round((deducted / max(payable_tax + deducted, 1)) * 100))
         stability = max(0, min(100, 100 - difference_pct - min(alerts_count * 4, 40)))
         score = round((stability * 0.45) + ((100 - difference_pct) * 0.25) + (deduction_pct * 0.15) + ((100 - min(threshold_pct, 100)) * 0.15))
+        trend_docs = await db.tax_estimations.find(query).sort("created_at", -1).to_list(length=1000)
+        latest_by_period_store: dict[tuple[Any, int, int], dict[str, Any]] = {}
+        for doc in trend_docs:
+            year = doc.get("year")
+            month = doc.get("month")
+            if not year or not month:
+                continue
+            key = (doc.get("store_id"), int(year), int(month))
+            if key not in latest_by_period_store:
+                latest_by_period_store[key] = doc
+
+        trend_by_period: dict[tuple[int, int], dict[str, Any]] = {}
+        for (_, year, month), doc in latest_by_period_store.items():
+            period_key = (year, month)
+            item = trend_by_period.setdefault(
+                period_key,
+                {
+                    "year": year,
+                    "month": month,
+                    "period": f"{month:02d}/{year}",
+                    "total_revenue": 0.0,
+                    "payable_tax": 0.0,
+                    "alerts_count": 0,
+                },
+            )
+            item["total_revenue"] += float(doc.get("total_revenue") or 0)
+            item["payable_tax"] += float(doc.get("payable_tax") or 0)
+            detail = doc.get("calculation_detail") if isinstance(doc.get("calculation_detail"), dict) else {}
+            alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
+            item["alerts_count"] += len(alerts)
+
+        trend = [
+            trend_by_period[key]
+            for key in sorted(trend_by_period.keys())[-12:]
+        ]
 
         return {
             "has_data": True,
@@ -121,6 +175,11 @@ async def compliance_summary(user_id: str | None = Query(None)):
             ],
             "latest_estimation": serialize_mongo(latest),
             "alerts_count": alerts_count,
+            "total_revenue": total_revenue,
+            "payable_tax": payable_tax,
+            "deducted_tax_amount": deducted,
+            "difference_amount": difference,
+            "trend": trend,
         }
     except HTTPException:
         raise
