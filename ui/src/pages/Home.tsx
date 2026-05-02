@@ -15,6 +15,7 @@ import {
   Receipt,
   Landmark,
   ShieldAlert,
+  ChevronDown,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
@@ -39,6 +40,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
   const [explainOpen, setExplainOpen] = useState(false);
   const [explainCode, setExplainCode] = useState<string | null>(null);
   const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
 
   useEffect(() => {
     void getHealth()
@@ -109,6 +111,29 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       String(a.message).toLowerCase().includes('lệch')
   );
 
+  const quickActions = [
+    {
+      icon: Upload,
+      label: 'Upload',
+      onClick: () => go('upload'),
+    },
+    {
+      icon: PieChart,
+      label: 'B\u00e1o c\u00e1o',
+      onClick: () => go('reports'),
+    },
+    {
+      icon: AlertTriangle,
+      label: 'Gi\u1ea3i th\u00edch',
+      onClick: () => (jobId ? openExplain(null) : go('upload')),
+    },
+    {
+      icon: RefreshCcw,
+      label: 'T\u00ednh l\u1ea1i',
+      onClick: () => (jobId ? setCorrectionOpen(true) : go('upload')),
+    },
+  ];
+
   return (
     <motion.div
       variants={container}
@@ -122,7 +147,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
             <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
               Chào mừng, {currentUser?.full_name ?? 'bạn'}
             </h1>
-            <p className="text-sm text-outline sm:text-base">
+            <p className="text-sm leading-relaxed text-outline">
               Hãy quản lý dữ liệu thuế của bạn hôm nay.
             </p>
             {tax?.tax_result && (
@@ -133,7 +158,53 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
               </p>
             )}
           </div>
-          
+
+          <div className="relative z-20 w-full sm:w-auto lg:shrink-0">
+            <div className="group/menu relative inline-block w-full sm:w-auto">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                className="w-full justify-between rounded-lg px-4 shadow-sm shadow-primary/10 sm:w-auto sm:min-w-[170px]"
+                aria-haspopup="menu"
+                aria-expanded={quickActionsOpen}
+                onClick={() => setQuickActionsOpen((open) => !open)}
+              >
+                <span>Thao t&aacute;c nhanh</span>
+                <ChevronDown
+                  size={16}
+                  className={`transition-transform group-hover/menu:rotate-180 ${
+                    quickActionsOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </Button>
+
+              <div
+                role="menu"
+                className={`absolute right-0 top-full z-30 mt-2 w-full min-w-[210px] rounded-xl border border-outline-variant bg-white p-2 shadow-xl shadow-primary/10 transition-all group-hover/menu:visible group-hover/menu:translate-y-0 group-hover/menu:opacity-100 sm:w-[220px] ${
+                  quickActionsOpen
+                    ? 'visible translate-y-0 opacity-100'
+                    : 'invisible translate-y-1 opacity-0'
+                }`}
+              >
+                {quickActions.map(({ icon: Icon, label, onClick }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setQuickActionsOpen(false);
+                      onClick();
+                    }}
+                    className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary focus:bg-surface focus:text-primary focus:outline-none"
+                  >
+                    <Icon size={16} className="shrink-0" />
+                    <span className="leading-tight">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
         {jobId && tax?.tax_result && (
@@ -249,8 +320,8 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
           </motion.section>
         )}
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_180px] lg:items-start">
-          {/* LEFT: Shop cards */}
+        <div>
+          {/* Shop cards */}
           <div className="-mx-2 flex gap-4 overflow-x-auto px-2 pb-4 no-scrollbar lg:mx-0 lg:px-0">
             {visibleStores.length > 0 ? (
               visibleStores.map((store, index) => {
@@ -331,54 +402,6 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
             </motion.button>
           </div>
 
-          {/* RIGHT: Quick actions */}
-          <motion.aside
-            variants={item}
-            className="w-full lg:w-[180px] lg:justify-self-end"
-          >
-            <h2 className="mb-3 font-display text-base font-semibold text-on-surface">
-              Thao tác nhanh
-            </h2>
-
-            <div className="flex flex-col gap-2">
-              {[
-                {
-                  icon: Upload,
-                  label: 'Upload',
-                  onClick: () => go('upload'),
-                },
-                {
-                  icon: PieChart,
-                  label: 'Báo cáo',
-                  onClick: () => go('reports'),
-                },
-                {
-                  icon: AlertTriangle,
-                  label: 'Giải thích',
-                  onClick: () => (jobId ? openExplain(null) : go('upload')),
-                },
-                {
-                  icon: RefreshCcw,
-                  label: 'Tính lại',
-                  onClick: () =>
-                    jobId ? setCorrectionOpen(true) : go('upload'),
-                },
-              ].map(({ icon: Icon, label, onClick }) => (
-                <Button
-                  key={label}
-                  type="button"
-                  variant="primary"
-                  size="md"
-                  block
-                  className="h-11 justify-start gap-2 rounded-lg px-3 text-left text-sm shadow-sm shadow-primary/10 hover:scale-[1.01] active:scale-95"
-                  onClick={onClick}
-                >
-                  <Icon size={16} />
-                  <span className="leading-tight">{label}</span>
-                </Button>
-              ))}
-            </div>
-          </motion.aside>
         </div>
       </section>
 
