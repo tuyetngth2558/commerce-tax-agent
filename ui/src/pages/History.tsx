@@ -23,13 +23,12 @@ export default function History() {
       animate={{ opacity: 1 }}
       className="space-y-6 sm:space-y-8"
     >
-      <div className="-mx-4 border-b border-outline-variant/30 bg-primary/5 px-4 py-8 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="mb-2 font-display text-3xl font-bold tracking-tighter text-primary sm:text-4xl">
+            <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
               Lịch sử phiên xử lý
             </h1>
-            <p className="text-sm text-outline sm:text-base">
+            <p className="text-sm leading-relaxed text-outline">
               Các lần tải lên và xử lý trên backend (bộ nhớ phiên — khởi động lại máy chủ sẽ
               mất dữ liệu).
             </p>
@@ -41,7 +40,6 @@ export default function History() {
               Làm mới
             </Button>
           </div>
-        </div>
       </div>
 
       {error && (
