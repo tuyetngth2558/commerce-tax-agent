@@ -55,13 +55,8 @@ export default function AuditLog() {
     >
       <header className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-8">
         <div className="space-y-4">
-          <nav className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.25em] text-outline">
-            <span>Quản trị</span>
-            <ChevronRight size={10} className="text-outline/40" />
-            <span className="text-primary-container">An ninh & Tuân thủ</span>
-          </nav>
-          <h1 className="text-4xl font-display font-bold text-primary tracking-tighter">Nhật ký Kiểm toán</h1>
-          <p className="text-outline max-w-xl leading-relaxed">Hồ sơ có thể truy xuất, không thể thay đổi của tất cả các hành động quản trị và sửa đổi dữ liệu để tuân thủ doanh nghiệp.</p>
+          <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">Nhật ký Kiểm toán</h1>
+          <p className="max-w-xl text-sm leading-relaxed text-outline">Hồ sơ có thể truy xuất, không thể thay đổi của tất cả các hành động quản trị và sửa đổi dữ liệu để tuân thủ doanh nghiệp.</p>
         </div>
         
         <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
