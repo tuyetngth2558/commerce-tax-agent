@@ -420,14 +420,14 @@ def main(
     use_streaming: bool          = False,
 ) -> dict[str, Any]:
     """
-    Hàm tổng quát: khởi tạo pipeline → chạy → tổng hợp LLM → trả kết quả.
+    Hàm tổng quát: khởi tạo pipeline → chạy → trả kết quả (báo cáo LLM tạm tắt).
 
     csv_path là BẮT BUỘC — pipeline không chạy nếu không có file CSV thực.
     image_path là TÙY CHỌN — nếu có thì chạy OCR song song với CSV.
 
     Bước 1: Chạy LangGraph (invoke hoặc stream)
     Bước 2: Đọc lịch sử checkpoint
-    Bước 3: LLM tổng hợp báo cáo Markdown
+    Bước 3: (hiện tắt) LLM tổng hợp báo cáo Markdown — xem comment trong thân hàm
     """
     if not csv_path and not image_path:
         raise ValueError("Cần cung cấp ít nhất một file CSV, PDF hoặc ảnh.")
@@ -485,9 +485,10 @@ def main(
 
     print(f"\n😴 Pipeline hoàn tất — status: {pipeline_result['status']} | checkpoints: {len(history)}")
 
-    # ── Bước 3: LLM tổng hợp ────────────────────────────────────────────────
-    print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
-    llm_report = synthesize_with_llm(pipeline_result)
+    # ── Bước 3: LLM tổng hợp báo cáo Markdown (tạm tắt — chưa cần) ───────────
+    # print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
+    # llm_report = synthesize_with_llm(pipeline_result)
+    llm_report = ""
     final_tax_output = _build_final_tax_output(tax)
     alert_explanations = _build_alert_explanations(tax)
 
@@ -611,11 +612,12 @@ def _print_output(result: dict[str, Any]) -> None:
     else:
         print("  Không có giải thích (dưới ngưỡng hoặc không có cảnh báo).")
 
-    # ── 6. BÁO CÁO LLM ─────────────────────────────────────────────────────
-    print("\n" + sep)
-    print("  BAO CAO TONG HOP (LLM)")
-    print(sep + "\n")
-    print(result.get("llm_report", "N/A"))
+    # ── 6. BÁO CÁO LLM (tạm tắt — chưa cần in báo cáo tổng hợp) ─────────────
+    # print("\n" + sep)
+    # print("  BAO CAO TONG HOP (LLM)")
+    # print(sep + "\n")
+    # print(result.get("llm_report", "N/A"))
+    # print("\n" + wide + "\n")
     print("\n" + wide + "\n")
 
 
