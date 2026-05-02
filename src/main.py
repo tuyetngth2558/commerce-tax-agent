@@ -8,7 +8,15 @@ from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
-from langgraph.graph import StateGraph, END, START
+try:
+    import langchain
+
+    if not hasattr(langchain, "debug"):
+        langchain.debug = False
+except ImportError:
+    pass
+
+from langgraph.graph import StateGraph, END
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_openai import ChatOpenAI
