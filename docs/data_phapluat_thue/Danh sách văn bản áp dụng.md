@@ -4,7 +4,7 @@
    - **Link:** https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Nghi-dinh-70-2025-ND-CP-sua-doi-Nghi-dinh-123-2020-ND-CP-hoa-don-chung-tu-577816.aspx
 2. **Tên văn bản:** Luật Bảo hiểm xã hội số 41/2024/QH15
    - **Link:** https://thuvienphapluat.vn/van-ban/Bao-hiem/Luat-Bao-hiem-xa-hoi-2024-557190.aspx
-3. **Tên văn bản:** Luật Thuế Giá trị gia tăng số 48/2024/QH15 (Ảnh ghi 48/2025)
+3. **Tên văn bản:** Luật Thuế Giá trị gia tăng số 48/2024/QH15 
    - **Link:** https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-gia-tri-gia-tang-2024-so-48-2024-QH15-556390.aspx
 4. **Tên văn bản:** Nghị định 310/2025/NĐ-CP (Xử phạt vi phạm hành chính về thuế, hóa đơn)
    - **Link:** https://thuvienphapluat.vn/van-ban/Thuong-mai/Nghi-dinh-310-2025-ND-CP-sua-doi-Nghi-dinh-125-2020-ND-CP-xu-phat-hanh-chinh-linh-vuc-thue-478004.aspx
