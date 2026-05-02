@@ -176,7 +176,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
     }
   };
 
-  const recentJobs = jobs.slice(0, 2);
+  const recentJobs = jobs.slice(0, 10);
   const selectionValid = !!(stagedCsv || stagedInvoice) && !!selectedStoreId;
   const summaryParts: string[] = [];
   if (stagedCsv) summaryParts.push('1 CSV');
@@ -361,7 +361,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
 
           <div>
             <h3 className="mb-3 font-display text-sm font-bold tracking-wider text-outline">
-              Upload gần nhất (tối đa 2 dòng)
+              Upload gần nhất (tối đa 10 dòng)
             </h3>
             <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl">
               {jobsLoading && jobs.length === 0 ? (
