@@ -16,20 +16,24 @@ import {
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { getYearEndSummary } from '../api/client';
-import type { YearEndSummaryResponse } from '../api/types';
+import type { AuthUser, YearEndSummaryResponse } from '../api/types';
 import { formatVnd } from '../lib/format';
 
 const glass =
   'rounded-xl border border-outline-variant/80 bg-white/70 shadow-[0_4px_20px_rgba(26,22,77,0.06)] backdrop-blur-md';
 
-export default function YearEnd() {
+type YearEndProps = {
+  currentUser?: AuthUser | null;
+};
+
+export default function YearEnd({ currentUser }: YearEndProps) {
   const [summary, setSummary] = useState<YearEndSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void getYearEndSummary()
+    void getYearEndSummary(undefined, currentUser?.id)
       .then((data) => {
         if (alive) setSummary(data);
       })
@@ -42,7 +46,7 @@ export default function YearEnd() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [currentUser?.id]);
 
   const readiness = summary?.readiness_score ?? 0;
   const checklist = summary?.checklist ?? [];

@@ -1,10 +1,10 @@
 import { motion } from 'motion/react';
+import { useEffect, useState } from 'react';
 import { Filter, Eye, ChevronLeft, ChevronRight, Brain, ArrowRight } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
-import { jobStatusToSync } from '../lib/jobStatus';
-import { useJobs } from '../hooks/useJobs';
-import { reportDownloadUrl } from '../api/client';
+import { getAuditLogs } from '../api/client';
+import type { AuditLogSummary, AuthUser } from '../api/types';
 import {
   Table,
   TableBody,
@@ -14,8 +14,37 @@ import {
   TableRow,
 } from '../components/ui/Table';
 
-export default function History() {
-  const { jobs, loading, error, refetch } = useJobs(12000);
+type HistoryProps = {
+  currentUser?: AuthUser | null;
+};
+
+function auditStatus(action?: string | null) {
+  if (action === 'upload_processed') return 'synced';
+  if (action?.toLowerCase().includes('error')) return 'error';
+  return 'processing';
+}
+
+export default function History({ currentUser }: HistoryProps) {
+  const [logs, setLogs] = useState<AuditLogSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refetch = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await getAuditLogs(currentUser?.id);
+      setLogs(data.audit_logs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Khong tai duoc du lieu tu database.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+  }, [currentUser?.id]);
 
   return (
     <motion.div
@@ -49,9 +78,9 @@ export default function History() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl">
-        {loading && jobs.length === 0 ? (
+        {loading && logs.length === 0 ? (
           <p className="p-8 text-center text-outline">Đang tải…</p>
-        ) : jobs.length === 0 ? (
+        ) : logs.length === 0 ? (
           <p className="p-8 text-center text-outline">Chưa có phiên nào. Vào Tải dữ liệu để gửi file.</p>
         ) : (
           <Table bare className="min-w-[720px]">
@@ -65,36 +94,25 @@ export default function History() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {jobs.map((doc) => (
-                <TableRow key={doc.job_id}>
+              {logs.map((doc) => (
+                <TableRow key={doc.id}>
                   <TableCell className="font-mono text-xs text-outline">
-                    {doc.job_id}
+                    {doc.id}
                   </TableCell>
                   <TableCell className="max-w-[240px] truncate font-medium">
-                    {doc.filename ?? '—'}
+                    {doc.action ?? 'audit_log'}
                   </TableCell>
                   <TableCell className="text-sm text-outline">
-                    {doc.file_kind ?? '—'}
+                    {doc.entity_type ?? '—'}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={jobStatusToSync(doc.status)} />
+                    <StatusBadge status={auditStatus(doc.action)} />
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex flex-wrap justify-end gap-3">
-                      {doc.status === 'done' && (
-                        <a
-                          href={reportDownloadUrl(doc.job_id)}
-                          download
-                          className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary hover:underline"
-                        >
-                          <Eye size={14} /> Tải CSV báo cáo
-                        </a>
-                      )}
-                      {doc.status === 'error' && doc.error && (
-                        <span className="max-w-[200px] truncate text-[11px] text-red-600" title={doc.error}>
-                          {doc.error}
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary">
+                        <Eye size={14} /> DB record
+                      </span>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -104,7 +122,7 @@ export default function History() {
         )}
 
         <div className="flex flex-col gap-3 border-t border-outline-variant bg-surface/30 px-4 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-outline sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-5">
-          <span className="text-center sm:text-left">Tổng {jobs.length} phiên</span>
+          <span className="text-center sm:text-left">Tổng {logs.length} phiên</span>
           <div className="flex justify-center gap-2 sm:justify-end">
             <button
               type="button"

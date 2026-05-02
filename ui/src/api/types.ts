@@ -5,6 +5,9 @@ export type JobSummary = {
   status: JobStatus;
   filename: string | null;
   file_kind: string | null;
+  user_id?: string | null;
+  store_id?: string | null;
+  store_name?: string | null;
   error: string | null;
 };
 
@@ -19,6 +22,7 @@ export type DatabaseHealthResponse = {
 
 export type StoreSummary = {
   id: string;
+  user_id?: string | null;
   store_name: string | null;
   store_code: string | null;
   tax_code?: string | null;
@@ -124,6 +128,9 @@ export type UploadResponse = {
   message: string;
   filename?: string | null;
   file_kind?: string | null;
+  user_id?: string | null;
+  store_id?: string | null;
+  store_name?: string | null;
 };
 
 export type ExtractionResponse = {

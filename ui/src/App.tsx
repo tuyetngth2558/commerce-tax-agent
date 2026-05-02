@@ -49,17 +49,17 @@ export default function App() {
       case 'shops':
         return <Shops currentUser={currentUser} />;
       case 'upload':
-        return <Upload />;
+        return <Upload currentUser={currentUser} />;
       case 'history':
-        return <History />;
+        return <History currentUser={currentUser} />;
       case 'compliance':
-        return <Compliance />;
+        return <Compliance currentUser={currentUser} />;
       case 'reports':
-        return <MonthlyReport />;
+        return <MonthlyReport currentUser={currentUser} />;
       case 'audit':
         return <Audit />;
       case 'yearend':
-        return <YearEnd />;
+        return <YearEnd currentUser={currentUser} />;
       default:
         return (
           <div className="flex h-full flex-col items-center justify-center py-20 text-center">

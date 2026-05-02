@@ -1,5 +1,8 @@
 # Environment
 .env
+*service-account*.json
+*credentials*.json
+taxaisystem-*.json
 
 # Python
 __pycache__/

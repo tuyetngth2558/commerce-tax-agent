@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -12,8 +12,6 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import ExplainTaxModal from '../components/tax/ExplainTaxModal';
-import CorrectionModal from '../components/tax/CorrectionModal';
 import { Button } from '../components/ui/Button';
 import { Badge, StatusBadge } from '../components/ui/Badge';
 import {
@@ -24,25 +22,64 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../components/ui/Table';
-import { useJobs } from '../hooks/useJobs';
-import { useLatestCompletedTax } from '../hooks/useLatestCompletedTax';
 import { formatNumberVi, formatVnd } from '../lib/format';
 import { alertLevelToSync } from '../lib/jobStatus';
-import { reportDownloadUrl } from '../api/client';
+import { getComplianceSummary, reportDownloadUrl } from '../api/client';
+import type { AlertItem, AuthUser, ComplianceSummaryResponse } from '../api/types';
 
-export default function MonthlyReport() {
-  const { jobs } = useJobs(12000);
-  const { tax, loading, jobId, refetchTax } = useLatestCompletedTax(jobs);
-  const [explainOpen, setExplainOpen] = useState(false);
-  const [explainCode, setExplainCode] = useState<string | null>(null);
-  const [correctionOpen, setCorrectionOpen] = useState(false);
-  const dash = tax?.dashboard ?? {};
-  const alerts = tax?.alerts ?? [];
+type MonthlyReportProps = {
+  currentUser?: AuthUser | null;
+};
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function asAlerts(value: unknown): AlertItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    const record = asRecord(item);
+    return {
+      code: String(record.code ?? '-'),
+      level: String(record.level ?? 'INFO'),
+      message: String(record.message ?? ''),
+    };
+  });
+}
+
+export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
+  const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [, setExplainOpen] = useState(false);
+  const [, setExplainCode] = useState<string | null>(null);
+  const [, setCorrectionOpen] = useState(false);
+  const latest = asRecord(summary?.latest_estimation);
+  const detail = asRecord(latest.calculation_detail);
+  const dash = asRecord(detail.dashboard);
+  const alerts = asAlerts(detail.alerts);
   const risk = String(dash.risk_level ?? '').toUpperCase();
-  const hasTax = tax?.status === 'done';
-  const net = Number(tax?.tax_result?.net_revenue ?? 0) || 0;
-  const totalTax = Number(tax?.tax_result?.total_tax_due ?? 0) || 0;
+  const hasTax = Boolean(summary?.has_data && summary.latest_estimation);
+  const net = Number(latest.total_revenue ?? 0) || 0;
+  const totalTax = Number(latest.payable_tax ?? latest.estimated_tax ?? 0) || 0;
   const alertCount = Number(dash.alerts_count ?? alerts.length) || 0;
+  const jobId = '';
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    void getComplianceSummary(currentUser?.id)
+      .then((data) => {
+        if (alive) setSummary(data);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.id]);
 
   const now = new Date();
   const periodLabel = `Tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
@@ -381,19 +418,6 @@ export default function MonthlyReport() {
         )}
       </section>
 
-      <ExplainTaxModal
-        open={explainOpen}
-        onClose={() => setExplainOpen(false)}
-        jobId={jobId}
-        highlightCode={explainCode}
-        onSuaDuLieu={() => setCorrectionOpen(true)}
-      />
-      <CorrectionModal
-        open={correctionOpen}
-        onClose={() => setCorrectionOpen(false)}
-        jobId={jobId}
-        onSuccess={() => void refetchTax()}
-      />
     </motion.div>
   );
 }
