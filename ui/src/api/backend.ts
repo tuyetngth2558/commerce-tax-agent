@@ -8,6 +8,9 @@ export interface UploadResponse {
   file_kind?: string | null;
   csv_filename?: string | null;
   invoice_filename?: string | null;
+  user_id?: string | null;
+  store_id?: string | null;
+  store_name?: string | null;
 }
 
 export interface ExtractionResponse {
@@ -79,13 +82,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function uploadFiles(csvFile?: File | null, invoiceFile?: File | null): Promise<UploadResponse> {
+export async function uploadFiles(
+  csvFile?: File | null,
+  invoiceFile?: File | null,
+  meta: { userId?: string | null; storeId?: string | null } = {}
+): Promise<UploadResponse> {
   const formData = new FormData();
   if (csvFile) formData.append("csv_file", csvFile);
   if (invoiceFile) formData.append("invoice_file", invoiceFile);
   if (!csvFile && !invoiceFile) {
     throw new Error("Vui long chon it nhat mot file CSV hoac chung tu.");
   }
+  if (meta.userId) formData.append("user_id", meta.userId);
+  if (meta.storeId) formData.append("store_id", meta.storeId);
   return request<UploadResponse>("/api/upload", {
     method: "POST",
     body: formData,

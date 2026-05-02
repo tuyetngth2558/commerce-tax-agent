@@ -60,7 +60,7 @@ export default function Shops({ currentUser }: ShopsProps) {
 
   const loadStores = () => {
     let alive = true;
-    void getStores()
+    void getStores(currentUser?.id)
       .then((data) => {
         if (alive) setShops(data.stores);
       })
@@ -77,7 +77,7 @@ export default function Shops({ currentUser }: ShopsProps) {
 
   useEffect(() => {
     return loadStores();
-  }, []);
+  }, [currentUser?.id]);
 
   const updateForm = <K extends keyof CreateStorePayload>(key: K, value: CreateStorePayload[K]) => {
     setForm((current) => ({ ...current, [key]: value }));

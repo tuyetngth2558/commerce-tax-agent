@@ -13,7 +13,7 @@ import {
   HardDrive,
 } from 'lucide-react';
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
 import { jobStatusToSync } from '../lib/jobStatus';
@@ -24,10 +24,12 @@ import CorrectionModal from '../components/tax/CorrectionModal';
 import UploadReviewPanel from '../components/upload/UploadReviewPanel';
 import {
   deleteJob,
+  getStores,
   reportDownloadUrl,
   uploadSettlementFiles,
   waitForExtraction,
 } from '../api/client';
+import type { AuthUser, StoreSummary } from '../api/types';
 import {
   Table,
   TableBody,
@@ -57,8 +59,12 @@ function partitionDroppedFiles(list: FileList | null): { csv: File | null; invoi
   return { csv, invoice };
 }
 
-export default function UploadData() {
-  const { jobs, loading: jobsLoading, error: jobsError, refetch } = useJobs(8000);
+type UploadDataProps = {
+  currentUser?: AuthUser | null;
+};
+
+export default function UploadData({ currentUser }: UploadDataProps) {
+  const { jobs, loading: jobsLoading, error: jobsError, refetch } = useJobs(8000, currentUser?.id);
   const { jobId, tax, refetchTax } = useLatestCompletedTax(jobs);
   const csvRef = useRef<HTMLInputElement>(null);
   const invoiceRef = useRef<HTMLInputElement>(null);
@@ -71,6 +77,9 @@ export default function UploadData() {
   const [stagedCsv, setStagedCsv] = useState<File | null>(null);
   const [stagedInvoice, setStagedInvoice] = useState<File | null>(null);
   const [reviewFocusJobId, setReviewFocusJobId] = useState<string | null>(null);
+  const [stores, setStores] = useState<StoreSummary[]>([]);
+  const [storesLoading, setStoresLoading] = useState(true);
+  const [selectedStoreId, setSelectedStoreId] = useState('');
 
   const alertsCount = tax?.alerts?.length ?? 0;
   const panelJobId = reviewFocusJobId ?? jobId;
@@ -83,16 +92,47 @@ export default function UploadData() {
   const pickCsv = useCallback(() => csvRef.current?.click(), []);
   const pickInvoice = useCallback(() => invoiceRef.current?.click(), []);
 
+  useEffect(() => {
+    let alive = true;
+    setStoresLoading(true);
+    void getStores(currentUser?.id)
+      .then((data) => {
+        if (!alive) return;
+        setStores(data.stores);
+        setSelectedStoreId((current) => current || data.stores[0]?.id || '');
+      })
+      .catch((err: Error) => {
+        if (alive) setError(err.message);
+      })
+      .finally(() => {
+        if (alive) setStoresLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.id]);
+
   const runPipeline = async (csv: File | null, invoice: File | null) => {
     if (!csv && !invoice) {
       setError('Chọn ít nhất một file CSV hoặc chứng từ (ảnh/PDF).');
+      return;
+    }
+    if (!currentUser?.id) {
+      setError('Can dang nhap truoc khi upload.');
+      return;
+    }
+    if (!selectedStoreId) {
+      setError('Chon cua hang truoc khi upload file doanh thu.');
       return;
     }
     setBusy(true);
     setError(null);
     setMessage('Đang tải lên máy chủ…');
     try {
-      const up = await uploadSettlementFiles(csv, invoice);
+      const up = await uploadSettlementFiles(csv, invoice, {
+        userId: currentUser.id,
+        storeId: selectedStoreId,
+      });
       setReviewFocusJobId(up.job_id);
       setMessage(`Đã nhận phiên ${up.job_id.slice(0, 8)}… Đang chờ trích xuất & đối soát.`);
       await waitForExtraction(up.job_id);
@@ -137,7 +177,7 @@ export default function UploadData() {
   };
 
   const recentJobs = jobs.slice(0, 2);
-  const selectionValid = !!(stagedCsv || stagedInvoice);
+  const selectionValid = !!(stagedCsv || stagedInvoice) && !!selectedStoreId;
   const summaryParts: string[] = [];
   if (stagedCsv) summaryParts.push('1 CSV');
   if (stagedInvoice) summaryParts.push('1 chứng từ');
@@ -149,7 +189,7 @@ export default function UploadData() {
       className="space-y-8"
     >
       <div className="mb-6 sm:mb-8">
-        <h2 className="mb-2 font-display text-2xl font-bold text-primary sm:text-3xl">
+        <h2 className="mb-2 font-display text-2xl font-bold sm:text-3xl">
           Tải dữ liệu lên
         </h2>
         <p className="text-sm leading-relaxed text-outline sm:text-base">
@@ -186,6 +226,34 @@ export default function UploadData() {
           <span>{message}</span>
         </div>
       )}
+
+      <div className="rounded-2xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h3 className="font-display text-base font-bold text-on-surface">
+              Chọn cửa hàng
+            </h3>
+            <p className="text-sm text-outline">
+              Kết quả xử lý sẽ được lưu theo cửa hàng.
+            </p>
+          </div>
+        </div>
+        <select
+          value={selectedStoreId}
+          onChange={(e) => setSelectedStoreId(e.target.value)}
+          disabled={busy || storesLoading || stores.length === 0}
+          className="min-h-12 w-full rounded-xl border border-outline-variant bg-white px-4 text-sm font-medium text-on-surface outline-none focus:border-primary focus:ring-4 focus:ring-primary/5 disabled:bg-surface disabled:text-outline"
+        >
+          <option value="">
+            {storesLoading ? 'Dang tai cua hang...' : 'Chon cua hang'}
+          </option>
+          {stores.map((store) => (
+            <option key={store.id} value={store.id}>
+              {store.store_name ?? store.store_code ?? store.id}
+            </option>
+          ))}
+        </select>
+      </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-8 lg:col-span-8">

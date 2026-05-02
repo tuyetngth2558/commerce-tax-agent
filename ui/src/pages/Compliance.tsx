@@ -6,16 +6,42 @@ import { useJobs } from '../hooks/useJobs';
 import { useLatestCompletedTax } from '../hooks/useLatestCompletedTax';
 import { formatVnd } from '../lib/format';
 import { getComplianceSummary, reportDownloadUrl } from '../api/client';
-import type { ComplianceSummaryResponse } from '../api/types';
+import type { AuthUser, ComplianceSummaryResponse } from '../api/types';
 
 function scoreLabel(score: number): string {
-  if (score >= 80) return 'Xuất sắc';
-  if (score >= 55) return 'Ổn định';
-  return 'Cần chú ý';
+  if (score >= 80) return 'An toàn';
+  if (score >= 50) return 'Cảnh báo';
+  return 'Rủi ro';
 }
 
-export default function ComplianceScore() {
-  const { jobs, refetch } = useJobs(12000);
+function scoreTone(score: number) {
+  if (score < 50) {
+    return {
+      stroke: 'stroke-red-500',
+      text: 'text-red-600',
+      badge: 'bg-red-100 text-red-700',
+    };
+  }
+  if (score < 80) {
+    return {
+      stroke: 'stroke-amber-500',
+      text: 'text-amber-600',
+      badge: 'bg-amber-100 text-amber-800',
+    };
+  }
+  return {
+    stroke: 'stroke-emerald-500',
+    text: 'text-emerald-600',
+    badge: 'bg-emerald-100 text-emerald-800',
+  };
+}
+
+type ComplianceScoreProps = {
+  currentUser?: AuthUser | null;
+};
+
+export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
+  const { jobs, refetch } = useJobs(12000, currentUser?.id);
   const { tax, loading: taxLoading } = useLatestCompletedTax(jobs);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
@@ -23,7 +49,7 @@ export default function ComplianceScore() {
 
   useEffect(() => {
     let alive = true;
-    void getComplianceSummary()
+    void getComplianceSummary(currentUser?.id)
       .then((data) => {
         if (alive) setSummary(data);
       })
@@ -36,16 +62,17 @@ export default function ComplianceScore() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [currentUser?.id]);
 
   const dash = tax?.dashboard ?? {};
-  const hasTaxSession = tax?.status === 'done' && dash && Object.keys(dash).length > 0;
+  const hasTaxSession = false;
   const hasData = hasTaxSession || Boolean(summary?.has_data);
 
   const risk = String(dash.risk_level ?? 'OK').toUpperCase();
   const scoreFromRisk =
     risk === 'WARNING' ? 42 : risk === 'CONFIRM' ? 65 : 88;
   const score = hasTaxSession ? scoreFromRisk : summary?.score ?? 0;
+  const tone = scoreTone(score);
 
   const pct = Number(dash.pct_of_threshold ?? 0) || 0;
   const alerts = Number(dash.alerts_count ?? tax?.alerts?.length ?? 0) || 0;
@@ -182,7 +209,7 @@ export default function ComplianceScore() {
                   cx="50"
                   cy="50"
                   r="40"
-                  className="fill-none stroke-emerald-500"
+                  className={`fill-none ${tone.stroke}`}
                   strokeWidth="10"
                   strokeLinecap="round"
                   pathLength={100}
@@ -192,10 +219,10 @@ export default function ComplianceScore() {
                 />
               </svg>
               <div className="text-center">
-                <p className="font-black leading-none tracking-tighter text-primary text-5xl sm:text-7xl">
+                <p className={`font-black leading-none tracking-tighter ${tone.text} text-5xl sm:text-7xl`}>
                   {hasData ? score : '--'}
                 </p>
-                <div className="mt-3 inline-block rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-800">
+                <div className={`mt-3 inline-block rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] ${tone.badge}`}>
                   {hasData ? scoreLabel(score) : 'Chưa có dữ liệu'}
                 </div>
               </div>
