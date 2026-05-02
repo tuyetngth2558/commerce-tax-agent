@@ -245,7 +245,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
           className="min-h-12 w-full rounded-xl border border-outline-variant bg-white px-4 text-sm font-medium text-on-surface outline-none focus:border-primary focus:ring-4 focus:ring-primary/5 disabled:bg-surface disabled:text-outline"
         >
           <option value="">
-            {storesLoading ? 'Dang tai cua hang...' : 'Chon cua hang'}
+            {storesLoading ? 'Đang tải cửa hàng...' : 'Chọn cửa hàng'}
           </option>
           {stores.map((store) => (
             <option key={store.id} value={store.id}>
@@ -255,32 +255,32 @@ export default function UploadData({ currentUser }: UploadDataProps) {
         </select>
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-8 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-8">
           <div
             role="button"
             tabIndex={0}
             onKeyDown={(e: KeyboardEvent) => e.key === 'Enter' && pickCsv()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
-            className={`relative rounded-3xl border-4 border-dashed border-primary/20 bg-primary/5 p-8 text-center transition-all sm:p-12 ${
+            className={`relative rounded-2xl border-2 border-dashed border-primary/20 bg-primary/5 p-5 text-center transition-all sm:p-7 ${
               busy ? 'pointer-events-none opacity-70' : ''
             }`}
           >
-            <div className="mb-6 flex size-20 items-center justify-center rounded-3xl bg-white shadow-xl sm:mb-8 sm:size-24">
+            <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-white shadow-lg sm:size-16">
               {busy ? (
-                <Loader2 className="size-10 animate-spin text-primary" />
+                <Loader2 className="size-7 animate-spin text-primary" />
               ) : (
-                <UploadCloud size={40} className="fill-primary/10 text-primary" />
+                <UploadCloud size={30} className="fill-primary/10 text-primary" />
               )}
             </div>
-            <h3 className="mb-2 font-display text-xl font-bold text-on-surface sm:text-2xl">
+            <h3 className="mb-1.5 font-display text-lg font-bold text-on-surface sm:text-xl">
               Kéo thả file vào đây
             </h3>
-            <p className="mx-auto mb-6 max-w-md text-sm leading-relaxed text-outline">
+            <p className="mx-auto mb-4 max-w-md text-xs leading-relaxed text-outline sm:text-sm">
               Định dạng: <strong>CSV, JPG, PNG, PDF</strong>. Có thể chọn riêng CSV và chứng từ bên dưới.
             </p>
-            <div className="flex flex-wrap justify-center gap-3">
+            <div className="flex flex-wrap justify-center gap-2">
               <Button type="button" variant="outline" disabled={busy} onClick={pickCsv}>
                 <FileText className="size-4" />
                 Chọn CSV
@@ -290,7 +290,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
                 Chọn ảnh hóa đơn
               </Button>
             </div>
-            <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
               {[
                 { label: 'CSV settlement', icon: FileText },
                 { label: 'Hình ảnh', icon: ImageIcon },
@@ -298,7 +298,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
               ].map((tag) => (
                 <div
                   key={tag.label}
-                  className="flex items-center gap-2 rounded-xl border border-outline-variant bg-white px-3 py-2 text-xs font-bold tracking-wide text-primary shadow-sm"
+                  className="flex items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-2.5 py-1.5 text-[11px] font-bold tracking-wide text-primary shadow-sm"
                 >
                   <tag.icon size={14} />
                   {tag.label}
@@ -430,42 +430,42 @@ export default function UploadData({ currentUser }: UploadDataProps) {
           </div>
         </div>
 
-        <div className="space-y-8 lg:col-span-4">
-          <div className="space-y-3 rounded-3xl border border-outline-variant bg-white p-6 shadow-sm sm:p-8">
-            <h4 className="font-display text-[10px] font-black uppercase tracking-[0.25em] text-outline">
+        <div className="space-y-5 lg:col-span-4">
+          <div className="space-y-2.5 rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+            <h4 className="font-display text-[10px] font-black uppercase tracking-[0.2em] text-outline">
               Yêu cầu file
             </h4>
-            <ul className="space-y-3 text-sm text-on-surface">
-              <li className="flex gap-3">
-                <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            <ul className="space-y-2.5 text-xs leading-relaxed text-on-surface sm:text-sm">
+              <li className="flex gap-2.5">
+                <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                 <span>
                   <strong>1 file CSV</strong> settlement (doanh thu, phí sàn, hoàn trả).
                 </span>
               </li>
-              <li className="flex gap-3">
-                <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+              <li className="flex gap-2.5">
+                <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                 <span>
                   <strong>Một hoặc nhiều ảnh</strong> hóa đơn — phiên hiện gửi một chứng từ/PDF mỗi lần.
                 </span>
               </li>
-              <li className="flex gap-3">
-                <Calendar className="mt-0.5 size-4 shrink-0 text-primary" />
+              <li className="flex gap-2.5">
+                <Calendar className="mt-0.5 size-3.5 shrink-0 text-primary" />
                 <span>Ngày / kỳ khớp báo cáo.</span>
               </li>
-              <li className="flex gap-3">
-                <HardDrive className="mt-0.5 size-4 shrink-0 text-primary" />
+              <li className="flex gap-2.5">
+                <HardDrive className="mt-0.5 size-3.5 shrink-0 text-primary" />
                 <span>Dung lượng hợp lệ (theo giới hạn máy chủ).</span>
               </li>
             </ul>
           </div>
 
-          <div className="space-y-4 rounded-3xl border border-outline-variant border-l-8 border-l-primary bg-white p-6 shadow-sm sm:p-8">
-            <div className="flex items-start gap-4">
-              <div className="rounded-2xl bg-primary/10 p-3">
-                <AlertTriangle size={24} className="text-primary" />
+          <div className="space-y-3 rounded-2xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-primary/10 p-2">
+                <AlertTriangle size={18} className="text-primary" />
               </div>
               <div>
-                <h4 className="font-display text-base font-bold text-on-surface">
+                <h4 className="font-display text-sm font-bold text-on-surface">
                   Explain Tax &amp; Correction
                 </h4>
                 <p className="mt-1 text-[11px] leading-snug text-outline">
@@ -483,7 +483,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
 
             {jobId ? (
               <>
-                <p className="text-sm text-outline">
+                <p className="text-xs leading-relaxed text-outline sm:text-sm">
                   {alertsCount > 0 ? (
                     <>
                       <strong>{alertsCount}</strong> cảnh báo — mở giải thích hoặc chỉnh VLM/CSV rồi tính
@@ -498,26 +498,26 @@ export default function UploadData({ currentUser }: UploadDataProps) {
                     type="button"
                     variant="primary"
                     block
-                    className="justify-center gap-2"
+                    className="justify-center gap-2 py-2.5"
                     onClick={() => openExplain(null)}
                   >
-                    <AlertTriangle size={18} />
+                    <AlertTriangle size={16} />
                     Xem giải thích
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     block
-                    className="justify-center gap-2"
+                    className="justify-center gap-2 py-2.5"
                     onClick={() => setCorrectionOpen(true)}
                   >
-                    <Pencil size={18} />
+                    <Pencil size={16} />
                     Sửa dữ liệu &amp; tính lại
                   </Button>
                 </div>
               </>
             ) : (
-              <p className="text-sm text-outline">
+              <p className="text-xs leading-relaxed text-outline sm:text-sm">
                 Hoàn tất một phiên upload ở trên để dùng Explain và Correction.
               </p>
             )}
