@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
-from langgraph.graph import StateGraph, END
+from langgraph.graph import StateGraph, END, START
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_openai import ChatOpenAI
@@ -166,52 +166,25 @@ def route_to_workers(state: AgentState) -> list[Send]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 5. BUILD GRAPH — nhận node + routing functions làm param (MiAI pattern)
+# 5. BUILD GRAPH
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_graph(
-    _ocr_node,
-    _csv_node,
-    _aggregate_node,
-    _tax_node,
-    _route_to_workers,
-    _route_after_aggregate_tax,
-    checkpointer=None,
-):
+def build_graph(checkpointer=None):
     """
-    Lắp ráp và compile LangGraph StateGraph.
+    Compile StateGraph: START → fan-out (OCR/CSV) → aggregate → tax hoặc END → END.
 
-    Topology:
-        START → route_to_workers (Send fan-out)
-             ├──→ ocr_worker  ─┐
-             └──→ csv_worker  ─┴→ aggregate → (tax | END) → END
-
-    Args:
-        checkpointer: MemorySaver | SqliteSaver | None.
-                      Khi có checkpointer, mỗi node lưu snapshot sau khi chạy.
-
-    Returns:
-        CompiledGraph sẵn sàng invoke / stream.
+    ``checkpointer``: MemorySaver / SqliteSaver / None — có thì lưu snapshot theo thread.
     """
-    from langgraph.graph import START
-
     workflow = StateGraph(AgentState)
-
-    # --- Nodes ---
-    workflow.add_node("ocr_worker", _ocr_node)
-    workflow.add_node("csv_worker", _csv_node)
-    workflow.add_node("aggregate",  _aggregate_node)
-    workflow.add_node("tax",        _tax_node)
-
-    # --- Entry + fan-out ---
-    workflow.add_conditional_edges(START, _route_to_workers, ["ocr_worker", "csv_worker"])
-
-    # --- Sequential after fan-in ---
+    workflow.add_node("ocr_worker", ocr_node)
+    workflow.add_node("csv_worker", csv_node)
+    workflow.add_node("aggregate", aggregate_node)
+    workflow.add_node("tax", tax_graph_node)
+    workflow.add_conditional_edges(START, route_to_workers, ["ocr_worker", "csv_worker"])
     workflow.add_edge("ocr_worker", "aggregate")
     workflow.add_edge("csv_worker", "aggregate")
-    workflow.add_conditional_edges("aggregate", _route_after_aggregate_tax, ["tax", END])
+    workflow.add_conditional_edges("aggregate", route_after_aggregate_tax, ["tax", END])
     workflow.add_edge("tax", END)
-
     return workflow.compile(checkpointer=checkpointer)
 
 
@@ -469,16 +442,7 @@ def main(
     thread_id    = str(uuid.uuid4())
     config       = {"configurable": {"thread_id": thread_id}}
 
-    # ── Compile graph (inject nodes + routing như MiAI pattern) ─────────────
-    app = build_graph(
-        ocr_node,
-        csv_node,
-        aggregate_node,
-        tax_graph_node,
-        route_to_workers,
-        route_after_aggregate_tax,
-        checkpointer=checkpointer,
-    )
+    app = build_graph(checkpointer=checkpointer)
 
     initial_state: AgentState = {
         "image_path":        image_path,
@@ -668,14 +632,7 @@ if __name__ == "__main__":
 
     # ── Diagram mode: không cần file input ──────────────────────────────────
     if _diagram:
-        _tmp_app = build_graph(
-            ocr_node,
-            csv_node,
-            aggregate_node,
-            tax_graph_node,
-            route_to_workers,
-            route_after_aggregate_tax,
-        )
+        _tmp_app = build_graph()
         _mermaid = _tmp_app.get_graph().draw_mermaid()
 
         # Xuất ra console
