@@ -55,10 +55,10 @@ export default function MonthlyReport() {
     >
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-display font-bold text-primary sm:text-3xl">
+          <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Báo cáo kinh doanh theo phiên
           </h1>
-          <p className="mt-1 text-sm text-outline">
+          <p className="mt-1 text-sm leading-relaxed text-outline">
             Số liệu lấy từ phiên xử lý <strong>hoàn tất gần nhất</strong> trên API. Nếu chưa có phiên,
             các ô hiển thị 0 hoặc dữ liệu rỗng.
           </p>
