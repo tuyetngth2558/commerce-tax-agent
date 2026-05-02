@@ -79,6 +79,18 @@ export type ComplianceSummaryResponse = {
   metrics: Array<{ label: string; value: number }>;
   latest_estimation: Record<string, unknown> | null;
   alerts_count: number;
+  total_revenue: number;
+  payable_tax: number;
+  deducted_tax_amount: number;
+  difference_amount: number;
+  trend: Array<{
+    year: number;
+    month: number;
+    period: string;
+    total_revenue: number;
+    payable_tax: number;
+    alerts_count: number;
+  }>;
 };
 
 export type YearEndSummaryResponse = {
