@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowUp, Bot, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion, wrap } from 'motion/react';
 
@@ -77,9 +77,19 @@ export default function FloatingActions() {
   const [isVisible, setIsVisible] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [panelPosition, setPanelPosition] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [input, setInput] = useState('');
   const [feedbackText, setFeedbackText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([STARTER]);
+  const dragState = useRef({
+    offsetX: 0,
+    offsetY: 0,
+    startX: 0,
+    startY: 0,
+    moved: false,
+  });
+  const suppressClick = useRef(false);
 
   useEffect(() => {
     const toggleVisibility = () => setIsVisible(window.pageYOffset > 240);
@@ -113,15 +123,71 @@ export default function FloatingActions() {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, feedback: value } : m)));
   };
 
+  const handleActionPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragState.current = {
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+    };
+    setPanelPosition({ x: rect.left, y: rect.top });
+
+    const onPointerMove = (moveEvent: globalThis.PointerEvent) => {
+      const deltaX = Math.abs(moveEvent.clientX - dragState.current.startX);
+      const deltaY = Math.abs(moveEvent.clientY - dragState.current.startY);
+      if (deltaX > 4 || deltaY > 4) {
+        dragState.current.moved = true;
+        setIsDragging(true);
+      }
+
+      const nextX = moveEvent.clientX - dragState.current.offsetX;
+      const nextY = moveEvent.clientY - dragState.current.offsetY;
+      setPanelPosition({
+        x: Math.min(Math.max(8, nextX), window.innerWidth - rect.width - 8),
+        y: Math.min(Math.max(8, nextY), window.innerHeight - rect.height - 8),
+      });
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      setIsDragging(false);
+      suppressClick.current = dragState.current.moved;
+      window.setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+  };
+
   return (
     <>
-      <div className="fixed bottom-24 right-4 z-[70] flex flex-col gap-2 sm:right-6">
+      <div
+        className={`fixed z-[70] flex touch-none select-none flex-col gap-2 ${
+          panelPosition ? '' : 'bottom-4 right-4 sm:bottom-6 sm:right-6'
+        } ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        style={panelPosition ? { left: panelPosition.x, top: panelPosition.y } : undefined}
+        onPointerDown={handleActionPointerDown}
+      >
         <div className="rounded-2xl border border-outline-variant bg-white p-1.5 shadow-[0_10px_30px_rgba(26,22,77,0.18)]">
           {actionItems.map((item) => {
             if (!item.always && !isVisible) return null;
             const Icon = item.icon;
             return (
-              <button key={item.id} type="button" onClick={item.onClick} className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50">
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  if (suppressClick.current) return;
+                  item.onClick();
+                }}
+                className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50"
+              >
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
                   <Icon className="h-5 w-5" />
                 </div>
