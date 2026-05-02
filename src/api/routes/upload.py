@@ -10,12 +10,16 @@ import logging
 import shutil
 import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
+from bson import ObjectId
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from ..db import get_database
 from ..session_store import SessionData, delete_session, set_session, update_session
+from ..services.pipeline_persistence import persist_pipeline_result
+from ..services.storage_service import upload_file_to_storage
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +27,9 @@ router = APIRouter()
 
 _UPLOAD_DIR = Path(__file__).parent.parent.parent.parent / "tmp" / "uploads"
 _CSV_EXTS = {".csv"}
-_DOCUMENT_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+_PDF_EXTS = {".pdf"}
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"}
+_DOCUMENT_EXTS = _PDF_EXTS | _IMAGE_EXTS
 
 
 class UploadResponse(BaseModel):
@@ -34,6 +40,9 @@ class UploadResponse(BaseModel):
     file_kind: Optional[str] = None
     csv_filename: Optional[str] = None
     invoice_filename: Optional[str] = None
+    user_id: Optional[str] = None
+    store_id: Optional[str] = None
+    store_name: Optional[str] = None
 
 
 class DeleteUploadResponse(BaseModel):
@@ -60,7 +69,47 @@ def _kind_for_upload(upload: UploadFile) -> str:
     raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
 
 
-def _run_pipeline(job_id: str, csv_path: Optional[str], invoice_path: Optional[str]) -> None:
+async def _resolve_store(user_id: Optional[str], store_id: Optional[str]) -> dict:
+    if not user_id:
+        raise HTTPException(400, "Can co user_id de upload du lieu.")
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(400, "user_id khong hop le.")
+    if not store_id:
+        raise HTTPException(400, "Can chon cua hang truoc khi upload.")
+    if not ObjectId.is_valid(store_id):
+        raise HTTPException(400, "store_id khong hop le.")
+
+    db = get_database()
+    store = await db.stores.find_one({
+        "_id": ObjectId(store_id),
+        "user_id": ObjectId(user_id),
+    })
+    if not store:
+        raise HTTPException(404, "Khong tim thay cua hang cua nguoi dung hien tai.")
+    return store
+
+
+def _storage_object_name(job_id: str, local_path: Optional[str]) -> str:
+    suffix = Path(local_path or "").suffix.lower()
+    if suffix in _CSV_EXTS:
+        folder = "csv"
+    elif suffix in _PDF_EXTS:
+        folder = "pdf"
+    elif suffix in _IMAGE_EXTS:
+        folder = "image"
+    else:
+        folder = "unknown"
+    return f"{folder}/{job_id}{suffix}"
+
+
+def _run_pipeline(
+    job_id: str,
+    csv_path: Optional[str],
+    invoice_path: Optional[str],
+    user_id: str,
+    store_id: str,
+    store: dict[str, Any],
+) -> None:
     """Chay trong background thread sau khi upload."""
     from ...io_encoding import ensure_stdio_utf8
 
@@ -69,8 +118,28 @@ def _run_pipeline(job_id: str, csv_path: Optional[str], invoice_path: Optional[s
 
     try:
         logger.info("[Upload] Bat dau pipeline - job_id=%s", job_id)
+        csv_url = upload_file_to_storage(
+            csv_path,
+            _storage_object_name(job_id, csv_path),
+        )
+        invoice_url = upload_file_to_storage(
+            invoice_path,
+            _storage_object_name(job_id, invoice_path),
+        )
+        update_session(job_id, csv_url=csv_url, invoice_url=invoice_url)
+
         result = main(image_path=invoice_path, csv_path=csv_path)
-        update_session(job_id, status="done", result=result)
+        inserted = persist_pipeline_result(
+            job_id=job_id,
+            user_id=user_id,
+            store_id=store_id,
+            store=store,
+            result=result,
+            csv_url=csv_url,
+            invoice_url=invoice_url,
+            invoice_path=invoice_path,
+        )
+        update_session(job_id, status="done", result=result, db_inserted=inserted)
         logger.info("[Upload] Pipeline hoan tat - job_id=%s", job_id)
     except Exception as exc:
         logger.error("[Upload] Pipeline loi - job_id=%s | %s", job_id, exc)
@@ -83,6 +152,8 @@ async def upload_files(
     file: Optional[UploadFile] = File(None, description="File CSV, PDF hoac anh"),
     csv_file: Optional[UploadFile] = File(None, description="File CSV doanh thu san TMĐT"),
     invoice_file: Optional[UploadFile] = File(None, description="Hoa don / chung tu PDF hoac anh"),
+    user_id: Optional[str] = Form(None, description="Nguoi dung dang upload"),
+    store_id: Optional[str] = Form(None, description="Cua hang duoc chon de gan voi upload"),
 ):
     """
     Upload mot file dau vao va khoi dong pipeline.
@@ -98,6 +169,8 @@ async def upload_files(
     filename: Optional[str] = None
     csv_filename: Optional[str] = None
     invoice_filename: Optional[str] = None
+    store = await _resolve_store(user_id, store_id)
+    store_name = str(store.get("store_name") or store.get("store_code") or store_id)
 
     # Legacy single-field mode: FE gui qua `file`.
     if file is not None:
@@ -151,9 +224,12 @@ async def upload_files(
         invoice_path=invoice_path,
         filename=filename,
         file_kind=file_kind,
+        user_id=user_id,
+        store_id=store_id,
+        store_name=store_name,
         status="processing",
     ))
-    background_tasks.add_task(_run_pipeline, job_id, csv_path, invoice_path)
+    background_tasks.add_task(_run_pipeline, job_id, csv_path, invoice_path, user_id, store_id, store)
 
     return UploadResponse(
         job_id=job_id,
@@ -162,6 +238,9 @@ async def upload_files(
         file_kind=file_kind,
         csv_filename=csv_filename,
         invoice_filename=invoice_filename,
+        user_id=user_id,
+        store_id=store_id,
+        store_name=store_name,
         message="Pipeline dang chay. Dung job_id de lay ket qua tai cac endpoint 2-4.",
     )
 
