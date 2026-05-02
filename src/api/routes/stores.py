@@ -86,6 +86,7 @@ async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
         "id": str(store["_id"]),
         "store_name": store.get("store_name"),
         "store_code": store.get("store_code"),
+        "user_id": str(store["user_id"]) if isinstance(store.get("user_id"), ObjectId) else None,
         "tax_code": store.get("tax_code"),
         "business_type": store.get("business_type"),
         "platform": {
@@ -101,10 +102,16 @@ async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/stores", response_model=StoresResponse)
-async def list_stores(limit: int = Query(50, ge=1, le=200)):
+async def list_stores(
+    limit: int = Query(50, ge=1, le=200),
+    user_id: str | None = Query(None),
+):
     db = get_database()
+    query: dict[str, Any] = {}
+    if user_id:
+        query["user_id"] = _object_id(user_id, "user_id")
     try:
-        docs = await db.stores.find({}).sort("created_at", -1).limit(limit).to_list(length=limit)
+        docs = await db.stores.find(query).sort("created_at", -1).limit(limit).to_list(length=limit)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
@@ -139,12 +146,16 @@ async def create_store(payload: CreateStoreRequest):
                 "is_active": True,
             }
 
-        duplicate = await db.stores.find_one({"store_code": payload.store_code.strip()})
+        owner_id = _object_id(payload.user_id, "user_id")
+        duplicate = await db.stores.find_one({
+            "store_code": payload.store_code.strip(),
+            "user_id": owner_id,
+        })
         if duplicate:
             raise HTTPException(status_code=409, detail="Mã shop đã tồn tại.")
 
         doc = {
-            "user_id": _object_id(payload.user_id, "user_id"),
+            "user_id": owner_id,
             "platform_id": platform["_id"],
             "platform": {
                 "code": platform_code,
