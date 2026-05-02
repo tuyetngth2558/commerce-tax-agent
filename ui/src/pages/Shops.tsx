@@ -114,7 +114,7 @@ export default function Shops({ currentUser }: ShopsProps) {
           <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Quản lý Cửa hàng
           </h1>
-          <p className="text-sm text-outline sm:text-base">
+          <p className="text-sm leading-relaxed text-outline">
             Quản lý các thực thể xuyên biên giới và vai trò truy cập của nhóm.
           </p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
