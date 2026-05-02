@@ -64,11 +64,10 @@ export default function YearEnd({ currentUser }: YearEndProps) {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Bộ Hồ sơ Tuân thủ Cuối năm
+            Tổng quan thuế cuối năm
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-outline">
-            Tổng hợp KPI, danh mục hồ sơ và mức sẵn sàng kiểm toán theo thiết kế
-            Scaify.
+            Tổng hợp doanh thu, thuế đã khấu trừ và mức sẵn sàng kiểm toán theo dữ liệu MongoDB.
           </p>
         </div>
         <Badge>{summary?.year ? `Năm Tài chính ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
