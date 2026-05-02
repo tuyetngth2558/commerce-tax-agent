@@ -22,7 +22,7 @@ export const NAV_ITEMS = [
   { id: 'compliance', label: 'Điểm Tuân thủ', icon: ShieldCheck },
   { id: 'reports', label: 'Báo cáo Tháng', icon: FileText },
   { id: 'audit', label: 'Nhật ký Kiểm toán', icon: ListOrdered },
-  { id: 'yearend', label: 'Hồ sơ Cuối năm', icon: Package },
+  { id: 'yearend', label: 'Tổng quan thuế cuối năm', icon: Package },
 ];
 
 interface SidebarProps {
