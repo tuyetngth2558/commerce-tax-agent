@@ -100,8 +100,8 @@ Trích xuất toàn bộ thông tin từ hóa đơn / chứng từ và trả v�
   ],
   "subtotal":    <tổng trước thuế VND dạng số nguyên>,
   "vat_rate":    <thuế suất GTGT dạng số thập phân, vd 0.10>,
-  "vat_amount":  <tiền thuế GTGT VND dạng số nguyên>,
-  "pit_amount":  <tiền thuế TNCN VND dạng số nguyên nếu có>,
+  "vat_amount":  <CHỈ tiền thuế GTGT/VAT: nhãn "Thuế GTGT", "VAT", "Tiền thuế GTGT" — KHÔNG ghi số thuế TNCN vào đây>,
+  "pit_amount":  <CHỈ tiền thuế TNCN/khấu trừ TNC: nhãn "Thuế TNCN", "TNC", "Thuế thu nhập cá nhân", "Thu nhập cá nhân từ TMĐT" — KHÔNG ghi số thuế GTGT vào đây>,
   "total_tax":   <tổng thuế đã khấu trừ VND dạng số nguyên>,
   "total":       <tổng cộng VND dạng số nguyên>,
   "currency":    "VND"
@@ -109,6 +109,7 @@ Trích xuất toàn bộ thông tin từ hóa đơn / chứng từ và trả v�
 
 Quy tắc:
 - Mọi số tiền phải là số nguyên (bỏ dấu phẩy, bỏ chữ "VND").
+- Trên chứng từ khấu trừ TMĐT, thường có HAI dòng thuế riêng: GTGT (thường lớn hơn hoặc bằng ~2× TNCN nếu cùng cơ sở) và TNCN — phải gán đúng trường JSON, không đảo vat_amount với pit_amount.
 - Trường nào không có trong tài liệu thì để null.
 - Trả về JSON thuần, KHÔNG dùng code fence, KHÔNG giải thích.\
 """
@@ -330,6 +331,25 @@ def _as_num_or_na(v):
     return int(n) if float(n).is_integer() else round(n, 2)
 
 
+def _maybe_unswap_vlm_gtgt_tncn(
+    v: Optional[float], p: Optional[float]
+) -> tuple[Optional[float], Optional[float]]:
+    """
+    VLM đôi khi đảo hai cột thuế trên chứng từ khấu trừ (dòng TNCN đi trước dòng GTGT).
+    Với cùng cơ sở chịu thuế TMĐT, tiền GTGT khấu trừ gần như luôn >= tiền TNCN (tỷ lệ tối thiểu ~2:1 theo bảng suất phổ biến).
+    Nếu pit > vat * 1.35 thì coi như đã đảo và hoán đổi trước khi đưa vào tax agent.
+    """
+    if v is None or p is None or v <= 0 or p <= 0:
+        return v, p
+    if p > v * 1.35:
+        logger.info(
+            "[OCRAgent] Hoán GTGT/TNCN: pit (%.0f) > vat (%.0f)*1.35 — có thể VLM đảo cột.",
+            p, v,
+        )
+        return p, v
+    return v, p
+
+
 def _normalize_pdf_output(ext: dict, state: OCRAgentState, errors: list[str]) -> dict:
     """
     Chuẩn hóa output OCR theo schema PDF trong field.md.
@@ -340,8 +360,15 @@ def _normalize_pdf_output(ext: dict, state: OCRAgentState, errors: list[str]) ->
     symbol = _n_a(ext.get("symbol") or ext.get("invoice_symbol"))
     document_no = _n_a(ext.get("document_no") or ext.get("invoice_number"))
     revenue = _as_num_or_na(ext.get("revenue") or ext.get("subtotal"))
-    vat_tax = _as_num_or_na(ext.get("vat_tax") or ext.get("vat_amount"))
-    pit_tax = _as_num_or_na(ext.get("pit_tax") or ext.get("pit_amount"))
+    raw_vat = _to_float(ext.get("vat_tax"))
+    if raw_vat is None:
+        raw_vat = _to_float(ext.get("vat_amount"))
+    raw_pit = _to_float(ext.get("pit_tax"))
+    if raw_pit is None:
+        raw_pit = _to_float(ext.get("pit_amount"))
+    raw_vat, raw_pit = _maybe_unswap_vlm_gtgt_tncn(raw_vat, raw_pit)
+    vat_tax = _as_num_or_na(raw_vat)
+    pit_tax = _as_num_or_na(raw_pit)
     total_tax = _as_num_or_na(ext.get("total_tax"))
     page_count = len(state.get("pages_b64") or [])
 

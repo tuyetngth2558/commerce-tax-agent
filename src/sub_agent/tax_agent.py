@@ -202,7 +202,9 @@ def _extract_ocr_inputs(state: AgentState) -> dict:
             continue
         data = result.get("data", {})
         out["tax_withheld_gtgt"] = _safe_float(data.get("vat_tax") or data.get("vat_amount"), 0.0)
-        out["tax_withheld_tncn"] = _safe_float(data.get("pit_tax"), 0.0)
+        out["tax_withheld_tncn"] = _safe_float(
+            data.get("pit_tax") or data.get("pit_amount"), 0.0
+        )
         out["revenue_extracted"] = _safe_float(data.get("revenue") or data.get("subtotal"), 0.0)
         out["total_amount"]      = _safe_float(data.get("total"), 0.0)
         out["confidence"]        = data.get("confidence") if isinstance(data.get("confidence"), dict) else {}
