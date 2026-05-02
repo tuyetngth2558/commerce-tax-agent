@@ -148,29 +148,29 @@ export default function History({ currentUser }: HistoryProps) {
         </div>
       </div>
 
-      <div className="relative flex flex-col gap-6 overflow-hidden rounded-2xl border border-outline-variant border-l-8 border-l-primary bg-white p-6 sm:flex-row sm:items-start sm:gap-8 sm:p-8">
-        <div className="pointer-events-none absolute right-0 top-0 p-8 opacity-5 transition-all duration-700 group-hover:scale-110">
-          <Brain size={120} className="text-primary" />
+      <div className="relative flex flex-col gap-4 overflow-hidden rounded-xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 sm:flex-row sm:items-start sm:p-5">
+        <div className="pointer-events-none absolute right-0 top-0 p-5 opacity-5 transition-all duration-700 group-hover:scale-110">
+          <Brain size={82} className="text-primary" />
         </div>
-        <div className="relative z-10 rounded-2xl bg-primary/10 p-4 text-primary">
-          <Brain size={32} />
+        <div className="relative z-10 rounded-xl bg-primary/10 p-3 text-primary">
+          <Brain size={22} />
         </div>
         <div className="relative z-10 flex-1">
-          <h4 className="mb-2 font-display text-lg font-bold text-primary">
+          <h4 className="mb-1.5 font-display text-base font-bold text-primary">
             Gợi ý
           </h4>
-          <p className="mb-6 max-w-2xl text-sm leading-relaxed text-outline">
+          <p className="mb-3 max-w-2xl text-xs leading-relaxed text-outline sm:text-sm">
             Sau mỗi lần tải lên thành công, mở <strong className="text-on-surface">Điểm Tuân thủ</strong> hoặc{' '}
             <strong className="text-on-surface">Báo cáo Tháng</strong> để xem thuế và cảnh báo từ phiên mới nhất.
           </p>
           <button
             type="button"
-            className="group/btn flex items-center gap-2 font-display text-xs font-black uppercase tracking-[0.25em] text-primary"
+            className="group/btn flex items-center gap-2 font-display text-[11px] font-black uppercase tracking-[0.2em] text-primary"
             onClick={() => void refetch()}
           >
             Làm mới danh sách
             <ArrowRight
-              size={18}
+              size={16}
               className="transition-transform group-hover/btn:translate-x-2"
             />
           </button>
