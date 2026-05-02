@@ -17,16 +17,16 @@ export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [activePage, setActivePage] = useState('home');
+  const [authPage, setAuthPage] = useState<'login' | 'register'>('login');
 
   if (!isLoggedIn) {
-    if (authView === 'register') {
+    if (authPage === 'register') {
       return (
         <Register
-          onBackToLogin={() => setAuthView('login')}
+          onBackToLogin={() => setAuthPage('login')}
           onRegistered={(user) => {
             setCurrentUser(user);
             setIsLoggedIn(true);
-            setAuthView('login');
           }}
         />
       );
@@ -37,7 +37,7 @@ export default function App() {
           setCurrentUser(user);
           setIsLoggedIn(true);
         }}
-        onRegisterClick={() => setAuthView('register')}
+        onRegisterClick={() => setAuthPage('register')}
       />
     );
   }
@@ -90,12 +90,11 @@ export default function App() {
     <DashboardLayout
       activeId={activePage}
       onNavigate={setActivePage}
-      onLogout={() => {
-        setIsLoggedIn(false);
-        setCurrentUser(null);
-        setAuthView('login');
-      }}
       currentUser={currentUser}
+      onLogout={() => {
+        setCurrentUser(null);
+        setIsLoggedIn(false);
+      }}
     >
       {renderContent()}
     </DashboardLayout>

@@ -50,7 +50,7 @@ Success and Error states use slightly desaturated tones to remain professional w
 
 ## 3. Typography
 
-The design system utilizes **Inter** for all interface levels to ensure exceptional legibility across digital screens. Given the complexity of tax terminology in Vietnamese, typography settings prioritize vertical rhythm.
+The design system utilizes **Noto Sans** for all interface levels to ensure exceptional legibility across digital screens. Given the complexity of tax terminology in Vietnamese, typography settings prioritize vertical rhythm.
 
 - **Vietnamese Support:** Special attention is paid to line-heights to ensure that Vietnamese diacritics do not collide, especially in multi-line labels or data tables.
 - **Hierarchy:** Headlines use a tighter letter-spacing and heavier weights to establish a clear structural anchor. Body text uses a generous line-height (1.5x - 1.6x) to facilitate the reading of long-form tax regulations or instructions.
@@ -60,13 +60,13 @@ The design system utilizes **Inter** for all interface levels to ensure exceptio
 
 | Role       | Font Family | Font Size | Font Weight | Line Height | Letter Spacing |
 | :--------- | :---------- | :-------- | :---------- | :---------- | :------------- |
-| **h1**     | Inter       | 40px      | 700 (Bold)  | 1.2         | -0.02em        |
-| **h2**     | Inter       | 32px      | 600 (Semibold)| 1.25        | -0.01em        |
-| **h3**     | Inter       | 24px      | 600 (Semibold)| 1.3         | -              |
-| **body-lg**| Inter       | 18px      | 400 (Regular) | 1.6         | -              |
-| **body-md**| Inter       | 16px      | 400 (Regular) | 1.5         | -              |
-| **label-md**| Inter      | 14px      | 500 (Medium)  | 1.4         | 0.01em         |
-| **caption**| Inter       | 12px      | 400 (Regular) | 1.4         | -              |
+| **h1**     | Noto Sans   | 40px      | 700 (Bold)  | 1.2         | -0.02em        |
+| **h2**     | Noto Sans   | 32px      | 600 (Semibold)| 1.25        | -0.01em        |
+| **h3**     | Noto Sans   | 24px      | 600 (Semibold)| 1.3         | -              |
+| **body-lg**| Noto Sans   | 18px      | 400 (Regular) | 1.6         | -              |
+| **body-md**| Noto Sans   | 16px      | 400 (Regular) | 1.5         | -              |
+| **label-md**| Noto Sans  | 14px      | 500 (Medium)  | 1.4         | 0.01em         |
+| **caption**| Noto Sans   | 12px      | 400 (Regular) | 1.4         | -              |
 
 ## 4. Elevation & Depth
 

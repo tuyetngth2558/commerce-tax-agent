@@ -1,16 +1,17 @@
 import type {
   AuditLogsResponse,
-  AuthUser,
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
   CreateStorePayload,
-  CreateStoreResponse,
+  DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
   JobsListResponse,
   LoginPayload,
   RegisterPayload,
+  RegisterResponse,
+  StoreResponse,
   StoresResponse,
   TaxResponse,
   UploadResponse,
@@ -51,8 +52,53 @@ export async function getHealth(): Promise<{ status: string; service?: string }>
   return apiFetch('/api/health');
 }
 
+export async function getDatabaseHealth(): Promise<DatabaseHealthResponse> {
+  return apiFetch('/api/db/health');
+}
+
 export async function getJobs(): Promise<JobsListResponse> {
   return apiFetch('/api/jobs');
+}
+
+export async function getStores(): Promise<StoresResponse> {
+  return apiFetch('/api/stores');
+}
+
+export async function createStore(body: CreateStorePayload): Promise<StoreResponse> {
+  return apiFetch('/api/stores', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getAuditLogs(): Promise<AuditLogsResponse> {
+  return apiFetch('/api/audit-logs');
+}
+
+export async function getComplianceSummary(): Promise<ComplianceSummaryResponse> {
+  return apiFetch('/api/compliance/summary');
+}
+
+export async function getYearEndSummary(year?: number): Promise<YearEndSummaryResponse> {
+  const query = typeof year === 'number' ? `?year=${encodeURIComponent(year)}` : '';
+  return apiFetch(`/api/year-end/summary${query}`);
+}
+
+export async function registerUser(body: RegisterPayload): Promise<RegisterResponse> {
+  return apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function loginUser(body: LoginPayload): Promise<RegisterResponse> {
+  return apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 export async function uploadFile(file: File): Promise<UploadResponse> {
