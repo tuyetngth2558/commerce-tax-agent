@@ -48,8 +48,8 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     ? latest.calculation_detail as Record<string, unknown>
     : {};
   const alerts = Array.isArray(detail.alerts) ? detail.alerts as Array<{ code?: string; level?: string; message?: string }> : [];
-  const totalRevenue = Number(latest.total_revenue ?? 0) || 0;
-  const payableTax = Number(latest.payable_tax ?? 0) || 0;
+  const totalRevenue = Number(summary?.total_revenue ?? latest.total_revenue ?? 0) || 0;
+  const payableTax = Number(summary?.payable_tax ?? latest.payable_tax ?? 0) || 0;
   const hasDbTax = Boolean(summary?.has_data);
 
   const syncRows: { label: string; status: SyncStatus }[] = [
@@ -58,11 +58,11 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       status: apiOk === null ? 'processing' : apiOk ? 'synced' : 'error',
     },
     {
-      label: 'Cửa hàng trong MongoDB',
+      label: 'Cửa hàng',
       status: stores.length > 0 ? 'synced' : 'processing',
     },
     {
-      label: 'Dữ liệu thuế trong MongoDB',
+      label: 'Dữ liệu thuế',
       status: hasDbTax ? 'synced' : 'processing',
     },
   ];
@@ -92,7 +92,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
             </p>
             {hasDbTax && (
               <p className="mt-3 text-xs text-outline sm:text-sm">
-                <span className="font-semibold text-on-surface">Bản ghi thuế mới nhất:</span>{' '}
+                <span className="font-semibold text-on-surface">Tổng các shop:</span>{' '}
                 Doanh thu {formatVnd(totalRevenue)} - Thuế phải nộp {formatVnd(payableTax)}
               </p>
             )}
@@ -213,56 +213,56 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       </section>
 
       <section>
-        <h2 className="mb-5 font-display text-xl font-bold sm:mb-6">Trạng thái dữ liệu DB</h2>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <motion.div className="flex h-full flex-col rounded-3xl border border-outline-variant bg-white p-6 shadow-sm sm:p-8">
-            <div className="mb-6 flex items-center justify-between sm:mb-8">
-              <h4 className="font-display text-lg font-bold text-primary">Đồng bộ hệ thống</h4>
-              <RefreshCcw className="size-5 text-outline" />
+        <h2 className="mb-4 font-display text-lg font-bold sm:mb-5">Trạng thái dữ liệu DB</h2>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <motion.div className="flex h-full flex-col rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-4 flex items-center justify-between sm:mb-5">
+              <h4 className="font-display text-base font-bold text-primary">Đồng bộ hệ thống</h4>
+              <RefreshCcw className="size-4 text-outline" />
             </div>
-            <div className="flex flex-1 flex-col gap-3">
+            <div className="flex flex-1 flex-col gap-2.5">
               {syncRows.map((row) => (
-                <div key={row.label} className="flex items-center justify-between rounded-2xl border border-outline-variant/30 bg-surface p-4">
-                  <span className="text-sm font-medium">{row.label}</span>
+                <div key={row.label} className="flex items-center justify-between rounded-xl border border-outline-variant/30 bg-surface px-3 py-2.5">
+                  <span className="text-xs font-medium sm:text-sm">{row.label}</span>
                   <StatusBadge status={row.status} />
                 </div>
               ))}
             </div>
           </motion.div>
 
-          <motion.div className="relative overflow-hidden rounded-3xl border border-outline-variant border-l-8 border-l-primary bg-white p-6 shadow-sm sm:col-span-2 sm:p-8">
+          <motion.div className="relative overflow-hidden rounded-2xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 shadow-sm sm:col-span-2 sm:p-5">
             <div className="relative z-10 flex h-full flex-col">
-              <h4 className="mb-6 flex items-center gap-2 font-display text-lg font-bold text-primary sm:mb-8">
-                <div className="rounded-lg bg-primary/10 p-2">
-                  <Info size={20} className="text-primary" />
+              <h4 className="mb-4 flex items-center gap-2 font-display text-base font-bold text-primary sm:mb-5">
+                <div className="rounded-lg bg-primary/10 p-1.5">
+                  <Info size={17} className="text-primary" />
                 </div>
                 Cảnh báo từ MongoDB
               </h4>
 
-              <div className="flex flex-1 flex-col gap-5 sm:gap-6">
+              <div className="flex flex-1 flex-col gap-2.5 sm:gap-4">
                 {alerts.length > 0 ? (
                   alerts.slice(0, 3).map((alert) => (
-                    <div key={`${alert.code}-${alert.message}`} className="flex gap-4 rounded-2xl border border-outline-variant/30 p-4">
-                      <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-red-100 text-red-600">
-                        <AlertTriangle size={24} />
+                    <div key={`${alert.code}-${alert.message}`} className="flex gap-3 rounded-xl border border-outline-variant/30 p-3">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
+                        <AlertTriangle size={20} />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-mono text-[10px] font-bold text-outline">{alert.code ?? 'ALERT'}</p>
-                        <p className="text-sm font-semibold leading-relaxed text-on-surface">{alert.message ?? 'Cảnh báo từ DB'}</p>
-                        <p className="mt-1 text-xs font-bold uppercase text-outline">{alert.level ?? 'N/A'}</p>
+                        <p className="font-mono text-[9px] font-bold text-outline">{alert.code ?? 'ALERT'}</p>
+                        <p className="text-xs font-semibold leading-relaxed text-on-surface sm:text-sm">{alert.message ?? 'Cảnh báo từ DB'}</p>
+                        <p className="mt-1 text-[11px] font-bold uppercase text-outline">{alert.level ?? 'N/A'}</p>
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="flex gap-4 rounded-2xl border border-dashed border-outline-variant/60 p-4">
-                    <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface-container text-outline">
-                      <Info size={24} />
+                  <div className="flex gap-3 rounded-xl border border-dashed border-outline-variant/60 p-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-container text-outline">
+                      <Info size={20} />
                     </div>
                     <div>
-                      <p className="font-bold text-on-surface">
+                      <p className="text-sm font-bold text-on-surface">
                         {hasDbTax ? 'Chưa có cảnh báo trong bản ghi DB mới nhất' : 'Chưa có dữ liệu thuế trong MongoDB'}
                       </p>
-                      <p className="mt-1 text-sm leading-relaxed text-outline">
+                      <p className="mt-1 text-xs leading-relaxed text-outline sm:text-sm">
                         Upload file và đợi backend lưu kết quả vào MongoDB để hiển thị tại đây.
                       </p>
                     </div>
