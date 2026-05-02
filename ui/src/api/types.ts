@@ -193,3 +193,110 @@ export type CorrectionResponse = {
     review_value: number;
   };
 };
+
+export type AuthUser = {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  role?: 'admin' | 'user' | string;
+};
+
+export type LoginPayload = {
+  identifier: string;
+  password: string;
+};
+
+export type RegisterPayload = {
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  password: string;
+};
+
+export type StoreSummary = {
+  id: string;
+  user_id?: string | null;
+  store_name: string;
+  store_code: string;
+  tax_code?: string | null;
+  business_type?: 'individual' | 'company' | string;
+  platform: {
+    code?: string | null;
+    name?: string | null;
+  };
+  latest_period?: string | null;
+  latest_report?: {
+    net_revenue?: number | null;
+  } | null;
+};
+
+export type StoresResponse = {
+  stores: StoreSummary[];
+};
+
+export type CreateStorePayload = {
+  user_id?: string | null;
+  platform_code: string;
+  platform_name: string;
+  store_name: string;
+  store_code: string;
+  tax_code?: string | null;
+  business_type?: 'individual' | 'company' | string;
+};
+
+export type CreateStoreResponse = {
+  message?: string;
+  store: StoreSummary;
+};
+
+export type AuditLogSummary = {
+  id: string;
+  actor_name?: string | null;
+  actor_email?: string | null;
+  action?: string | null;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  old_value?: Record<string, unknown> | null;
+  new_value?: Record<string, unknown> | null;
+  created_at?: string | null;
+};
+
+export type AuditLogsResponse = {
+  audit_logs: AuditLogSummary[];
+};
+
+export type ComplianceMetric = {
+  label: string;
+  value: number;
+};
+
+export type ComplianceSummaryResponse = {
+  has_data: boolean;
+  score: number;
+  metrics: ComplianceMetric[];
+};
+
+export type YearEndChecklistItem = {
+  title: string;
+  sub: string;
+  meta: string;
+  done: boolean;
+};
+
+export type YearEndLatestDocument = {
+  document_number?: string | null;
+  pdf_url?: string | null;
+};
+
+export type YearEndSummaryResponse = {
+  has_data: boolean;
+  year?: number | null;
+  total_revenue: number;
+  deducted_tax_amount: number;
+  completed_reports: number;
+  total_reports: number;
+  readiness_score: number;
+  checklist: YearEndChecklistItem[];
+  latest_document?: YearEndLatestDocument | null;
+};

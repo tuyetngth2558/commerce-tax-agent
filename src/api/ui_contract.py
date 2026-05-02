@@ -39,13 +39,13 @@ def build_dashboard_payload(
 
     if risk_level == "WARNING":
         status_tone = "danger"
-        status_text = "Can xac nhan du lieu OCR"
+        status_text = "Cần xác nhận dữ liệu OCR"
     elif risk_level == "CONFIRM":
         status_tone = "warning"
-        status_text = "Can doi soat truoc khi chot"
+        status_text = "Cần đối soát trước khi chốt"
     else:
         status_tone = "success"
-        status_text = "Du lieu da san sang"
+        status_text = "Dữ liệu đã sẵn sàng"
 
     return {
         "risk_level": risk_level,
@@ -68,13 +68,13 @@ def build_legal_basis(tax_result: dict[str, Any] | None) -> list[str]:
     industry = str(tr.get("industry", "other"))
 
     basis = [
-        "Nguong doanh thu nam 500.000.000 VND duoc theo doi tren doanh thu quy doi nam.",
-        "Thue preview duoc tinh tren doanh thu thuan sau phi san va hoan tra, co tru phan da khau tru neu co.",
+        "Ngưỡng doanh thu năm 500.000.000 VND được theo dõi trên doanh thu quy đổi năm.",
+        "Thuế preview được tính trên doanh thu thuần sau phí sàn và hoàn trả, có trừ phần đã khấu trừ nếu có.",
     ]
     if gtgt_rate > 0 or tncn_rate > 0:
-        basis.insert(1, f"Nhom nganh {industry} ap dung GTGT {gtgt_rate:.0f}% va TNCN {tncn_rate:.1f}%.")
+        basis.insert(1, f"Nhóm ngành {industry} áp dụng GTGT {gtgt_rate:.0f}% và TNCN {tncn_rate:.1f}%.")
     else:
-        basis.insert(1, "Ty le GTGT/TNCN duoc ap theo nhom nganh kinh doanh ma he thong xac dinh.")
+        basis.insert(1, "Tỷ lệ GTGT/TNCN được áp theo nhóm ngành kinh doanh mà hệ thống xác định.")
     return basis
 
 
@@ -97,7 +97,7 @@ def build_confirmation_message(
             if isinstance(conclusion, str) and conclusion.strip():
                 return conclusion
 
-    return "He thong da phan tich du lieu va san sang giai thich cac canh bao hien tai."
+    return "Hệ thống đã phân tích dữ liệu và sẵn sàng giải thích các cảnh báo hiện tại."
 
 
 def build_data_tags(

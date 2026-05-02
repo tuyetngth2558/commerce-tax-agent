@@ -353,10 +353,10 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
     )
 
     law_explain = (
-        "Theo logic MVP trong tax.md: ho kinh doanh duoc theo doi nguong doanh thu nam 500 trieu VND; "
-        "khi vuot nguong thi canh bao nghia vu thue duoc kich hoat. "
-        "Thue preview duoc tinh tren doanh thu thuan (revenue_raw - platform_fees - refunds) "
-        "voi ty le GTGT/TNCN theo nhom nganh, co offset phan da khau tru neu co."
+        "hộ kinh doanh được theo dõi ngưỡng doanh thu nam 500 triệu VND; "
+        "khi vượt ngưỡng thì cảnh báo nghiệp vụ thuế được kích hoạt. "
+        "Thuế preview được tính trên doanh thu thuần (revenue_raw - platform_fees - refunds) "
+        "với tỷ lệ GTGT/TNCN theo nhóm ngành, có offset phần đã khấu trừ nếu có."
     )
 
     return {

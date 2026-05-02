@@ -81,6 +81,8 @@ export default function UploadReviewPanel({ jobId, busy, onExplain }: Props) {
 
   const csv = ex?.csv_result as Record<string, unknown> | undefined;
   const ocr = ex?.ocr_result as Record<string, unknown> | undefined;
+  const industry =
+    typeof csv?.industry === 'string' && csv.industry !== 'N/A' ? csv.industry : '—';
   const revenueCsv = num(csv?.revenue_raw);
   const feesCsv = num(csv?.platform_fees);
   const refundsCsv = num(csv?.refunds);
@@ -136,6 +138,10 @@ export default function UploadReviewPanel({ jobId, busy, onExplain }: Props) {
           </div>
           {csv ? (
             <ul className="space-y-2 text-sm">
+              <li className="flex justify-between gap-2">
+                <span className="text-outline">Ngành hàng</span>
+                <span className="font-mono">{industry}</span>
+              </li>
               <li className="flex justify-between gap-2">
                 <span className="text-outline">Doanh thu gộp</span>
                 <span className="font-mono font-semibold text-on-surface">{formatVnd(revenueCsv)}</span>

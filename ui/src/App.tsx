@@ -13,6 +13,7 @@ import YearEnd from './pages/YearEnd';
 import type { AuthUser } from './api/types';
 
 export default function App() {
+  const [authView, setAuthView] = useState<'login' | 'register'>('login');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [activePage, setActivePage] = useState('home');
