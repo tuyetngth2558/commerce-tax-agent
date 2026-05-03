@@ -32,20 +32,24 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers as Record<string, string>),
     },
   });
+  const raw = await res.text();
+
   if (!res.ok) {
     let detail = res.statusText;
     try {
-      const j = await res.json();
+      const j = JSON.parse(raw) as { detail?: unknown };
       if (typeof j?.detail === 'string') detail = j.detail;
       else if (Array.isArray(j?.detail))
         detail = j.detail.map((x: { msg?: string }) => x.msg).join(', ');
     } catch {
-      /* ignore */
+      const t = raw.trim();
+      if (t) detail = t.slice(0, 500);
     }
     throw new Error(detail || `HTTP ${res.status}`);
   }
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+
+  if (res.status === 204 || !raw.trim()) return undefined as T;
+  return JSON.parse(raw) as T;
 }
 
 export async function getHealth(): Promise<{ status: string; service?: string }> {
