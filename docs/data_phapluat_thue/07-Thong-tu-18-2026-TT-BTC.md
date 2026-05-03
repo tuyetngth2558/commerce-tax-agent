@@ -1,20 +1,7 @@
 ﻿## 7) Thông tư 18/2026/TT-BTC
 - URL: https://thuvienphapluat.vn/van-ban/Doanh-nghiep/Thong-tu-18-2026-TT-BTC-ho-so-thu-tuc-quan-ly-thue-ho-kinh-doanh-ca-nhan-kinh-doanh-684668.aspx
-- Nội dung:
 
-MỤC LỤC VĂN BẢN
-
-In mục lục
-
-BỘ TÀI CHÍNH -------
-
-CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ---------------
-
-Số: 18/2026/TT-BTC
-
-Hà Nội, ngày 05 tháng 3 năm 2026
-
-# THÔNG TƯ QUY ĐỊNH VỀ HỒ SƠ, THỦ TỤC QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
+# THÔNG TƯ QUY ĐỊNH VỀ HỒ SƠ, THỦ TỤC QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH - Số: 18/2026/TT-BTC - Hà Nội, ngày 05 tháng 3 năm 2026
 
 Căn cứ Luật Quản lý thuế số 108/2025/QH15;
 
