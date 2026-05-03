@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Calendar, Download, Filter, Layers, Printer, ShieldAlert, User } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { getAuditLogs } from '../api/client';
-import type { AuditLogSummary } from '../api/types';
+import type { AuditLogSummary, AuthUser } from '../api/types';
 import {
   Table,
   TableBody,
@@ -13,14 +13,28 @@ import {
   TableRow,
 } from '../components/ui/Table';
 
-export default function AuditLog() {
+type AuditLogProps = {
+  currentUser?: AuthUser | null;
+};
+
+export default function AuditLog({ currentUser }: AuditLogProps) {
   const [logs, setLogs] = useState<AuditLogSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void getAuditLogs()
+    setLoading(true);
+    setError(null);
+    if (!currentUser?.id) {
+      setLogs([]);
+      setLoading(false);
+      return () => {
+        alive = false;
+      };
+    }
+
+    void getAuditLogs(currentUser.id)
       .then((data) => {
         if (alive) setLogs(data.audit_logs);
       })
@@ -33,7 +47,7 @@ export default function AuditLog() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [currentUser?.id]);
 
   const entries = logs.map((log) => ({
     id: log.id,
