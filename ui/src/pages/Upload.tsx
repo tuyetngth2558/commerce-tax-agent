@@ -11,6 +11,7 @@ import {
   Check,
   Calendar,
   HardDrive,
+  Trash2,
 } from 'lucide-react';
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -195,6 +196,18 @@ export default function UploadData({ currentUser }: UploadDataProps) {
     e.target.value = '';
   };
 
+  const removeStagedCsv = (file: File) => {
+    setStagedCsvs((current) =>
+      current.filter((item) => item !== file)
+    );
+  };
+
+  const removeStagedInvoice = (file: File) => {
+    setStagedInvoices((current) =>
+      current.filter((item) => item !== file)
+    );
+  };
+
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
     const { csvs, invoices } = partitionFiles(e.dataTransfer.files);
@@ -354,19 +367,41 @@ export default function UploadData({ currentUser }: UploadDataProps) {
               </div>
               <ul className="mb-4 space-y-2 text-sm">
                 {stagedCsvs.map((file) => (
-                  <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between rounded-xl bg-surface-container px-3 py-2">
+                  <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container px-3 py-2">
                     <span className="truncate font-medium">{file.name}</span>
-                    <span className="shrink-0 rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                      CSV
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                        CSV
+                      </span>
+                      <button
+                        type="button"
+                        className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-colors hover:bg-red-50"
+                        onClick={() => removeStagedCsv(file)}
+                        disabled={busy}
+                        aria-label={`Xóa ${file.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </li>
                 ))}
                 {stagedInvoices.map((file) => (
-                  <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between rounded-xl bg-surface-container px-3 py-2">
+                  <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container px-3 py-2">
                     <span className="truncate font-medium">{file.name}</span>
-                    <span className="shrink-0 rounded bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">
-                      IMG
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="rounded bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">
+                        IMG
+                      </span>
+                      <button
+                        type="button"
+                        className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-colors hover:bg-red-50"
+                        onClick={() => removeStagedInvoice(file)}
+                        disabled={busy}
+                        aria-label={`Xóa ${file.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
