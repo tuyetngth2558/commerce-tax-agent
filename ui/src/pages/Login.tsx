@@ -1,23 +1,23 @@
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Phone } from 'lucide-react';
+import { Lock, Eye, EyeOff, ArrowRight, Phone, Store, LineChart, ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import Logo from '../components/Logo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { loginUser } from '../api/client';
 import type { AuthUser } from '../api/types';
+import { Link, useNavigate } from 'react-router-dom';
 
 export default function Login({
   onLogin,
-  onRegisterClick,
 }: {
   onLogin: (user: AuthUser) => void;
-  onRegisterClick: () => void;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   return (
     <main className="flex min-h-screen">
@@ -54,6 +54,29 @@ export default function Login({
             <p className="text-white/60 text-sm leading-relaxed">
               Đơn giản hóa việc đối soát dữ liệu và báo cáo tuân thủ hàng tháng cho shop TMĐT của bạn
             </p>
+            <ul className="mt-8 space-y-4 text-left text-sm text-white/85">
+              <li className="flex gap-3">
+                <Store className="mt-0.5 size-5 shrink-0 text-white/70" aria-hidden />
+                <span>
+                  <strong className="text-white">Shop đang quản lý</strong>
+                  <span className="block text-white/65">Ngay sau đăng nhập bạn thấy shop nào đang gắn với tài khoản.</span>
+                </span>
+              </li>
+              <li className="flex gap-3">
+                <LineChart className="mt-0.5 size-5 shrink-0 text-white/70" aria-hidden />
+                <span>
+                  <strong className="text-white">Trạng thái dữ liệu</strong>
+                  <span className="block text-white/65">Doanh thu, thuế ước tính, điểm tuân thủ và cảnh báo trên trang chủ.</span>
+                </span>
+              </li>
+              <li className="flex gap-3">
+                <ListChecks className="mt-0.5 size-5 shrink-0 text-white/70" aria-hidden />
+                <span>
+                  <strong className="text-white">Việc cần làm tiếp theo</strong>
+                  <span className="block text-white/65">Gợi ý rõ: tải dữ liệu, đối soát, xử lý cảnh báo, lưu báo cáo tháng.</span>
+                </span>
+              </li>
+            </ul>
           </div>
 
           <div className="text-[10px] font-display tracking-widest text-white/40">
@@ -64,6 +87,14 @@ export default function Login({
 
       <section className="flex flex-1 flex-col items-center justify-center bg-surface px-6 py-12 lg:px-24">
         <div className="w-full max-w-[400px]">
+            <div className="mb-6">
+              <Link
+                to="/"
+                className="font-display text-xs font-bold tracking-widest text-outline transition-colors hover:text-primary"
+              >
+                ← Về trang giới thiệu
+              </Link>
+            </div>
           <header className="mb-10 text-center lg:text-left">
             <div className="mb-8 flex flex-col items-center justify-center gap-3 lg:hidden">
               <Logo className="mx-auto h-16 w-auto max-w-[200px]" />
@@ -89,6 +120,7 @@ export default function Login({
               try {
                 const user = await loginUser({ identifier, password });
                 onLogin(user);
+                navigate('/app');
               } catch (err) {
                 setError(err instanceof Error ? err.message : 'Không thể đăng nhập.');
               } finally {
@@ -201,13 +233,12 @@ export default function Login({
           <footer className="mt-12 text-center">
             <p className="text-sm text-outline">
               Chưa có tài khoản?{' '}
-              <button
-                type="button"
-                onClick={onRegisterClick}
+              <Link
+                to="/register"
                 className="font-bold text-primary hover:underline"
               >
                 Đăng ký ngay
-              </button>
+              </Link>
             </p>
           </footer>
         </div>
