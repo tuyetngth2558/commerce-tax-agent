@@ -14,29 +14,27 @@ Luật số: 48/2024/QH15
 
 Hà Nội, ngày 26 tháng 11 năm 2024
 
-LUẬT
-
-THUẾ GIÁ TRỊ GIA TĂNG
+# LUẬT THUẾ GIÁ TRỊ GIA TĂNG
 
 Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam;
 
 Quốc hội ban hành Luật Thuế giá trị gia tăng.
 
-# Chương I. NHỮNG QUY ĐỊNH CHUNG
+## Chương I. NHỮNG QUY ĐỊNH CHUNG
 
-### Điều 1. Phạm vi điều chỉnh
+#### Điều 1. Phạm vi điều chỉnh
 
 Luật này quy định về đối tượng chịu thuế, đối tượng không chịu thuế, người nộp thuế, căn cứ và phương pháp tính thuế, khấu trừ và hoàn thuế giá trị gia tăng.
 
-### Điều 2. Thuế giá trị gia tăng
+#### Điều 2. Thuế giá trị gia tăng
 
 Thuế giá trị gia tăng là thuế tính trên giá trị tăng thêm của hàng hóa, dịch vụ phát sinh trong quá trình từ sản xuất, lưu thông đến tiêu dùng.
 
-### Điều 3. Đối tượng chịu thuế
+#### Điều 3. Đối tượng chịu thuế
 
 Hàng hóa, dịch vụ sử dụng cho sản xuất, kinh doanh và tiêu dùng ở Việt Nam là đối tượng chịu thuế giá trị gia tăng, trừ các đối tượng quy định tại Điều 5 của Luật này.
 
-### Điều 4. Người nộp thuế
+#### Điều 4. Người nộp thuế
 
 1. Tổ chức, hộ, cá nhân sản xuất, kinh doanh hàng hóa, dịch vụ chịu thuế giá trị gia tăng (sau đây gọi là cơ sở kinh doanh).
 
@@ -50,7 +48,7 @@ Hàng hóa, dịch vụ sử dụng cho sản xuất, kinh doanh và tiêu dùng
 
 6. Chính phủ quy định chi tiết các khoản 1, 4 và 5 Điều này; quy định về người nộp thuế trong trường hợp nhà cung cấp nước ngoài cung cấp dịch vụ cho người mua là tổ chức kinh doanh tại Việt Nam áp dụng phương pháp khấu trừ thuế quy định tại khoản 4 Điều này.
 
-### Điều 5. Đối tượng không chịu thuế
+#### Điều 5. Đối tượng không chịu thuế
 
 1. Sản phẩm cây trồng, rừng trồng, chăn nuôi, thủy sản nuôi trồng, đánh bắt chưa chế biến thành các sản phẩm khác hoặc chỉ qua sơ chế thông thường của tổ chức, cá nhân tự sản xuất, đánh bắt bán ra và ở khâu nhập khẩu.
 
@@ -146,13 +144,13 @@ e) Di vật, cổ vật, bảo vật quốc gia theo quy định của pháp lu�
 
 28. Chính phủ quy định chi tiết Điều này. Bộ trưởng Bộ Tài chính quy định hồ sơ, thủ tục xác định đối tượng không chịu thuế giá trị gia tăng quy định tại Điều này.
 
-# Chương II. CĂN CỨ VÀ PHƯƠNG PHÁP TÍNH THUẾ
+## Chương II. CĂN CỨ VÀ PHƯƠNG PHÁP TÍNH THUẾ
 
-### Điều 6. Căn cứ tính thuế
+#### Điều 6. Căn cứ tính thuế
 
 Căn cứ tính thuế giá trị gia tăng là giá tính thuế và thuế suất.
 
-### Điều 7. Giá tính thuế
+#### Điều 7. Giá tính thuế
 
 1. Giá tính thuế được quy định như sau:
 
@@ -196,7 +194,7 @@ m) Đối với các hoạt động sản xuất, kinh doanh gồm: hoạt độ
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 8. Thời điểm xác định thuế giá trị gia tăng
+#### Điều 8. Thời điểm xác định thuế giá trị gia tăng
 
 1. Thời điểm xác định thuế giá trị gia tăng được quy định như sau:
 
@@ -218,7 +216,7 @@ d) Hoạt động cung cấp điện, hoạt động sản xuất điện, nư�
 
 e) Hoạt động xây dựng, lắp đặt và hoạt động dầu khí.
 
-### Điều 9. Thuế suất
+#### Điều 9. Thuế suất
 
 1. Mức thuế suất 0% áp dụng đối với hàng hóa, dịch vụ sau đây:
 
@@ -268,11 +266,11 @@ Phế phẩm, phụ phẩm, phế liệu được thu hồi để tái chế, s�
 
 6. Chính phủ quy định chi tiết khoản 1 và khoản 2 Điều này. Bộ trưởng Bộ Tài chính quy định hồ sơ, thủ tục áp dụng thuế suất thuế giá trị gia tăng 0% tại khoản 1 Điều này.
 
-### Điều 10. Phương pháp tính thuế
+#### Điều 10. Phương pháp tính thuế
 
 Phương pháp tính thuế giá trị gia tăng gồm phương pháp khấu trừ thuế và phương pháp tính trực tiếp.
 
-### Điều 11. Phương pháp khấu trừ thuế
+#### Điều 11. Phương pháp khấu trừ thuế
 
 1. Phương pháp khấu trừ thuế được quy định như sau:
 
@@ -296,7 +294,7 @@ c) Tổ chức, cá nhân nước ngoài cung cấp hàng hóa, dịch vụ đ�
 
 3. Chính phủ quy định chi tiết Điều này.
 
-### Điều 12. Phương pháp tính trực tiếp
+#### Điều 12. Phương pháp tính trực tiếp
 
 1. Số thuế giá trị gia tăng phải nộp theo phương pháp tính trực tiếp trên giá trị gia tăng bằng giá trị gia tăng nhân với thuế suất thuế giá trị gia tăng áp dụng đối với hoạt động mua, bán, chế tác vàng, bạc, đá quý.
 
@@ -332,9 +330,9 @@ c) Doanh thu để tính thuế giá trị gia tăng là tổng số tiền bán
 
 4. Chính phủ quy định chi tiết khoản 1 Điều này. Bộ trưởng Bộ Tài chính quy định chi tiết nhóm hàng hóa, dịch vụ thuộc đối tượng áp dụng theo tỷ lệ % tại điểm b khoản 2 Điều này.
 
-# Chương III. KHẤU TRỪ, HOÀN THUẾ
+## Chương III. KHẤU TRỪ, HOÀN THUẾ
 
-### Điều 13. Các hành vi bị nghiêm cấm trong khấu trừ, hoàn thuế
+#### Điều 13. Các hành vi bị nghiêm cấm trong khấu trừ, hoàn thuế
 
 1. Mua, cho, bán, tổ chức quảng cáo, môi giới mua, bán hóa đơn.
 
@@ -352,7 +350,7 @@ c) Doanh thu để tính thuế giá trị gia tăng là tổng số tiền bán
 
 8. Thông đồng, bao che; móc nối giữa công chức quản lý thuế, cơ quan quản lý thuế và cơ sở kinh doanh, người nhập khẩu, giữa các cơ sở kinh doanh, người nhập khẩu trong việc sử dụng hóa đơn, chứng từ không hợp pháp, sử dụng không hợp pháp hóa đơn, chứng từ để được khấu trừ thuế, hoàn thuế, chiếm đoạt tiền thuế, trốn thuế giá trị gia tăng.
 
-### Điều 14. Khấu trừ thuế giá trị gia tăng đầu vào
+#### Điều 14. Khấu trừ thuế giá trị gia tăng đầu vào
 
 1. Cơ sở kinh doanh nộp thuế giá trị gia tăng theo phương pháp khấu trừ thuế được khấu trừ thuế giá trị gia tăng đầu vào như sau:
 
@@ -388,7 +386,7 @@ c) Đối với hàng hóa, dịch vụ xuất khẩu, ngoài các điều kiệ
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 15. Hoàn thuế giá trị gia tăng
+#### Điều 15. Hoàn thuế giá trị gia tăng
 
 1. Việc hoàn thuế đối với xuất khẩu được quy định như sau:
 
@@ -446,7 +444,7 @@ Cơ quan thuế phân loại hồ sơ hoàn thuế giá trị gia tăng thuộc 
 
 11. Chính phủ quy định chi tiết Điều này.
 
-### Điều 16. Hóa đơn, chứng từ
+#### Điều 16. Hóa đơn, chứng từ
 
 1. Việc mua bán hàng hóa, dịch vụ phải có hóa đơn, chứng từ theo quy định của pháp luật và các quy định sau đây:
 
@@ -456,9 +454,9 @@ b) Cơ sở kinh doanh áp dụng phương pháp tính trực tiếp sử dụng
 
 2. Đối với các loại tem, vé, thẻ là chứng từ thanh toán in sẵn giá thanh toán thì giá thanh toán tem, vé, thẻ đó đã bao gồm thuế giá trị gia tăng.
 
-# Chương IV. ĐIỀU KHOẢN THI HÀNH
+## Chương IV. ĐIỀU KHOẢN THI HÀNH
 
-### Điều 17. Sửa đổi, bổ sung khoản 1 Điều 3 của Luật Thuế thu nhập cá nhân số 04/2007/QH12 đã được sửa đổi, bổ sung một số điều theo Luật số 26/2012/QH13 và Luật số 71/2014/QH13
+#### Điều 17. Sửa đổi, bổ sung khoản 1 Điều 3 của Luật Thuế thu nhập cá nhân số 04/2007/QH12 đã được sửa đổi, bổ sung một số điều theo Luật số 26/2012/QH13 và Luật số 71/2014/QH13
 
 “1. Thu nhập từ kinh doanh, bao gồm:
 
@@ -468,7 +466,7 @@ b) Thu nhập từ hoạt động hành nghề độc lập của cá nhân có 
 
 Thu nhập từ kinh doanh quy định tại khoản này không bao gồm thu nhập của hộ, cá nhân sản xuất, kinh doanh có doanh thu dưới mức quy định tại khoản 25 Điều 5 của Luật Thuế giá trị gia tăng.”
 
-### Điều 18. Hiệu lực thi hành
+#### Điều 18. Hiệu lực thi hành
 
 1. Luật này có hiệu lực thi hành từ ngày 01 tháng 7 năm 2025, trừ trường hợp quy định tại khoản 2 Điều này.
 
