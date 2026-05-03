@@ -1,7 +1,14 @@
 import { useState } from 'react';
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import DashboardLayout from './layout/DashboardLayout';
+import PublicLayout from './layout/PublicLayout';
+import LandingPage from './pages/public/LandingPage';
+import NewsPage from './pages/public/NewsPage';
+import AboutPage from './pages/public/AboutPage';
+import WelcomeModal from './components/WelcomeModal';
+
 import Home from './pages/Home';
 import Shops from './pages/Shops';
 import Upload from './pages/Upload';
@@ -13,36 +20,26 @@ import YearEnd from './pages/YearEnd';
 import type { AuthUser } from './api/types';
 
 export default function App() {
-  const [authView, setAuthView] = useState<'login' | 'register'>('login');
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [activePage, setActivePage] = useState('home');
-  const [authPage, setAuthPage] = useState<'login' | 'register'>('login');
+  const navigate = useNavigate();
 
-  if (!isLoggedIn) {
-    if (authPage === 'register') {
-      return (
-        <Register
-          onBackToLogin={() => setAuthPage('login')}
-          onRegistered={(user) => {
-            setCurrentUser(user);
-            setIsLoggedIn(true);
-          }}
-        />
-      );
-    }
-    return (
-      <Login
-        onLogin={(user) => {
-          setCurrentUser(user);
-          setIsLoggedIn(true);
-        }}
-        onRegisterClick={() => setAuthPage('register')}
-      />
-    );
-  }
+  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
 
-  const renderContent = () => {
+  const handleLogin = (user: AuthUser) => {
+    setCurrentUser(user);
+    setIsLoggedIn(true);
+    setShowWelcomeModal(true);
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setIsLoggedIn(false);
+    navigate('/');
+  };
+
+  const renderDashboardContent = () => {
     switch (activePage) {
       case 'home':
         return <Home onNavigate={setActivePage} currentUser={currentUser} />;
@@ -70,9 +67,7 @@ export default function App() {
               Đang phát triển
             </h2>
             <p className="text-sm italic text-outline/60">
-              Trang{' '}
-              <strong className="uppercase text-primary/60">{activePage}</strong>{' '}
-              sẽ sớm ra mắt.
+              Trang <strong className="uppercase text-primary/60">{activePage}</strong> sẽ sớm ra mắt.
             </p>
             <button
               type="button"
@@ -87,16 +82,50 @@ export default function App() {
   };
 
   return (
-    <DashboardLayout
-      activeId={activePage}
-      onNavigate={setActivePage}
-      currentUser={currentUser}
-      onLogout={() => {
-        setCurrentUser(null);
-        setIsLoggedIn(false);
-      }}
-    >
-      {renderContent()}
-    </DashboardLayout>
+    <Routes>
+      <Route path="/" element={<PublicLayout />}>
+        <Route index element={<LandingPage />} />
+        <Route path="news" element={<NewsPage />} />
+        <Route path="about" element={<AboutPage />} />
+      </Route>
+
+      <Route
+        path="/login"
+        element={isLoggedIn ? <Navigate to="/app" replace /> : <Login onLogin={handleLogin} />}
+      />
+      
+      <Route
+        path="/register"
+        element={isLoggedIn ? <Navigate to="/app" replace /> : <Register onRegistered={handleLogin} />}
+      />
+
+      <Route
+        path="/app/*"
+        element={
+          isLoggedIn ? (
+            <>
+              <DashboardLayout
+                activeId={activePage}
+                onNavigate={setActivePage}
+                currentUser={currentUser}
+                onLogout={handleLogout}
+              >
+                {renderDashboardContent()}
+              </DashboardLayout>
+              <WelcomeModal 
+                isOpen={showWelcomeModal}
+                onClose={() => setShowWelcomeModal(false)}
+                user={currentUser}
+                onNavigate={setActivePage}
+              />
+            </>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
