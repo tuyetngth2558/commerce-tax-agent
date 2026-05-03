@@ -85,6 +85,20 @@ async def _latest_year(store_ids: list[ObjectId] | None = None) -> int | None:
 async def compliance_summary(user_id: str | None = Query(None)):
     db = get_database()
     try:
+        if not user_id:
+            return {
+                "has_data": False,
+                "score": None,
+                "label": None,
+                "metrics": [],
+                "latest_estimation": None,
+                "alerts_count": 0,
+                "total_revenue": 0,
+                "payable_tax": 0,
+                "deducted_tax_amount": 0,
+                "difference_amount": 0,
+                "trend": [],
+            }
         store_ids = await _store_ids_for_user(user_id)
         query = _with_store_filter({}, store_ids)
         latest = await db.tax_estimations.find_one(query, sort=[("created_at", -1)])
@@ -194,6 +208,19 @@ async def year_end_summary(
 ):
     db = get_database()
     try:
+        if not user_id:
+            return {
+                "has_data": False,
+                "year": None,
+                "total_revenue": 0,
+                "deducted_tax_amount": 0,
+                "payable_tax": 0,
+                "completed_reports": 0,
+                "total_reports": 0,
+                "readiness_score": 0,
+                "checklist": [],
+                "latest_document": None,
+            }
         store_ids = await _store_ids_for_user(user_id)
         target_year = year or await _latest_year(store_ids)
         if target_year is None:
