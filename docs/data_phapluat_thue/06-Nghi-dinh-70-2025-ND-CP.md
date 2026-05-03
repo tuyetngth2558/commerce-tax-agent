@@ -14,9 +14,7 @@ Số: 70/2025/NĐ-CP
 
 Hà Nội, ngày 20 tháng 3 năm 2025
 
-NGHỊ ĐỊNH
-
-SỬA ĐỔI, BỔ SUNG MỘT SỐ ĐIỀU CỦA NGHỊ ĐỊNH SỐ 123/2020/NĐ-CP NGÀY 19 THÁNG 10 NĂM 2020 CỦA CHÍNH PHỦ QUY ĐỊNH VỀ HÓA ĐƠN, CHỨNG TỪ
+# NGHỊ ĐỊNH SỬA ĐỔI, BỔ SUNG MỘT SỐ ĐIỀU CỦA NGHỊ ĐỊNH SỐ 123/2020/NĐ-CP NGÀY 19 THÁNG 10 NĂM 2020 CỦA CHÍNH PHỦ QUY ĐỊNH VỀ HÓA ĐƠN, CHỨNG TỪ
 
 Căn cứ Luật Tổ chức Chính phủ ngày 18 tháng 02 năm 2025;
 
@@ -34,7 +32,7 @@ Theo đề nghị của Bộ trưởng Bộ Tài chính;
 
 Chính phủ ban hành Nghị định sửa đổi, bổ sung một số điều của Nghị định số 123/2020/NĐ-CP ngày 19 tháng 10 năm 2020 của Chính phủ quy định về hóa đơn, chứng từ.
 
-### Điều 1. Sửa đổi, bổ sung một số điều của Nghị định số 123/2020/NĐ-CP ngày 19 tháng 10 năm 2020 của Chính phủ quy định về hóa đơn, chứng từ
+#### Điều 1. Sửa đổi, bổ sung một số điều của Nghị định số 123/2020/NĐ-CP ngày 19 tháng 10 năm 2020 của Chính phủ quy định về hóa đơn, chứng từ
 
 1. Bổ sung điểm e vào khoản 1 Điều 2 như sau:
 
@@ -706,7 +704,7 @@ Cổng thông tin điện tử của Tổng cục Thuế, Tổng cục Hải qua
 
 Trường hợp chứng từ điện tử đã lập sai thì tổ chức khấu trừ thuế thực hiện xử lý chứng từ điện tử đã lập theo nguyên tắc tương tự xử lý hóa đơn điện tử đã lập quy định tại Điều 19 Nghị định này. Thông báo chứng từ đã lập sai theo Mẫu số 04/SS-CTĐT Phụ lục IA ban hành kèm theo Nghị định này.
 
-### Điều 34b. Trách nhiệm của tổ chức, cá nhân khấu trừ thuế thu nhập cá nhân, tổ chức thu thuế, phí, lệ phí khi sử dụng chứng từ điện tử
+#### Điều 34b. Trách nhiệm của tổ chức, cá nhân khấu trừ thuế thu nhập cá nhân, tổ chức thu thuế, phí, lệ phí khi sử dụng chứng từ điện tử
 
 83. Quản lý tên và mật khẩu của các tài khoản đã được cơ quan quản lý thuế cấp.
 
@@ -914,7 +912,7 @@ c) Theo dõi, kiểm tra hoạt động hủy chứng từ theo quy định củ
 
 104. Ủy ban nhân dân các tỉnh, thành phố trực thuộc trung ương chỉ đạo các cơ quan, đơn vị trên địa bàn phối hợp để triển khai thực hiện Nghị định này. Ủy ban nhân dân các tỉnh, thành phố trực thuộc trung ương có trách nhiệm chỉ đạo Ủy ban nhân dân các cấp có trách nhiệm phối hợp với cơ quan thuế để rà soát, phân loại và có giải pháp thúc đẩy người nộp thuế chuyển đổi áp dụng hóa đơn điện tử khởi tạo từ máy tính tiền. Trường hợp người nộp thuế thuộc diện triển khai hóa đơn điện tử khởi tạo từ máy tính tiền nhưng chưa thực hiện chuyển đổi do chưa đáp ứng điều kiện về hạ tầng công nghệ thông tin thì cơ quan thuế báo cáo Ủy ban nhân dân để có giải pháp hỗ trợ kịp thời về hạ tầng công nghệ thông tin; trường hợp người nộp thuế thuộc diện triển khai hóa đơn điện tử khởi tạo từ máy tính tiền nhưng không thực hiện chuyển đổi thì cơ quan thuế báo cáo Ủy ban nhân dân để chỉ đạo các cơ quan ban ngành địa phương phối hợp để xử lý vi phạm về hành vi không xuất hóa đơn khi bán hàng hóa, dịch vụ theo quy định, xử lý về đăng ký kinh doanh do vi phạm pháp luật thuế và hóa đơn. Cơ quan thuế tham mưu Ủy ban nhân dân phối hợp với Hội bảo vệ người tiêu dùng Việt Nam để phát động và triển khai các phong trào người tiêu dùng văn minh thực hiện lấy hóa đơn khi mua hàng hóa, dịch vụ nhằm lan tỏa chủ trương chính sách của Nhà nước.”
 
-### Điều 2. Sửa đổi, bổ sung một số mẫu tại Phụ lục ban hành kèm theo Nghị định số 123/2020/NĐ-CP, bãi bỏ một số quy định của Nghị định số 123/2020/NĐ-CP
+#### Điều 2. Sửa đổi, bổ sung một số mẫu tại Phụ lục ban hành kèm theo Nghị định số 123/2020/NĐ-CP, bãi bỏ một số quy định của Nghị định số 123/2020/NĐ-CP
 
 1. Bổ sung Mẫu số 01/BK-ĐCTT, Mẫu số 01/TH-DT, Mẫu số 04/SS-CTĐT vào Phụ lục IA; bổ sung Mẫu số 01/TB-NSD vào Phụ lục IB ban hành kèm theo Nghị định này.
 
@@ -924,7 +922,7 @@ c) Theo dõi, kiểm tra hoạt động hủy chứng từ theo quy định củ
 
 4. Bãi bỏ khoản 10 Điều 3; điểm g khoản 4 Điều 9; khoản 2 Điều 33; Điều 37; khoản 2 Điều 50; Điều 51; khoản 3, khoản 4 Điều 52; khoản 5 Điều 53.
 
-### Điều 3. Hiệu lực và trách nhiệm thi hành
+#### Điều 3. Hiệu lực và trách nhiệm thi hành
 
 1. Nghị định này có hiệu lực thi hành từ ngày 01 tháng 6 năm 2025.
 
