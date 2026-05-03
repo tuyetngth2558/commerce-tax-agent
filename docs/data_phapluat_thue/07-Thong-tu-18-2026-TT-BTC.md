@@ -14,9 +14,7 @@ Số: 18/2026/TT-BTC
 
 Hà Nội, ngày 05 tháng 3 năm 2026
 
-THÔNG TƯ
-
-QUY ĐỊNH VỀ HỒ SƠ, THỦ TỤC QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
+# THÔNG TƯ QUY ĐỊNH VỀ HỒ SƠ, THỦ TỤC QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
 
 Căn cứ Luật Quản lý thuế số 108/2025/QH15;
 
@@ -32,11 +30,11 @@ Theo đề nghị của Cục trưởng Cục Thuế;
 
 Bộ trưởng Bộ Tài chính ban hành Thông tư quy định về hồ sơ, thủ tục quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh.
 
-### Điều 1. Phạm vi điều chỉnh
+#### Điều 1. Phạm vi điều chỉnh
 
 Thông tư này quy định chi tiết về hồ sơ, thủ tục thông báo doanh thu, kê khai thuế, nộp thuế, hoàn thuế, thông báo địa điểm kinh doanh, tạm ngừng, chấm dứt hoạt động kinh doanh đối với hộ kinh doanh, cá nhân kinh doanh tại khoản 4 Điều 13 Luật Quản lý thuế, Điều 8, Điều 11, Điều 12 Nghị định số 68/2026/NĐ-CP ngày 05 tháng 3 năm 2026 của Chính phủ quy định về chính sách thuế và quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh.
 
-### Điều 2. Đối tượng áp dụng
+#### Điều 2. Đối tượng áp dụng
 
 1. Người nộp thuế là hộ kinh doanh, cá nhân kinh doanh.
 
@@ -44,13 +42,13 @@ Thông tư này quy định chi tiết về hồ sơ, thủ tục thông báo do
 
 3. Các cơ quan, tổ chức, cá nhân khác có liên quan đến việc thực hiện nghĩa vụ thuế của hộ kinh doanh, cá nhân kinh doanh.
 
-### Điều 3. Thông báo địa điểm kinh doanh
+#### Điều 3. Thông báo địa điểm kinh doanh
 
 1. Hộ kinh doanh, cá nhân kinh doanh gửi Thông báo về việc thành lập địa điểm kinh doanh, thay đổi thông tin, tạm ngừng kinh doanh, chấm dứt hoạt động địa điểm kinh doanh đến cơ quan thuế quản lý trụ sở kinh doanh quy định tại điểm đ khoản 4 Điều 8 Nghị định số 68/2026/NĐ-CP theo Mẫu số 01/TB-ĐĐKD ban hành kèm theo Thông tư này.
 
 2. Cơ quan thuế gửi thông báo cho người nộp thuế biết theo Mẫu số 02/TB-ĐĐKD ban hành kèm theo Thông tư này.
 
-### Điều 4. Hồ sơ thông báo doanh thu, kê khai thuế
+#### Điều 4. Hồ sơ thông báo doanh thu, kê khai thuế
 
 1. Hồ sơ thông báo doanh thu, kê khai thuế đối với hộ kinh doanh, cá nhân kinh doanh
 
@@ -88,13 +86,13 @@ c) Đối với doanh nghiệp xổ số, bảo hiểm, bán hàng đa cấp tr�
 
 4. Đối với cá nhân cho thuê bất động sản trực tiếp khai thuế với cơ quan thuế là Tờ khai thuế đối với hoạt động cho thuê bất động sản theo Mẫu số 01/BĐS và Phụ lục Bảng kê chi tiết bất động sản theo Mẫu số 01/BK-BĐS ban hành kèm theo Thông tư này.
 
-### Điều 5. Hồ sơ đề nghị hoàn thuế nộp thừa
+#### Điều 5. Hồ sơ đề nghị hoàn thuế nộp thừa
 
 1. Hồ sơ đề nghị hoàn thuế nộp thừa đối với hộ kinh doanh, cá nhân kinh doanh nộp thuế thu nhập cá nhân theo phương pháp thuế suất nhân (x) với doanh thu tính thuế là Tờ khai thuế theo Mẫu số 01/TKN-CNKD ban hành kèm theo Thông tư này.
 
 2. Hồ sơ đề nghị hoàn thuế nộp thừa đối với hộ kinh doanh, cá nhân kinh doanh nộp thuế thu nhập cá nhân theo phương pháp thu nhập tính thuế nhân (x) với thuế suất là Tờ khai thuế theo Mẫu số 02/QTT-TNCN-CNKD ban hành kèm theo Thông tư này.
 
-### Điều 6. Tiếp nhận, phân loại, giải quyết hồ sơ hoàn thuế nộp thừa
+#### Điều 6. Tiếp nhận, phân loại, giải quyết hồ sơ hoàn thuế nộp thừa
 
 1. Cơ quan thuế tiếp nhận, phân loại, giải quyết hồ sơ hoàn thuế nộp thừa của hộ kinh doanh, cá nhân kinh doanh theo quy định của pháp luật về quản lý thuế.
 
@@ -102,11 +100,11 @@ c) Đối với doanh nghiệp xổ số, bảo hiểm, bán hàng đa cấp tr�
 
 3. Cơ quan thuế gửi Lệnh hoàn trả khoản thu ngân sách nhà nước hoặc Lệnh hoàn trả kiêm bù trừ khoản thu ngân sách nhà nước cho Kho bạc Nhà nước quản lý địa bàn tương ứng với cơ quan thuế ban hành Lệnh hoàn trả để thực hiện hạch toán hoàn trả và chuyển chứng từ cho Kho bạc Nhà nước nơi có khoản thu ngân sách nhà nước được bù trừ để hạch toán thu ngân sách nhà nước theo quy định để thực hiện hoàn thuế cho người nộp thuế.
 
-### Điều 7. Trả kết quả giải quyết hoàn thuế
+#### Điều 7. Trả kết quả giải quyết hoàn thuế
 
 Cơ quan thuế gửi Quyết định hoàn thuế, Phụ lục số tiền thuế, tiền chậm nộp, tiền phạt nộp thừa được hoàn trả (nếu có) hoặc Quyết định hoàn thuế kiêm bù trừ thu ngân sách nhà nước, Phụ lục số tiền thuế, tiền chậm nộp, tiền phạt nộp thừa được hoàn trả kiêm bù trừ thu ngân sách nhà nước (nếu có) cho người nộp thuế, cơ quan, tổ chức có liên quan; trường hợp không được hoàn thuế thì cơ quan thuế gửi Thông báo về việc không được hoàn thuế cho hộ kinh doanh, cá nhân kinh doanh theo quy định tại Thông tư số 80/2021/TT-BTC ngày 29 tháng 9 năm 2021 của Bộ trưởng Bộ Tài chính hướng dẫn thi hành một số điều của Luật Quản lý thuế và Nghị định số 126/2020/NĐ-CP ngày 19 tháng 10 năm 2020 của Chính phủ quy định chi tiết một số điều của Luật Quản lý thuế.
 
-### Điều 8. Điều khoản chuyển tiếp
+#### Điều 8. Điều khoản chuyển tiếp
 
 1. Đối với trường hợp quy định tại khoản 3 Điều 18 Nghị định số 68/2026/NĐ-CP ngày 05/03/2026 của Chính phủ thì được khai điều chỉnh theo Tờ khai thuế đối với hoạt động cho thuê tài sản Mẫu số 01/TTS ban hành kèm theo Thông tư số 40/2021/TT-BTC ngày 01 tháng 6 năm 2021 của Bộ trưởng Bộ Tài chính hướng dẫn thuế giá trị gia tăng, thuế thu nhập cá nhân và quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh theo doanh thu chịu thuế thực tế phát sinh trong năm 2025 và khai doanh thu năm 2026 theo Tờ khai thuế đối với hoạt động cho thuê bất động sản Mẫu số 01/BĐS ban hành kèm theo Thông tư này.
 
@@ -114,7 +112,7 @@ Cơ quan thuế gửi Quyết định hoàn thuế, Phụ lục số tiền thu�
 
 3. Hộ kinh doanh, cá nhân kinh doanh lập và gửi Bảng kê hàng tồn kho, máy móc, thiết bị quy định tại khoản 4 Điều 18 Nghị định số 68/2026/NĐ-CP theo Mẫu số 01/BK-HTK ban hành kèm theo Thông tư này.
 
-### Điều 9. Hiệu lực thi hành
+#### Điều 9. Hiệu lực thi hành
 
 1. Thông tư này có hiệu lực thi hành kể từ ngày ký ban hành.
 
