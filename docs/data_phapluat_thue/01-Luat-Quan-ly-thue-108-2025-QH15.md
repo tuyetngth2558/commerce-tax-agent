@@ -14,21 +14,19 @@ Luật số: 108/2025/QH15
 
 Hà Nội, ngày 10 tháng 12 năm 2025
 
-LUẬT
-
-QUẢN LÝ THUẾ
+# LUẬT QUẢN LÝ THUẾ
 
 Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam đã được sửa đổi, bổ sung một số điều theo Nghị quyết số 203/2025/QH15;
 
 Quốc hội ban hành Luật Quản lý thuế.
 
-# Chương I. QUY ĐỊNH CHUNG
+## Chương I. QUY ĐỊNH CHUNG
 
-### Điều 1. Phạm vi điều chỉnh
+#### Điều 1. Phạm vi điều chỉnh
 
 Luật này quy định việc quản lý các loại thuế, các khoản thu khác thuộc ngân sách nhà nước.
 
-### Điều 2. Đối tượng áp dụng
+#### Điều 2. Đối tượng áp dụng
 
 1. Người nộp thuế bao gồm:
 
@@ -50,7 +48,7 @@ d) Tổ chức, hộ gia đình, hộ kinh doanh, cá nhân, cá nhân kinh doan
 
 5. Chính phủ quy định chi tiết khoản 1 và khoản 2 Điều này.
 
-### Điều 3. Phân nhóm người nộp thuế trong quản lý thuế
+#### Điều 3. Phân nhóm người nộp thuế trong quản lý thuế
 
 1. Cơ quan thuế thực hiện phân nhóm người nộp thuế theo các tiêu chí quy định tại khoản 2 Điều này để xác định chế độ ưu tiên đối với người nộp thuế trong quản lý thuế, phân bổ nguồn lực quản lý; áp dụng biện pháp quản lý thuế, giám sát thực hiện nghĩa vụ thuế, quy trình nghiệp vụ quản lý thuế phù hợp với từng phân nhóm người nộp thuế; áp dụng phương pháp phân tích và đánh giá mức độ rủi ro về thuế, mức độ tuân thủ pháp luật về thuế của người nộp thuế và lịch sử tuân thủ pháp luật của người nộp thuế.
 
@@ -68,7 +66,7 @@ d) Mức độ tuân thủ và lịch sử tuân thủ pháp luật về thuế 
 
 3. Bộ trưởng Bộ Tài chính quy định chi tiết Điều này.
 
-### Điều 4. Giải thích từ ngữ
+#### Điều 4. Giải thích từ ngữ
 
 Trong Luật này, các từ ngữ dưới đây được hiểu như sau:
 
@@ -114,7 +112,7 @@ Trong Luật này, các từ ngữ dưới đây được hiểu như sau:
 
 21. Trường hợp bất khả kháng là trường hợp người nộp thuế bị thiệt hại vật chất do gặp thiên tai, thảm họa, dịch bệnh, hỏa hoạn, tai nạn bất ngờ và các trường hợp bất khả kháng khác theo quy định của Chính phủ.
 
-### Điều 5. Nội dung quản lý thuế
+#### Điều 5. Nội dung quản lý thuế
 
 1. Cơ quan thuế thực hiện quản lý thuế theo phân nhóm người nộp thuế.
 
@@ -134,7 +132,7 @@ e) Hợp tác quốc tế về thuế; quản lý thuế theo các điều ướ
 
 3. Cơ quan thuế áp dụng các nội dung quản lý thuế quy định tại khoản 2 Điều này để quản lý khoản thu khác theo quy định của Luật này và các quy định khác của pháp luật có liên quan.
 
-### Điều 6. Nguyên tắc quản lý thuế
+#### Điều 6. Nguyên tắc quản lý thuế
 
 1. Quản lý thuế phải bảo đảm nguyên tắc công khai, minh bạch, bình đẳng, lấy người nộp thuế làm trung tâm phục vụ, bảo đảm quyền và lợi ích hợp pháp của người nộp thuế, nâng cao hiệu lực, hiệu quả quản lý thu ngân sách nhà nước.
 
@@ -154,7 +152,7 @@ d) Nguyên tắc quản lý tuân thủ theo mức độ tuân thủ của ngư�
 
 đ) Nguyên tắc quản lý thuế theo thông lệ quốc tế phù hợp với điều kiện của Việt Nam.
 
-### Điều 7. Bảo mật, công khai thông tin người nộp thuế
+#### Điều 7. Bảo mật, công khai thông tin người nộp thuế
 
 1. Cơ quan quản lý thuế, công chức quản lý thuế, người đã từng là công chức quản lý thuế, cơ quan cung cấp, trao đổi thông tin người nộp thuế, tổ chức kinh doanh dịch vụ làm thủ tục về thuế (sau đây gọi là đại lý thuế), tổ chức kinh doanh dịch vụ làm thủ tục hải quan (sau đây gọi là đại lý làm thủ tục hải quan) phải bảo mật thông tin người nộp thuế, trừ trường hợp cơ quan quản lý thuế cung cấp, công khai thông tin người nộp thuế quy định tại khoản 2 và khoản 3 Điều này.
 
@@ -178,7 +176,7 @@ c) Không thực hiện yêu cầu của cơ quan quản lý thuế theo quy đ�
 
 5. Chính phủ quy định chi tiết điểm c khoản 2 và khoản 3 Điều này.
 
-### Điều 8. Các hành vi bị nghiêm cấm trong quản lý thuế
+#### Điều 8. Các hành vi bị nghiêm cấm trong quản lý thuế
 
 1. Thông đồng, móc nối, bao che giữa người nộp thuế và công chức quản lý thuế, cơ quan quản lý thuế để chuyển giá, trốn thuế, khoản thu khác, gian lận, trục lợi tiền thuế, tiền ngân sách nhà nước. Lợi dụng chức vụ, quyền hạn để tiết lộ hoặc làm rò rỉ thông tin người nộp thuế trái quy định. Làm sai lệch kết quả kiểm tra, xử lý vi phạm pháp luật về thuế. Gây phiền hà, sách nhiễu đối với người nộp thuế. Lợi dụng để chiếm đoạt hoặc sử dụng trái phép tiền thuế, khoản thu khác.
 
@@ -190,7 +188,7 @@ c) Không thực hiện yêu cầu của cơ quan quản lý thuế theo quy đ�
 
 5. Làm sai lệch, sử dụng sai mục đích, truy cập trái phép, phá hủy hệ thống thông tin người nộp thuế. Cung cấp, phát tán thông tin sai lệch gây ảnh hưởng đến uy tín, hoạt động của cơ quan quản lý thuế, người nộp thuế, Hệ thống thông tin quản lý thuế.
 
-### Điều 9. Xây dựng lực lượng quản lý thuế
+#### Điều 9. Xây dựng lực lượng quản lý thuế
 
 1. Lực lượng quản lý thuế được xây dựng trong sạch, vững mạnh; có đạo đức công vụ, tinh thần phục vụ người nộp thuế, tuân thủ kỷ luật, kỷ cương hành chính; được trang bị và làm chủ kỹ thuật hiện đại, hoạt động hiệu lực và hiệu quả.
 
@@ -202,11 +200,11 @@ c) Không thực hiện yêu cầu của cơ quan quản lý thuế theo quy đ�
 
 5. Chính phủ quy định chi tiết khoản 2 và khoản 4 Điều này.
 
-# Chương II. CÁC CHỨC NĂNG QUẢN LÝ THUẾ
+## Chương II. CÁC CHỨC NĂNG QUẢN LÝ THUẾ
 
-## Mục 1. ĐĂNG KÝ THUẾ
+### Mục 1. ĐĂNG KÝ THUẾ
 
-### Điều 10. Đăng ký thuế
+#### Điều 10. Đăng ký thuế
 
 1. Phạm vi đăng ký thuế bao gồm đăng ký thuế lần đầu; thông báo thay đổi thông tin đăng ký thuế; thông báo khi tạm ngừng hoạt động, kinh doanh; chấm dứt hiệu lực mã số thuế; khôi phục mã số thuế.
 
@@ -218,7 +216,7 @@ c) Không thực hiện yêu cầu của cơ quan quản lý thuế theo quy đ�
 
 5. Bộ trưởng Bộ Tài chính quy định chi tiết khoản 1 và khoản 3 Điều này.
 
-### Điều 11. Mã số thuế
+#### Điều 11. Mã số thuế
 
 1. Mã số thuế của cá nhân, hộ gia đình, hộ kinh doanh, cá nhân kinh doanh là số định danh cá nhân của cá nhân, chủ hộ gia đình, chủ hộ kinh doanh, cá nhân kinh doanh được cấp theo quy định của pháp luật về căn cước.
 
@@ -238,9 +236,9 @@ b) Được sử dụng trong quản lý thuế; trao đổi, chia sẻ, cung c�
 
 7. Bộ trưởng Bộ Tài chính quy định chi tiết các khoản 1, 2, 3 và 4 Điều này.
 
-## Mục 2. KHAI THUẾ, KHOẢN THU KHÁC; TÍNH THUẾ, KHOẢN THU KHÁC; KHẤU TRỪ THUẾ
+### Mục 2. KHAI THUẾ, KHOẢN THU KHÁC; TÍNH THUẾ, KHOẢN THU KHÁC; KHẤU TRỪ THUẾ
 
-### Điều 12. Khai thuế, khoản thu khác; tính thuế, khoản thu khác; khấu trừ thuế
+#### Điều 12. Khai thuế, khoản thu khác; tính thuế, khoản thu khác; khấu trừ thuế
 
 1. Người nộp thuế phải khai chính xác, trung thực, đầy đủ các nội dung trong hồ sơ khai thuế, khoản thu khác đối với từng loại thuế, khoản thu khác và tự tính số tiền thuế, khoản thu khác phải nộp, trừ trường hợp việc tính thuế, khoản thu khác, thông báo thuế, khoản thu khác do cơ quan quản lý thuế thực hiện theo quy định của Chính phủ.
 
@@ -286,7 +284,7 @@ e) Chính phủ quy định các trường hợp cơ quan điều tra đề ngh�
 
 9. Bộ trưởng Bộ Tài chính quy định chi tiết điểm a khoản 4 Điều này và các nội dung sau: thời hạn nộp hồ sơ khai đối với thuế sử dụng đất nông nghiệp, thuế sử dụng đất phi nông nghiệp và khoản thu khác; kỳ tính thuế đối với từng loại thuế, khoản thu khác; việc khai thuế, khoản thu khác; tính thuế, khoản thu khác; hồ sơ khai thuế, khoản thu khác; hình thức nộp hồ sơ khai thuế, khoản thu khác; cơ quan quản lý thuế tiếp nhận, xử lý hồ sơ khai thuế, khoản thu khác.
 
-### Điều 13. Khai thuế, khoản thu khác; tính thuế, khoản thu khác; khấu trừ thuế đối với hộ kinh doanh, cá nhân kinh doanh
+#### Điều 13. Khai thuế, khoản thu khác; tính thuế, khoản thu khác; khấu trừ thuế đối với hộ kinh doanh, cá nhân kinh doanh
 
 1. Đối với thuế giá trị gia tăng, thuế thu nhập cá nhân:
 
@@ -312,9 +310,9 @@ b) Trường hợp có hoạt động kinh doanh trên nền tảng thương m�
 
 6. Bộ trưởng Bộ Tài chính quy định hồ sơ, thủ tục kê khai doanh thu, kê khai thuế, nộp thuế và hoàn thuế, chế độ kế toán áp dụng đối với hộ kinh doanh, cá nhân kinh doanh.
 
-## Mục 3. NỘP THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT; GIA HẠN NỘP THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT; XỬ LÝ TIỀN THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT NỘP THỪA; XỬ LÝ CHẬM NỘP TIỀN THUẾ, KHOẢN THU KHÁC
+### Mục 3. NỘP THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT; GIA HẠN NỘP THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT; XỬ LÝ TIỀN THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT NỘP THỪA; XỬ LÝ CHẬM NỘP TIỀN THUẾ, KHOẢN THU KHÁC
 
-### Điều 14. Nộp thuế, khoản thu khác, tiền chậm nộp, tiền phạt; gia hạn nộp thuế, khoản thu khác, tiền chậm nộp, tiền phạt
+#### Điều 14. Nộp thuế, khoản thu khác, tiền chậm nộp, tiền phạt; gia hạn nộp thuế, khoản thu khác, tiền chậm nộp, tiền phạt
 
 1. Thời hạn nộp thuế, khoản thu khác, tiền chậm nộp, tiền phạt:
 
@@ -362,7 +360,7 @@ Người nộp thuế được gia hạn theo quy định tại khoản này kh�
 
 9. Bộ trưởng Bộ Tài chính quy định chi tiết các khoản 2, 3, 4, 5, 7 Điều này và các nội dung sau: việc tra soát và xử lý chứng từ nộp tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt, việc giải quyết hồ sơ gia hạn nộp thuế, khoản thu khác, tiền chậm nộp, tiền phạt, trừ trường hợp quy định tại điểm c khoản 7 Điều này.
 
-### Điều 15. Xử lý số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt nộp thừa
+#### Điều 15. Xử lý số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt nộp thừa
 
 1. Số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt nộp thừa là số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt đã nộp lớn hơn số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt phải nộp.
 
@@ -380,7 +378,7 @@ b) Số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt n�
 
 5. Bộ trưởng Bộ Tài chính quy định chi tiết Điều này và các nội dung sau: hồ sơ, thủ tục, thẩm quyền xử lý số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt nộp thừa; thời điểm xác định số tiền thuế, khoản thu khác, tiền chậm nộp, tiền phạt nộp thừa; trường hợp bù trừ do Hệ thống thông tin quản lý thuế thực hiện tự động và trường hợp bù trừ theo đề nghị của người nộp thuế.
 
-### Điều 16. Xử lý đối với việc chậm nộp tiền thuế, khoản thu khác
+#### Điều 16. Xử lý đối với việc chậm nộp tiền thuế, khoản thu khác
 
 1. Các trường hợp phải nộp tiền chậm nộp bao gồm:
 
@@ -418,7 +416,7 @@ b) Thời gian tính tiền chậm nộp thực hiện theo quy định của Ch
 
 7. Bộ trưởng Bộ Tài chính quy định các nội dung sau: hồ sơ, trình tự, thủ tục, thẩm quyền xử lý đối với việc chậm nộp tiền thuế, khoản thu khác, miễn tiền chậm nộp, không tính tiền chậm nộp quy định tại Điều này.
 
-### Điều 17. Hoàn thành nghĩa vụ nộp thuế
+#### Điều 17. Hoàn thành nghĩa vụ nộp thuế
 
 1. Hoàn thành nghĩa vụ nộp thuế trong trường hợp giải thể, phá sản, chấm dứt hoạt động, không hoạt động tại địa chỉ đã đăng ký:
 
@@ -474,9 +472,9 @@ b) Tổ chức được thành lập theo quy định của pháp luật nước
 
 7. Chính phủ quy định chi tiết Điều này.
 
-## Mục 4. HOÀN THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT; MIỄN THUẾ, KHOẢN THU KHÁC; GIẢM THUẾ, KHOẢN THU KHÁC; KHÔNG THU THUẾ; KHÔNG CHỊU THUẾ
+### Mục 4. HOÀN THUẾ, KHOẢN THU KHÁC, TIỀN CHẬM NỘP, TIỀN PHẠT; MIỄN THUẾ, KHOẢN THU KHÁC; GIẢM THUẾ, KHOẢN THU KHÁC; KHÔNG THU THUẾ; KHÔNG CHỊU THUẾ
 
-### Điều 18. Hoàn thuế, khoản thu khác, tiền chậm nộp, tiền phạt
+#### Điều 18. Hoàn thuế, khoản thu khác, tiền chậm nộp, tiền phạt
 
 1. Các trường hợp hoàn thuế, khoản thu khác, tiền chậm nộp, tiền phạt:
 
@@ -504,7 +502,7 @@ c) Thủ trưởng cơ quan quản lý thuế quyết định việc thu hồi h
 
 7. Bộ trưởng Bộ Tài chính quy định chi tiết các khoản 2, 3, 4 và 5 Điều này và các nội dung sau: trình tự, thủ tục hoàn thuế; trình tự, thủ tục thu hồi hoàn thuế; trách nhiệm tiếp nhận, giải quyết và phản hồi thông tin hồ sơ hoàn thuế của cơ quan quản lý thuế; bù trừ nợ qua hoàn thuế.
 
-### Điều 19. Miễn thuế, khoản thu khác; giảm thuế, khoản thu khác; không thu thuế; không chịu thuế
+#### Điều 19. Miễn thuế, khoản thu khác; giảm thuế, khoản thu khác; không thu thuế; không chịu thuế
 
 1. Các trường hợp miễn thuế, khoản thu khác; giảm thuế, khoản thu khác; không thu thuế; không chịu thuế:
 
@@ -528,9 +526,9 @@ c) Thủ trưởng cơ quan quản lý thuế quyết định việc thu hồi t
 
 6. Bộ trưởng Bộ Tài chính quy định chi tiết các khoản 2, 3, 4 Điều này và các nội dung sau: hồ sơ miễn thuế, giảm thuế, không thu thuế, không chịu thuế; trách nhiệm tiếp nhận, giải quyết và phản hồi thông tin hồ sơ miễn thuế, giảm thuế, không thu thuế của cơ quan quản lý thuế; trình tự, thủ tục giải quyết miễn thuế, giảm thuế, không thu thuế, thu hồi tiền miễn thuế, thu hồi tiền giảm thuế.
 
-## Mục 5. KHOANH TIỀN THUẾ NỢ, XÓA TIỀN THUẾ NỢ
+### Mục 5. KHOANH TIỀN THUẾ NỢ, XÓA TIỀN THUẾ NỢ
 
-### Điều 20. Khoanh tiền thuế nợ
+#### Điều 20. Khoanh tiền thuế nợ
 
 1. Các trường hợp được khoanh tiền thuế nợ:
 
@@ -556,7 +554,7 @@ e) Người nộp thuế bị hạn chế trên thực tế quyền khai thác, 
 
 6. Bộ trưởng Bộ Tài chính quy định thủ tục, hồ sơ khoanh tiền thuế nợ.
 
-### Điều 21. Xoá tiền thuế nợ
+#### Điều 21. Xoá tiền thuế nợ
 
 1. Các trường hợp được xóa tiền thuế nợ:
 
@@ -576,9 +574,9 @@ d) Các trường hợp bị ảnh hưởng do thiên tai, thảm họa, dịch 
 
 5. Bộ trưởng Bộ Tài chính quy định hồ sơ, trình tự, thủ tục xóa tiền thuế nợ và trường hợp quy định tại các điểm a, b, c khoản 1 và khoản 2 Điều này.
 
-## Mục 6. KIỂM TRA THUẾ
+### Mục 6. KIỂM TRA THUẾ
 
-### Điều 22. Kiểm tra thuế
+#### Điều 22. Kiểm tra thuế
 
 1. Nguyên tắc kiểm tra thuế:
 
@@ -646,7 +644,7 @@ d) Thời hiệu kiểm tra lại là 02 năm kể từ ngày ký kết luận k
 
 7. Bộ trưởng Bộ Tài chính quy định chi tiết Điều này.
 
-### Điều 23. Biện pháp áp dụng trong kiểm tra thuế đối với trường hợp có dấu hiệu trốn thuế
+#### Điều 23. Biện pháp áp dụng trong kiểm tra thuế đối với trường hợp có dấu hiệu trốn thuế
 
 1. Thu thập thông tin liên quan đến trường hợp có dấu hiệu trốn thuế:
 
@@ -664,9 +662,9 @@ c) Khi tạm giữ tài liệu liên quan đến trường hợp có dấu hiệ
 
 d) Cơ quan quản lý thuế phải giao 01 bản quyết định tạm giữ, biên bản tạm giữ liên quan đến trường hợp có dấu hiệu trốn thuế cho tổ chức, cá nhân có tài liệu bị tạm giữ.
 
-## Mục 7. ẤN ĐỊNH THUẾ
+### Mục 7. ẤN ĐỊNH THUẾ
 
-### Điều 24. Ấn định thuế
+#### Điều 24. Ấn định thuế
 
 1. Nguyên tắc ấn định thuế:
 
@@ -696,7 +694,7 @@ i) Không tuân thủ quy định về nghĩa vụ kê khai, xác định giá g
 
 3. Chính phủ quy định các nội dung sau: căn cứ ấn định thuế; phương pháp ấn định thuế; thẩm quyền, thủ tục ấn định thuế; trách nhiệm của người nộp thuế, người khai thuế, cơ quan thuế trong việc ấn định thuế.
 
-### Điều 25. Ấn định thuế đối với hàng hóa xuất khẩu, nhập khẩu
+#### Điều 25. Ấn định thuế đối với hàng hóa xuất khẩu, nhập khẩu
 
 1. Các trường hợp ấn định thuế của cơ quan hải quan đối với hàng hóa xuất khẩu, nhập khẩu:
 
@@ -722,9 +720,9 @@ i) Trường hợp khác do cơ quan hải quan hoặc cơ quan khác phát hi�
 
 3. Chính phủ quy định chi tiết khoản 1, khoản 2 Điều này và các nội dung sau: phương pháp ấn định thuế; thẩm quyền, thủ tục ấn định thuế; trách nhiệm của người nộp thuế, người khai thuế, cơ quan hải quan trong việc ấn định thuế.
 
-# Chương III. HÓA ĐƠN ĐIỆN TỬ, CHỨNG TỪ ĐIỆN TỬ
+## Chương III. HÓA ĐƠN ĐIỆN TỬ, CHỨNG TỪ ĐIỆN TỬ
 
-### Điều 26. Hóa đơn điện tử
+#### Điều 26. Hóa đơn điện tử
 
 1. Hóa đơn điện tử là hóa đơn ở dạng dữ liệu điện tử do tổ chức, hộ kinh doanh, cá nhân kinh doanh bán hàng hóa, cung cấp dịch vụ lập để ghi nhận thông tin bán hàng hóa, cung cấp dịch vụ theo quy định của pháp luật về thuế và pháp luật về kế toán.
 
@@ -760,7 +758,7 @@ g) Người mua có quyền và trách nhiệm yêu cầu người bán cung c�
 
 7. Bộ trưởng Bộ Tài chính quy định các nội dung sau: đăng ký sử dụng hóa đơn điện tử; định dạng hóa đơn điện tử; ủy nhiệm lập hóa đơn điện tử; xử lý hóa đơn điện tử đã lập; ký hiệu mẫu, ký hiệu và mẫu hóa đơn điện tử tham khảo; chuyển đổi áp dụng hóa đơn điện tử; tiêu chí xác định người nộp thuế có rủi ro cao trong đăng ký sử dụng hóa đơn điện tử; các trường hợp ngừng, tạm ngừng sử dụng hóa đơn điện tử; biện pháp khuyến khích người mua lấy hóa đơn khi mua hàng hóa, dịch vụ và thực hiện khen thưởng người tiêu dùng tố giác người bán không lập và giao hóa đơn điện tử từ nguồn kinh phí do ngân sách nhà nước bảo đảm trong dự toán chi thường xuyên hằng năm theo quy định của pháp luật.
 
-### Điều 27. Chứng từ điện tử
+#### Điều 27. Chứng từ điện tử
 
 1. Chứng từ điện tử là chứng từ thu thuế, phí, lệ phí hoặc chứng từ khấu trừ thuế ở dạng dữ liệu điện tử do cơ quan quản lý thuế hoặc tổ chức có trách nhiệm khấu trừ thuế cấp cho người nộp thuế bằng phương tiện điện tử.
 
@@ -776,9 +774,9 @@ b) Tổ chức lập chứng từ điện tử phải phản ánh đầy đủ, 
 
 5. Bộ trưởng Bộ Tài chính quy định chi tiết các nội dung sau: việc đăng ký sử dụng chứng từ điện tử; định dạng chứng từ điện tử; xử lý chứng từ điện tử đã lập; ký hiệu mẫu, ký hiệu chứng từ điện tử và mẫu chứng từ điện tử tham khảo.
 
-# Chương IV. HỢP TÁC QUỐC TẾ VỀ THUẾ, QUẢN LÝ THUẾ QUỐC TẾ
+## Chương IV. HỢP TÁC QUỐC TẾ VỀ THUẾ, QUẢN LÝ THUẾ QUỐC TẾ
 
-### Điều 28. Phạm vi hợp tác quốc tế về thuế, quản lý thuế quốc tế
+#### Điều 28. Phạm vi hợp tác quốc tế về thuế, quản lý thuế quốc tế
 
 1. Ký kết, tham gia các điều ước quốc tế, thỏa thuận quốc tế, diễn đàn quốc tế về thuế và tổ chức quốc tế khác.
 
@@ -786,7 +784,7 @@ b) Tổ chức lập chứng từ điện tử phải phản ánh đầy đủ, 
 
 3. Thực hiện nghĩa vụ thành viên theo các điều ước quốc tế, thỏa thuận quốc tế mà nước Cộng hòa xã hội chủ nghĩa Việt Nam là thành viên hoặc là bên ký kết và diễn đàn quốc tế về thuế phục vụ công tác quản lý thuế.
 
-### Điều 29. Nguyên tắc hợp tác quốc tế về thuế, quản lý thuế quốc tế
+#### Điều 29. Nguyên tắc hợp tác quốc tế về thuế, quản lý thuế quốc tế
 
 1. Tôn trọng chủ quyền quốc gia, bình đẳng và các bên cùng có lợi.
 
@@ -794,7 +792,7 @@ b) Tổ chức lập chứng từ điện tử phải phản ánh đầy đủ, 
 
 3. Bảo đảm bí mật thông tin và quyền lợi hợp pháp của người nộp thuế theo quy định của pháp luật Việt Nam và các điều ước quốc tế, thỏa thuận quốc tế mà nước Cộng hòa xã hội chủ nghĩa Việt Nam là thành viên hoặc là bên ký kết, cam kết quốc tế về thuế liên quan.
 
-### Điều 30. Nội dung quản lý thuế quốc tế của cơ quan quản lý thuế
+#### Điều 30. Nội dung quản lý thuế quốc tế của cơ quan quản lý thuế
 
 1. Đối tượng quản lý thuế quốc tế là các tổ chức, cá nhân thuộc phạm vi áp dụng của các điều ước quốc tế, thỏa thuận quốc tế về thuế mà nước Cộng hòa xã hội chủ nghĩa Việt Nam là thành viên hoặc là bên ký kết.
 
@@ -822,7 +820,7 @@ h) Tổ chức thu thập, xác minh thông tin từ cơ quan, tổ chức và n
 
 4. Chính phủ quy định chi tiết các điểm e, g và h khoản 2 Điều này.
 
-### Điều 31. Nguyên tắc thực hiện MAP, APA
+#### Điều 31. Nguyên tắc thực hiện MAP, APA
 
 1. Mọi thỏa thuận đạt được để thực hiện MAP theo các Hiệp định tránh đánh thuế hai lần mà nước Cộng hòa xã hội chủ nghĩa Việt Nam đã ký kết và có hiệu lực sẽ được thực hiện theo quy định của Hiệp định tránh đánh thuế hai lần đó.
 
@@ -832,9 +830,9 @@ h) Tổ chức thu thập, xác minh thông tin từ cơ quan, tổ chức và n
 
 4. APA có hiệu lực kể từ kỳ tính thuế mà trong kỳ tính thuế đó APA được ký kết hoặc từ năm liền kề sau năm ký kết căn cứ theo nội dung được cơ quan thuế và người nộp thuế thống nhất trong thỏa thuận.
 
-# Chương V. QUẢN LÝ RỦI RO, QUẢN LÝ TUÂN THỦ, ỨNG DỤNG CÔNG NGHỆ, DỮ LIỆU VÀ CHUYỂN ĐỔI SỐ TRONG QUẢN LÝ THUẾ
+## Chương V. QUẢN LÝ RỦI RO, QUẢN LÝ TUÂN THỦ, ỨNG DỤNG CÔNG NGHỆ, DỮ LIỆU VÀ CHUYỂN ĐỔI SỐ TRONG QUẢN LÝ THUẾ
 
-### Điều 32. Nguyên tắc áp dụng quản lý rủi ro, tuân thủ và chuyển đổi số trong quản lý thuế
+#### Điều 32. Nguyên tắc áp dụng quản lý rủi ro, tuân thủ và chuyển đổi số trong quản lý thuế
 
 1. Cơ quan quản lý thuế áp dụng quản lý rủi ro và quản lý tuân thủ nhằm:
 
@@ -862,7 +860,7 @@ d) Ưu tiên ứng dụng công nghệ thông tin hiện đại, tự động h�
 
 6. Chính phủ quy định chi tiết khoản 4 Điều này.
 
-### Điều 33. Quản lý rủi ro trong quản lý thuế
+#### Điều 33. Quản lý rủi ro trong quản lý thuế
 
 1. Cơ quan thuế áp dụng quản lý rủi ro trong quản lý về đăng ký thuế, khai thuế, khoản thu khác, nộp thuế, khoản thu khác, nợ thuế, khoản thu khác, hoàn thuế, khoản thu khác, kiểm tra thuế, quản lý và sử dụng hóa đơn, chứng từ và các hoạt động nghiệp vụ khác.
 
@@ -874,7 +872,7 @@ d) Ưu tiên ứng dụng công nghệ thông tin hiện đại, tự động h�
 
 5. Bộ trưởng Bộ Tài chính quy định các nội dung sau: tiêu chí đánh giá, phân loại mức độ rủi ro và việc áp dụng quản lý rủi ro trong hoạt động nghiệp vụ quản lý thuế.
 
-### Điều 34. Quản lý tuân thủ trong quản lý thuế
+#### Điều 34. Quản lý tuân thủ trong quản lý thuế
 
 1. Cơ quan thuế thực hiện quản lý tuân thủ để phân bổ nguồn lực hiệu quả, khuyến khích sự tuân thủ tự nguyện và tạo môi trường kinh doanh công bằng, bao gồm:
 
@@ -890,7 +888,7 @@ Chính phủ quy định chi tiết về điều kiện, phạm vi và hình th�
 
 3. Bộ trưởng Bộ Tài chính quy định tiêu chí đánh giá việc tuân thủ pháp luật của người nộp thuế và các hoạt động quản lý tuân thủ trong quản lý thuế.
 
-### Điều 35. Hệ thống thông tin quản lý thuế
+#### 35. Hệ thống thông tin quản lý thuế
 
 1. Hệ thống thông tin quản lý thuế xử lý tập trung, tích hợp; cung cấp các dịch vụ công trực tuyến toàn trình, dịch vụ số cho người nộp thuế; bảo đảm thu thập, xử lý, lưu trữ, cập nhật và quản lý thông tin, dữ liệu chính xác, đầy đủ, kịp thời. Toàn bộ quá trình này được ghi nhận, lưu lịch sử trên hệ thống.
 
@@ -900,7 +898,7 @@ Chính phủ quy định chi tiết về điều kiện, phạm vi và hình th�
 
 4. Cơ quan quản lý thuế sử dụng Hệ thống thông tin quản lý thuế để ban hành các văn bản, thông báo, quyết định hành chính thuế tự động trên cơ sở quy trình nghiệp vụ, các tiêu chí quản lý và dữ liệu trên hệ thống. Các văn bản, thông báo, quyết định hành chính thuế tự động được ký bằng chữ ký số của cơ quan quản lý thuế và có giá trị pháp lý như văn bản giấy. Quá trình xử lý được ghi nhận, lưu lịch sử trên Hệ thống thông tin quản lý thuế và cho phép người nộp thuế tra cứu kiến nghị, phản hồi thông tin và yêu cầu làm rõ các thông tin liên quan.
 
-### Điều 36. Bảo đảm an toàn thông tin và quản lý rủi ro công nghệ thông tin
+#### Điều 36. Bảo đảm an toàn thông tin và quản lý rủi ro công nghệ thông tin
 
 1. Thực hiện quản lý rủi ro công nghệ thông tin trong công tác quản lý thuế theo quy định của pháp luật.
 
@@ -916,9 +914,9 @@ c) Bảo đảm đầy đủ quyền lợi, nghĩa vụ của người nộp thu
 
 4. Chính phủ quy định chi tiết Điều này.
 
-# Chương VI. QUYỀN, NGHĨA VỤ; NHIỆM VỤ, QUYỀN HẠN CỦA BÊN LIÊN QUAN TRONG QUẢN LÝ THUẾ
+## Chương VI. QUYỀN, NGHĨA VỤ; NHIỆM VỤ, QUYỀN HẠN CỦA BÊN LIÊN QUAN TRONG QUẢN LÝ THUẾ
 
-### Điều 37. Quyền và nghĩa vụ của người nộp thuế
+#### Điều 37. Quyền và nghĩa vụ của người nộp thuế
 
 1. Người nộp thuế có các quyền sau:
 
@@ -990,7 +988,7 @@ p) Khi cơ quan quản lý thuế kiểm tra thuế, người nộp thuế có n
 
 3. Bộ trưởng Bộ Tài chính quy định chi tiết thủ tục tra soát, điều chỉnh thông tin, xác nhận hoàn thành nghĩa vụ nộp thuế theo yêu cầu của người nộp thuế.
 
-### Điều 38. Nhiệm vụ và quyền hạn của cơ quan quản lý thuế, công chức quản lý thuế
+#### Điều 38. Nhiệm vụ và quyền hạn của cơ quan quản lý thuế, công chức quản lý thuế
 
 1. Nhiệm vụ của cơ quan quản lý thuế, công chức quản lý thuế:
 
@@ -1034,7 +1032,7 @@ b) Thực hiện kiểm tra thuế; ấn định thuế theo quy định; cưỡ
 
 3. Chính phủ quy định chi tiết khoản 1 Điều này.
 
-### Điều 39. Nhiệm vụ, trách nhiệm và quyền hạn của các cơ quan nhà nước, các cơ quan kiểm tra, giám sát, Mặt trận Tổ quốc Việt Nam, các tổ chức chính trị xã hội - nghề nghiệp, tổ chức xã hội, tổ chức xã hội - nghề nghiệp trong quản lý thuế
+#### Điều 39. Nhiệm vụ, trách nhiệm và quyền hạn của các cơ quan nhà nước, các cơ quan kiểm tra, giám sát, Mặt trận Tổ quốc Việt Nam, các tổ chức chính trị xã hội - nghề nghiệp, tổ chức xã hội, tổ chức xã hội - nghề nghiệp trong quản lý thuế
 
 1. Chính phủ có nhiệm vụ, quyền hạn sau đây:
 
@@ -1134,7 +1132,7 @@ b) Thực hiện giám sát, phản biện xã hội về thuế; phản ánh, k
 
 15. Chính phủ quy định chi tiết Điều này và các nội dung sau: nội dung, hình thức, phạm vi, thời hạn cung cấp thông tin, trách nhiệm, quyền hạn của các bên liên quan trong việc chia sẻ, kết nối thông tin phục vụ quản lý thuế.
 
-### Điều 40. Nhiệm vụ, trách nhiệm và quyền hạn của tổ chức, cá nhân khác trong quản lý thuế
+#### Điều 40. Nhiệm vụ, trách nhiệm và quyền hạn của tổ chức, cá nhân khác trong quản lý thuế
 
 1. Cơ quan thông tin, báo chí có nhiệm vụ, quyền hạn sau:
 
@@ -1206,9 +1204,9 @@ d) Đại lý thuế, hộ kinh doanh, cá nhân kinh doanh dịch vụ làm th�
 
 8. Chính phủ quy định chi tiết các nội dung sau: nhiệm vụ, quyền hạn của cơ quan thông tin, báo chí và tổ chức tín dụng, chi nhánh ngân hàng nước ngoài, tổ chức cung ứng dịch vụ thanh toán, tổ chức cung ứng dịch vụ trung gian thanh toán, tổ chức cung ứng dịch vụ thanh toán trực tuyến và nội dung, hình thức, phương thức và thời hạn cung cấp thông tin trong việc chia sẻ, kết nối thông tin phục vụ quản lý thuế quy định tại Điều này; tiêu chuẩn kinh doanh dịch vụ làm thủ tục về thuế.
 
-# Chương VII. KHIẾU NẠI, TỐ CÁO, GIẢI QUYẾT TRANH CHẤP
+## Chương VII. KHIẾU NẠI, TỐ CÁO, GIẢI QUYẾT TRANH CHẤP
 
-### Điều 41. Khiếu nại, tố cáo, giải quyết tranh chấp về thuế
+#### Điều 41. Khiếu nại, tố cáo, giải quyết tranh chấp về thuế
 
 1. Người nộp thuế, tổ chức, cá nhân có quyền khiếu nại với cơ quan có thẩm quyền đối với quyết định hành chính, hành vi hành chính của cơ quan quản lý thuế, người có thẩm quyền của cơ quan quản lý thuế khi có căn cứ cho rằng quyết định hoặc hành vi đó là trái pháp luật, xâm phạm trực tiếp đến quyền, lợi ích hợp pháp của mình. Người khiếu nại được biết trình tự, thủ tục giải quyết khiếu nại trên Hệ thống thông tin quản lý thuế theo quy định của pháp luật.
 
@@ -1224,7 +1222,7 @@ b) Trình tự, thủ tục tố tụng theo quy định của pháp luật về
 
 c) Cơ chế giải quyết tranh chấp được quy định tại hợp đồng, thỏa thuận và cam kết bảo lãnh của Chính phủ và điều ước quốc tế về thuế, điều ước quốc tế khác mà nước Cộng hòa xã hội chủ nghĩa Việt Nam là thành viên hoặc là bên ký kết (nếu có).
 
-### Điều 42. Trách nhiệm và quyền hạn của cơ quan quản lý thuế trong việc giải quyết khiếu nại về thuế
+#### Điều 42. Trách nhiệm và quyền hạn của cơ quan quản lý thuế trong việc giải quyết khiếu nại về thuế
 
 1. Cơ quan quản lý thuế nhận được khiếu nại về việc thực hiện pháp luật về thuế có quyền yêu cầu người khiếu nại cung cấp hồ sơ, tài liệu liên quan đến việc khiếu nại; nếu người khiếu nại từ chối cung cấp hồ sơ, tài liệu thì có quyền từ chối xem xét giải quyết khiếu nại.
 
@@ -1232,15 +1230,15 @@ c) Cơ chế giải quyết tranh chấp được quy định tại hợp đồn
 
 3. Đối với vụ việc khiếu nại phức tạp, thủ trưởng cơ quan quản lý thuế là người giải quyết khiếu nại thực hiện tham vấn các cơ quan, tổ chức có liên quan, bao gồm cả khiếu nại lần đầu. Khi thực hiện việc tham vấn, thủ trưởng cơ quan quản lý thuế phải ban hành quyết định thành lập Hội đồng tham vấn. Hội đồng tham vấn hoạt động theo nguyên tắc tập thể, biểu quyết theo đa số. Kết quả biểu quyết là cơ sở để thủ trưởng cơ quan quản lý thuế tham khảo khi ra quyết định xử lý khiếu nại. Thủ trưởng cơ quan quản lý thuế là người ra quyết định và chịu trách nhiệm về quyết định xử lý khiếu nại.
 
-### Điều 43. Khởi kiện
+#### Điều 43. Khởi kiện
 
 Việc khởi kiện đối với quyết định hành chính, hành vi hành chính của cơ quan quản lý thuế, người có thẩm quyền của cơ quan quản lý thuế, cơ quan nhà nước được thực hiện theo quy định của pháp luật về tố tụng hành chính.
 
-# Chương VIII. XỬ LÝ VI PHẠM HÀNH CHÍNH VỀ QUẢN LÝ THUẾ VÀ CƯỠNG CHẾ THI HÀNH QUYẾT ĐỊNH HÀNH CHÍNH VỀ QUẢN LÝ THUẾ
+## Chương VIII. XỬ LÝ VI PHẠM HÀNH CHÍNH VỀ QUẢN LÝ THUẾ VÀ CƯỠNG CHẾ THI HÀNH QUYẾT ĐỊNH HÀNH CHÍNH VỀ QUẢN LÝ THUẾ
 
-## Mục 1. XỬ LÝ VI PHẠM HÀNH CHÍNH VỀ QUẢN LÝ THUẾ
+### Mục 1. XỬ LÝ VI PHẠM HÀNH CHÍNH VỀ QUẢN LÝ THUẾ
 
-### Điều 44. Nguyên tắc xử phạt vi phạm hành chính về quản lý thuế
+#### Điều 44. Nguyên tắc xử phạt vi phạm hành chính về quản lý thuế
 
 1. Việc xử phạt vi phạm hành chính về quản lý thuế được thực hiện theo quy định của pháp luật về quản lý thuế và pháp luật về xử lý vi phạm hành chính.
 
@@ -1272,7 +1270,7 @@ c) Phạt từ 01 lần đến 03 lần số tiền thuế trốn đối với h
 
 10. Chính phủ quy định chi tiết Điều này.
 
-### Điều 45. Hành vi vi phạm trong lĩnh vực quản lý thuế
+#### Điều 45. Hành vi vi phạm trong lĩnh vực quản lý thuế
 
 1. Hành vi vi phạm thủ tục thuế, hóa đơn, chứng từ điện tử.
 
@@ -1312,7 +1310,7 @@ l) Người nộp thuế không bị xử phạt về hành vi trốn thuế mà
 
 5. Chính phủ quy định chi tiết Điều này.
 
-### Điều 46. Xử lý hành vi vi phạm của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài, tổ chức cung ứng dịch vụ thanh toán, tổ chức cung ứng dịch vụ trung gian thanh toán, người bảo lãnh nộp tiền thuế, tổ chức, cá nhân có liên quan trong lĩnh vực quản lý thuế
+#### Điều 46. Xử lý hành vi vi phạm của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài, tổ chức cung ứng dịch vụ thanh toán, tổ chức cung ứng dịch vụ trung gian thanh toán, người bảo lãnh nộp tiền thuế, tổ chức, cá nhân có liên quan trong lĩnh vực quản lý thuế
 
 1. Tổ chức tín dụng, chi nhánh ngân hàng nước ngoài, tổ chức cung ứng dịch vụ thanh toán, tổ chức cung ứng dịch vụ trung gian thanh toán không thực hiện trách nhiệm trích chuyển tiền từ tài khoản của người nộp thuế vào tài khoản của ngân sách nhà nước đối với số tiền thuế nợ phải nộp của người nộp thuế theo yêu cầu của cơ quan quản lý thuế thì bị phạt số tiền tương ứng với số tiền không trích chuyển vào tài khoản của ngân sách nhà nước, trừ trường hợp các tài khoản của người nộp thuế không còn số dư hoặc đã trích chuyển toàn bộ số dư tài khoản của người nộp thuế vào tài khoản của ngân sách nhà nước nhưng vẫn không đủ số tiền thuế nợ mà người nộp thuế phải nộp.
 
@@ -1324,7 +1322,7 @@ l) Người nộp thuế không bị xử phạt về hành vi trốn thuế mà
 
 5. Chính phủ quy định chi tiết Điều này.
 
-### Điều 47. Thẩm quyền xử phạt vi phạm hành chính về quản lý thuế
+#### Điều 47. Thẩm quyền xử phạt vi phạm hành chính về quản lý thuế
 
 1. Thẩm quyền xử phạt vi phạm hành chính đối với hành vi vi phạm thủ tục thuế được thực hiện theo quy định của pháp luật về xử lý vi phạm hành chính.
 
@@ -1332,7 +1330,7 @@ l) Người nộp thuế không bị xử phạt về hành vi trốn thuế mà
 
 ## Mục 2. CƯỠNG CHẾ THI HÀNH QUYẾT ĐỊNH HÀNH CHÍNH VỀ QUẢN LÝ THUẾ
 
-### Điều 48. Trường hợp bị cưỡng chế thi hành quyết định hành chính về quản lý thuế
+#### Điều 48. Trường hợp bị cưỡng chế thi hành quyết định hành chính về quản lý thuế
 
 1. Người nộp thuế có tiền thuế nợ quá 90 ngày kể từ ngày hết thời hạn nộp theo quy định.
 
@@ -1354,7 +1352,7 @@ l) Người nộp thuế không bị xử phạt về hành vi trốn thuế mà
 
 10. Chính phủ quy định chi tiết Điều này.
 
-### Điều 49. Biện pháp cưỡng chế thi hành quyết định hành chính về quản lý thuế
+#### Điều 49. Biện pháp cưỡng chế thi hành quyết định hành chính về quản lý thuế
 
 1. Các biện pháp cưỡng chế thi hành quyết định hành chính về quản lý thuế bao gồm:
 
@@ -1390,7 +1388,7 @@ d) Người nộp thuế đã chấp hành quyết định kiểm tra thuế đ�
 
 5. Chính phủ quy định chi tiết Điều này và trình tự thực hiện các biện pháp cưỡng chế.
 
-### Điều 50. Thẩm quyền quyết định cưỡng chế thi hành quyết định hành chính về quản lý thuế
+#### Điều 50. Thẩm quyền quyết định cưỡng chế thi hành quyết định hành chính về quản lý thuế
 
 1. Thủ trưởng cơ quan quản lý thuế có thẩm quyền:
 
@@ -1404,9 +1402,9 @@ c) Đề nghị cơ quan có thẩm quyền thực hiện biện pháp quy đị
 
 3. Chính phủ quy định chi tiết Điều này.
 
-# Chương IX. ĐIỀU KHOẢN THI HÀNH
+## Chương IX. ĐIỀU KHOẢN THI HÀNH
 
-### Điều 51. Bổ sung Điều 70a vào sau Điều 70 của Luật Kế toán số 88/2015/QH13 đã được sửa đổi, bổ sung một số điều theo Luật số 38/2019/QH14 và Luật số 56/2024/QH15
+#### Điều 51. Bổ sung Điều 70a vào sau Điều 70 của Luật Kế toán số 88/2015/QH13 đã được sửa đổi, bổ sung một số điều theo Luật số 38/2019/QH14 và Luật số 56/2024/QH15
 
 Bổ sung Điều 70a vào sau Điều 70 như sau:
 
@@ -1414,7 +1412,7 @@ Bổ sung Điều 70a vào sau Điều 70 như sau:
 
 Tổ chức kinh doanh dịch vụ làm thủ tục về thuế được cung cấp dịch vụ kế toán cho doanh nghiệp siêu nhỏ, hộ kinh doanh, cá nhân kinh doanh khi có ít nhất một người có chứng chỉ kế toán viên.”.
 
-### Điều 52. Điều khoản thi hành
+#### Điều 52. Điều khoản thi hành
 
 1. Luật này có hiệu lực thi hành từ ngày 01 tháng 7 năm 2026, trừ quy định tại khoản 2 Điều này.
 
@@ -1426,7 +1424,7 @@ Tổ chức kinh doanh dịch vụ làm thủ tục về thuế được cung c�
 
 5. Chính phủ quy định chi tiết các điều, khoản được giao tại Luật này và hướng dẫn thực hiện Luật này theo chức năng, nhiệm vụ đảm bảo yêu cầu quản lý; quy định về quản lý thuế đối với các giao dịch liên kết của những doanh nghiệp có quan hệ liên kết; quy định việc xử phạt vi phạm hành chính về phí, lệ phí trong lĩnh vực quản lý thuế.
 
-### Điều 53. Điều khoản chuyển tiếp
+#### Điều 53. Điều khoản chuyển tiếp
 
 1. Các khoản thuế được miễn, giảm, không thu theo quy định của pháp luật tương ứng từng thời kỳ, phát sinh trước ngày 01 tháng 7 năm 2026 thì tiếp tục xử lý theo quy định của Luật Quản lý thuế số 38/2019/QH14.
 
