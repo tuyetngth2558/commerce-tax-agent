@@ -1,20 +1,7 @@
 ﻿## 5) Nghị định 68/2026/NĐ-CP
 - URL: https://thuvienphapluat.vn/van-ban/Doanh-nghiep/Nghi-dinh-68-2026-ND-CP-chinh-sach-thue-va-quan-ly-thue-doi-voi-ho-kinh-doanh-ca-nhan-kinh-doanh-685358.aspx
-- Nội dung:
 
-MỤC LỤC VĂN BẢN
-
-In mục lục
-
-CHÍNH PHỦ -------
-
-CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ---------------
-
-Số: 68/2026/NĐ-CP
-
-Hà Nội, ngày 05 tháng 3 năm 2026
-
-# NGHỊ ĐỊNH QUY ĐỊNH VỀ CHÍNH SÁCH THUẾ VÀ QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
+# NGHỊ ĐỊNH QUY ĐỊNH VỀ CHÍNH SÁCH THUẾ VÀ QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH - Số: 68/2026/NĐ-CP - Hà Nội, ngày 05 tháng 3 năm 2026
 
 Căn cứ Luật Tổ chức Chính phủ số 63/2025/QH15;
 
@@ -384,14 +371,4 @@ Nơi nhận: - Ban Bí thư Trung ương Đảng; - Thủ tướng, các Phó Th
 
 TM. CHÍNH PHỦ KT. THỦ TƯỚNG PHÓ THỦ TƯỚNG Hồ Đức Phớc
 
-- Lưu trữ
-- Ghi chú
-- Ý kiến
-- [Facebook](http://www.facebook.com/sharer.php?u=https://thuvienphapluat.vn/van-ban/Doanh-nghiep/Nghi-dinh-68-2026-ND-CP-chinh-sach-thue-va-quan-ly-thue-doi-voi-ho-kinh-doanh-ca-nhan-kinh-doanh-685358.aspx)
-- Email
-- In
-
-- Bài liên quan:
-
----
 
