@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
+from pymongo.errors import PyMongoError
 
 from ..db import get_database
 
@@ -78,7 +79,19 @@ def _user_response(user: dict) -> dict:
 
 @router.post("/auth/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest):
-    db = get_database()
+    try:
+        db = get_database()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cấu hình cơ sở dữ liệu thiếu. Kiểm tra MONGO_URI / MONGO_DB_NAME.",
+        ) from exc
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không kết nối được cơ sở dữ liệu. Thử lại sau.",
+        ) from exc
+
     email = payload.email.strip().lower()
     existing = await db.users.find_one({"email": email})
     if existing:
@@ -95,24 +108,48 @@ async def register(payload: RegisterRequest):
         "created_at": now,
         "updated_at": now,
     }
-    result = await db.users.insert_one(doc)
+    try:
+        result = await db.users.insert_one(doc)
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không ghi được cơ sở dữ liệu. Thử lại sau.",
+        ) from exc
     doc["_id"] = result.inserted_id
     return _user_response(doc)
 
 
 @router.post("/auth/login", response_model=AuthUserResponse)
 async def login(payload: LoginRequest):
-    db = get_database()
+    try:
+        db = get_database()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cấu hình cơ sở dữ liệu thiếu. Kiểm tra MONGO_URI / MONGO_DB_NAME.",
+        ) from exc
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không kết nối được cơ sở dữ liệu. Thử lại sau.",
+        ) from exc
+
     identifier = payload.identifier.strip()
     identifier_lower = identifier.lower()
-    user = await db.users.find_one(
-        {
-            "$or": [
-                {"email": identifier_lower},
-                {"phone": identifier},
-            ]
-        }
-    )
+    try:
+        user = await db.users.find_one(
+            {
+                "$or": [
+                    {"email": identifier_lower},
+                    {"phone": identifier},
+                ]
+            }
+        )
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không đọc được cơ sở dữ liệu. Thử lại sau.",
+        ) from exc
     if not user or not _verify_password(payload.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Thông tin đăng nhập không đúng.")
     if user.get("status") != "active":
