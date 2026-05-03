@@ -20,21 +20,19 @@ Luật số: 109/2025/QH15
 
 Hà Nội, ngày 10 tháng 12 năm 2025
 
-LUẬT
-
-THUẾ THU NHẬP CÁ NHÂN
+# LUẬT THUẾ THU NHẬP CÁ NHÂN
 
 Căn cứ [Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Hien-phap-nam-2013-215627.aspx)đã được sửa đổi, bổ sung một số điều theo Nghị quyết số [203/2025/QH15](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Nghi-quyet-203-2025-QH15-sua-doi-Hien-phap-nuoc-Cong-hoa-xa-hoi-chu-nghia-Viet-Nam-655275.aspx);
 
 Quốc hội ban hành Luật Thuế thu nhập cá nhân.
 
-# Chương I. NHỮNG QUY ĐỊNH CHUNG
+## Chương I. NHỮNG QUY ĐỊNH CHUNG
 
-### Điều 1. Phạm vi điều chỉnh
+#### Điều 1. Phạm vi điều chỉnh
 
 Luật này quy định về người nộp thuế, thu nhập chịu thuế, thu nhập được miễn thuế, giảm thuế và căn cứ tính thuế thu nhập cá nhân.
 
-### Điều 2. Người nộp thuế
+#### Điều 2. Người nộp thuế
 
 1. Người nộp thuế thu nhập cá nhân là cá nhân cư trú có thu nhập chịu thuế quy định tại Điều 3 của Luật này phát sinh trong và ngoài lãnh thổ Việt Nam và cá nhân không cư trú có thu nhập chịu thuế quy định tại Điều 3 của Luật này phát sinh trong lãnh thổ Việt Nam.
 
@@ -48,7 +46,7 @@ b) Có nơi ở thường xuyên tại Việt Nam, bao gồm có nơi ở đăng
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 3. Thu nhập chịu thuế
+#### Điều 3. Thu nhập chịu thuế
 
 Thu nhập chịu thuế thu nhập cá nhân gồm các loại thu nhập sau đây, trừ thu nhập được miễn thuế quy định tại Điều 4 của Luật này:
 
@@ -132,7 +130,7 @@ Chính phủ quy định ngưỡng giá trị vàng miếng chịu thuế, thờ
 
 11. Chính phủ quy định chi tiết Điều này và việc quy đổi thu nhập chịu thuế nhận được không bằng tiền, không bằng Đồng Việt Nam.
 
-### Điều 4. Thu nhập được miễn thuế
+#### Điều 4. Thu nhập được miễn thuế
 
 1. Thu nhập từ chuyển nhượng, nhận thừa kế, quà tặng là bất động sản giữa vợ với chồng; cha đẻ, mẹ đẻ với con đẻ; cha nuôi, mẹ nuôi với con nuôi; cha chồng, mẹ chồng với con dâu; cha vợ, mẹ vợ với con rể; ông nội, bà nội với cháu nội; ông ngoại, bà ngoại với cháu ngoại; anh, chị, em ruột với nhau.
 
@@ -182,7 +180,7 @@ b) Học bổng nhận được từ tổ chức trong nước và ngoài nướ
 
 22. Chính phủ quy định chi tiết Điều này.
 
-### Điều 5. Các trường hợp miễn thuế, giảm thuế khác
+#### Điều 5. Các trường hợp miễn thuế, giảm thuế khác
 
 1. Người nộp thuế gặp khó khăn do thiên tai, dịch bệnh, hoả hoạn, tai nạn, bệnh hiểm nghèo ảnh hưởng đến khả năng nộp thuế thì được giảm thuế tương ứng với mức độ thiệt hại nhưng không vượt quá số thuế phải nộp.
 
@@ -202,13 +200,13 @@ c) Thu nhập từ các hoạt động đào tạo nhân lực công nghiệp c�
 
 6. Chính phủ quy định chi tiết Điều này.
 
-### Điều 6. Quản lý thuế đối với thuế thu nhập cá nhân
+#### Điều 6. Quản lý thuế đối với thuế thu nhập cá nhân
 
 Căn cứ quy định của Luật này, Chính phủ quy định về kỳ tính thuế theo năm đối với thu nhập từ kinh doanh, thu nhập từ tiền lương, tiền công của cá nhân cư trú, kỳ tính thuế theo từng lần phát sinh đối với các khoản thu nhập khác của cá nhân cư trú và cá nhân không cư trú; thời điểm xác định thu nhập tính thuế; quyết toán thuế; hoàn thuế đối với trường hợp cá nhân có số thuế đã nộp lớn hơn số thuế phải nộp hoặc chưa đến mức phải nộp; trách nhiệm khấu trừ, khai thay, nộp thay cho người nộp thuế phù hợp với quy định của [Luật Quản lý thuế](https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Quan-ly-thue-2025-so-108-2025-QH15-675268.aspx).
 
-# Chương II. CĂN CỨ TÍNH THUẾ ĐỐI VỚI CÁ NHÂN CƯ TRÚ
+## Chương II. CĂN CỨ TÍNH THUẾ ĐỐI VỚI CÁ NHÂN CƯ TRÚ
 
-### Điều 7. Thuế thu nhập cá nhân đối với thu nhập từ kinh doanh
+#### Điều 7. Thuế thu nhập cá nhân đối với thu nhập từ kinh doanh
 
 1. Cá nhân cư trú có hoạt động sản xuất, kinh doanh có mức doanh thu năm từ 500 triệu đồng trở xuống không phải nộp thuế thu nhập cá nhân. Chính phủ trình Ủy ban Thường vụ Quốc hội điều chỉnh mức doanh thu không phải nộp thuế thu nhập cá nhân cho phù hợp với tình hình kinh tế - xã hội trong từng thời kỳ.
 
@@ -242,7 +240,7 @@ e) Hoạt động kinh doanh khác: thuế suất 1%.
 
 5. Chính phủ quy định chi tiết Điều này.
 
-### Điều 8. Thuế thu nhập cá nhân đối với thu nhập từ tiền lương, tiền công
+#### Điều 8. Thuế thu nhập cá nhân đối với thu nhập từ tiền lương, tiền công
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ tiền lương, tiền công của cá nhân cư trú được xác định bằng thu nhập tính thuế quy định tại khoản 2 Điều này, không phân biệt nơi trả thu nhập, nhân (x) với thuế suất tại Biểu thuế lũy tiến từng phần quy định tại Điều 9 của Luật này.
 
@@ -250,7 +248,7 @@ e) Hoạt động kinh doanh khác: thuế suất 1%.
 
 3. Thời điểm xác định thu nhập tính thuế từ tiền lương, tiền công là thời điểm tổ chức, cá nhân trả thu nhập cho người nộp thuế hoặc thời điểm người nộp thuế nhận được thu nhập.
 
-### Điều 9. Biểu thuế luỹ tiến từng phần
+#### Điều 9. Biểu thuế luỹ tiến từng phần
 
 1. Biểu thuế luỹ tiến từng phần áp dụng đối với thu nhập tính thuế quy định tại khoản 2 Điều 8 của Luật này.
 
@@ -304,7 +302,7 @@ Trên 100
 
 35
 
-### Điều 10. Giảm trừ gia cảnh
+#### Điều 10. Giảm trừ gia cảnh
 
 1. Giảm trừ gia cảnh là số tiền được trừ vào thu nhập chịu thuế trước khi tính thuế đối với thu nhập từ tiền lương, tiền công của người nộp thuế là cá nhân cư trú. Giảm trừ gia cảnh gồm:
 
@@ -322,7 +320,7 @@ a) Con chưa thành niên; con là người mất năng lực hành vi dân sự
 
 b) Các cá nhân không có thu nhập hoặc có thu nhập không vượt quá mức do Bộ trưởng Bộ Tài chính quy định, bao gồm con thành niên đang học đại học, cao đẳng, trung học chuyên nghiệp hoặc học nghề; vợ hoặc chồng không có khả năng lao động; bố, mẹ đã hết tuổi lao động hoặc không có khả năng lao động; những người khác không nơi nương tựa mà người nộp thuế phải trực tiếp nuôi dưỡng.
 
-### Điều 11. Giảm trừ đối với các khoản đóng góp từ thiện, nhân đạo và các khoản giảm trừ khác
+#### Điều 11. Giảm trừ đối với các khoản đóng góp từ thiện, nhân đạo và các khoản giảm trừ khác
 
 Cá nhân cư trú được giảm trừ vào thu nhập chịu thuế trước khi tính thuế đối với thu nhập từ tiền lương, tiền công các khoản sau đây:
 
@@ -342,7 +340,7 @@ Tổ chức, cơ sở và các quỹ quy định tại khoản này phải đư�
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 12. Thuế thu nhập cá nhân đối với thu nhập từ đầu tư vốn
+#### Điều 12. Thuế thu nhập cá nhân đối với thu nhập từ đầu tư vốn
 
 1. Thuế đối với thu nhập từ đầu tư vốn của cá nhân cư trú được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 5%.
 
@@ -352,7 +350,7 @@ Tổ chức, cơ sở và các quỹ quy định tại khoản này phải đư�
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 13. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng vốn
+#### Điều 13. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng vốn
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng vốn của cá nhân cư trú được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 20% theo từng lần chuyển nhượng. Trong đó, thu nhập tính thuế từ chuyển nhượng vốn được xác định bằng giá chuyển nhượng trừ (-) đi giá mua và các khoản chi phí hợp lý liên quan đến việc tạo ra thu nhập từ chuyển nhượng vốn.
 
@@ -364,7 +362,7 @@ Trường hợp không xác định giá mua và các chi phí liên quan đến
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 14. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng bất động sản
+#### Điều 14. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng bất động sản
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng bất động sản của cá nhân cư trú được xác định bằng giá chuyển nhượng nhân (x) với thuế suất 2%.
 
@@ -372,7 +370,7 @@ Trường hợp không xác định giá mua và các chi phí liên quan đến
 
 3. Chính phủ quy định chi tiết Điều này.
 
-### Điều 15. Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng
+#### Điều 15. Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng của cá nhân cư trú được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 10%.
 
@@ -380,7 +378,7 @@ Trường hợp không xác định giá mua và các chi phí liên quan đến
 
 3. Thời điểm xác định thu nhập tính thuế từ trúng thưởng là thời điểm tổ chức, cá nhân trả thu nhập cho người nộp thuế.
 
-### Điều 16. Thuế thu nhập cá nhân đối với thu nhập từ tiền bản quyền
+#### Điều 16. Thuế thu nhập cá nhân đối với thu nhập từ tiền bản quyền
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ tiền bản quyền của cá nhân cư trú được tính bằng thu nhập tính thuế nhân (x) với thuế suất 5%.
 
@@ -388,7 +386,7 @@ Trường hợp không xác định giá mua và các chi phí liên quan đến
 
 3. Thời điểm xác định thu nhập tính thuế từ tiền bản quyền là thời điểm tổ chức, cá nhân trả thu nhập cho người nộp thuế.
 
-### Điều 17. Thuế thu nhập cá nhân đối với thu nhập từ nhượng quyền thương mại
+#### Điều 17. Thuế thu nhập cá nhân đối với thu nhập từ nhượng quyền thương mại
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ nhượng quyền thương mại của cá nhân cư trú được tính bằng thu nhập tính thuế nhân (x) với thuế suất 5%.
 
@@ -396,7 +394,7 @@ Trường hợp không xác định giá mua và các chi phí liên quan đến
 
 3. Thời điểm xác định thu nhập tính thuế từ nhượng quyền thương mại là thời điểm tổ chức, cá nhân trả thu nhập cho người nộp thuế.
 
-### Điều 18. Thuế thu nhập cá nhân đối với thu nhập từ nhận thừa kế, quà tặng
+#### Điều 18. Thuế thu nhập cá nhân đối với thu nhập từ nhận thừa kế, quà tặng
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ nhận thừa kế, quà tặng của cá nhân cư trú được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 10%.
 
@@ -410,7 +408,7 @@ b) Đối với thu nhập từ nhận quà tặng là thời điểm tổ chứ
 
 4. Chính phủ quy định chi tiết Điều này.
 
-### Điều 19. Thuế thu nhập cá nhân đối với thu nhập khác
+#### Điều 19. Thuế thu nhập cá nhân đối với thu nhập khác
 
 1. Thuế thu nhập cá nhân đối với thu nhập khác của cá nhân cư trú quy định tại các điểm a, b và c khoản 10 Điều 3 của Luật này được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 5%. Trong đó, thu nhập tính thuế là phần thu nhập vượt trên 20 triệu đồng mà người nộp thuế nhận được theo từng lần phát sinh.
 
@@ -420,9 +418,9 @@ b) Đối với thu nhập từ nhận quà tặng là thời điểm tổ chứ
 
 4. Chính phủ quy định chi tiết Điều này.
 
-# Chương III. CĂN CỨ TÍNH THUẾ ĐỐI VỚI CÁ NHÂN KHÔNG CƯ TRÚ
+## Chương III. CĂN CỨ TÍNH THUẾ ĐỐI VỚI CÁ NHÂN KHÔNG CƯ TRÚ
 
-### Điều 20. Thuế thu nhập cá nhân đối với thu nhập từ kinh doanh
+#### Điều 20. Thuế thu nhập cá nhân đối với thu nhập từ kinh doanh
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ kinh doanh của cá nhân không cư trú được xác định bằng doanh thu từ hoạt động kinh doanh quy định tại khoản 2 Điều này nhân (x) với thuế suất quy định tại khoản 3 Điều này.
 
@@ -442,15 +440,15 @@ d) Hoạt động cung cấp sản phẩm và dịch vụ nội dung thông tin 
 
 đ) Hoạt động kinh doanh khác: 2%.
 
-### Điều 21. Thuế thu nhập cá nhân đối với thu nhập từ tiền lương, tiền công
+#### Điều 21. Thuế thu nhập cá nhân đối với thu nhập từ tiền lương, tiền công
 
 Thuế thu nhập cá nhân đối với thu nhập từ tiền lương, tiền công của cá nhân không cư trú được xác định bằng tổng số tiền lương, tiền công mà cá nhân không cư trú nhận được do thực hiện công việc tại Việt Nam nhân (x) với thuế suất 20%, không phân biệt nơi trả thu nhập.
 
-### Điều 22. Thuế thu nhập cá nhân đối với thu nhập từ đầu tư vốn
+#### Điều 22. Thuế thu nhập cá nhân đối với thu nhập từ đầu tư vốn
 
 Thuế thu nhập cá nhân đối với thu nhập từ đầu tư vốn của cá nhân không cư trú được xác định bằng tổng số thu nhập mà cá nhân không cư trú nhận được từ việc đầu tư vốn vào tổ chức, cá nhân tại Việt Nam nhân (x) với thuế suất 5%.
 
-### Điều 23. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng vốn
+#### Điều 23. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng vốn
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng vốn của cá nhân không cư trú được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 20% theo từng lần phát sinh, không phân biệt việc chuyển nhượng được thực hiện tại Việt Nam hay tại nước ngoài. Trong đó, thu nhập tính thuế từ chuyển nhượng vốn được xác định bằng giá chuyển nhượng trừ (-) đi giá mua và các khoản chi phí hợp lý liên quan đến việc tạo ra thu nhập từ chuyển nhượng phần vốn tại tổ chức, cá nhân Việt Nam.
 
@@ -460,13 +458,13 @@ Trường hợp không xác định được giá mua và các chi phí liên qu
 
 3. Chính phủ quy định chi tiết Điều này.
 
-### Điều 24. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng bất động sản
+#### Điều 24. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng bất động sản
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ chuyển nhượng bất động sản của cá nhân không cư trú được xác định bằng giá chuyển nhượng nhân (x) với thuế suất 2%.
 
 2. Chính phủ quy định chi tiết Điều này.
 
-### Điều 25. Thuế thu nhập cá nhân đối với thu nhập từ tiền bản quyền, nhượng quyền thương mại
+#### Điều 25. Thuế thu nhập cá nhân đối với thu nhập từ tiền bản quyền, nhượng quyền thương mại
 
 1. Thuế thu nhập cá nhân đối với thu nhập từ tiền bản quyền của cá nhân không cư trú được xác định bằng phần thu nhập vượt trên 20 triệu đồng theo từng hợp đồng chuyển giao, chuyển quyền sử dụng các đối tượng của quyền sở hữu trí tuệ, chuyển giao công nghệ tại Việt Nam nhân (x) với thuế suất 5%.
 
@@ -476,7 +474,7 @@ Trường hợp không xác định được giá mua và các chi phí liên qu
 
 Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng, nhận thừa kế, quà tặng của cá nhân không cư trú được xác định bằng phần giá trị vượt trên 20 triệu đồng theo từng lần trúng thưởng, nhận thừa kế, quà tặng tại Việt Nam nhân (x) với thuế suất 10%.
 
-### Điều 27. Thuế thu nhập cá nhân đối với thu nhập khác
+#### Điều 27. Thuế thu nhập cá nhân đối với thu nhập khác
 
 1. Thuế thu nhập cá nhân đối với thu nhập khác của cá nhân không cư trú quy định tại các điểm a, b và c khoản 10 Điều 3 của Luật này được xác định bằng thu nhập tính thuế nhân (x) với thuế suất 5%. Thu nhập tính thuế là phần thu nhập vượt trên 20 triệu đồng mà người nộp thuế nhận được theo từng lần phát sinh.
 
@@ -484,7 +482,7 @@ Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng, nhậ
 
 3. Chính phủ quy định chi tiết Điều này.
 
-### Điều 28. Thời điểm xác định thu nhập tính thuế
+#### Điều 28. Thời điểm xác định thu nhập tính thuế
 
 1. Thời điểm xác định thu nhập tính thuế đối với thu nhập quy định tại Điều 20 của Luật này là thời điểm cá nhân không cư trú nhận được thu nhập hoặc thời điểm xuất hoá đơn bán hàng hoá, cung cấp dịch vụ.
 
@@ -496,9 +494,9 @@ Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng, nhậ
 
 5. Chính phủ quy định chi tiết Điều này.
 
-# Chương IV. ĐIỀU KHOẢN THI HÀNH
+## Chương IV. ĐIỀU KHOẢN THI HÀNH
 
-### Điều 29. Điều khoản thi hành
+#### Điều 29. Điều khoản thi hành
 
 1. Luật này có hiệu lực thi hành từ ngày 01 tháng 7 năm 2026, trừ quy định tại khoản 2 Điều này.
 
