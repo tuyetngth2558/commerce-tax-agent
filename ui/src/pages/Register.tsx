@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import Logo from '../components/Logo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -7,11 +8,10 @@ import { registerUser } from '../api/client';
 import type { AuthUser } from '../api/types';
 
 type RegisterProps = {
-  onBackToLogin: () => void;
   onRegistered: (user: AuthUser) => void;
 };
 
-export default function Register({ onBackToLogin, onRegistered }: RegisterProps) {
+export default function Register({ onRegistered }: RegisterProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -162,14 +162,13 @@ export default function Register({ onBackToLogin, onRegistered }: RegisterProps)
           </form>
 
           <footer className="mt-8 text-center">
-            <button
-              type="button"
-              onClick={onBackToLogin}
+            <Link
+              to="/login"
               className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline"
             >
               <ArrowLeft size={16} />
               Quay lại đăng nhập
-            </button>
+            </Link>
           </footer>
         </div>
       </section>
