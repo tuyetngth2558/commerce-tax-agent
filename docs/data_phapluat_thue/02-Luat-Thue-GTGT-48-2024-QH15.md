@@ -1,20 +1,7 @@
 ﻿## 2) Luật Thuế GTGT 48/2024/QH15
 - URL: https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-gia-tri-gia-tang-2024-so-48-2024-QH15-556390.aspx
-- Nội dung:
 
-MỤC LỤC VĂN BẢN
-
-In mục lục
-
-QUỐC HỘI --------
-
-CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ---------------
-
-Luật số: 48/2024/QH15
-
-Hà Nội, ngày 26 tháng 11 năm 2024
-
-# LUẬT THUẾ GIÁ TRỊ GIA TĂNG
+# LUẬT THUẾ GIÁ TRỊ GIA TĂNG - Luật số: 48/2024/QH15 - Hà Nội, ngày 26 tháng 11 năm 2024
 
 Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam;
 
@@ -475,19 +462,3 @@ Thu nhập từ kinh doanh quy định tại khoản này không bao gồm thu n
 3. Luật Thuế giá trị gia tăng số 13/2008/QH12 đã được sửa đổi, bổ sung một số điều theo Luật số 31/2013/QH13, Luật số 71/2014/QH13 và Luật số 106/2016/QH13 hết hiệu lực kể từ ngày Luật này có hiệu lực thi hành.
 
 Luật này được Quốc hội nước Cộng hoà xã hội chủ nghĩa Việt Nam khóa XV, kỳ họp thứ 8 thông qua ngày 26 tháng 11 năm 2024.
-
-Epas: 113603
-
-CHỦ TỊCH QUỐC HỘI Trần Thanh Mẫn
-
-- Lưu trữ
-- Ghi chú
-- Ý kiến
-- [Facebook](http://www.facebook.com/sharer.php?u=https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-gia-tri-gia-tang-2024-so-48-2024-QH15-556390.aspx)
-- Email
-- In
-
-- Bài liên quan:
-
----
-
