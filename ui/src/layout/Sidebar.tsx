@@ -7,7 +7,7 @@ import {
   FileText,
   ListOrdered,
   Package,
-  Bolt,
+  ClipboardCheck,
   HelpCircle,
   LogOut,
 } from 'lucide-react';
@@ -92,9 +92,15 @@ export default function Sidebar({
       </nav>
 
       <div className="mt-auto border-t border-outline-variant pt-6">
-        <Button variant="secondary" block className="mb-4 text-sm">
-          <Bolt size={18} />
-          Quét Thuế
+        <Button
+          type="button"
+          variant="primary"
+          block
+          className="mb-4 gap-2 text-sm shadow-md shadow-primary/15"
+          onClick={() => onNavigate('upload')}
+        >
+          <ClipboardCheck size={18} />
+          Đối soát &amp; kiểm tra
         </Button>
         <button
           type="button"
