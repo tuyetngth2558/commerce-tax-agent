@@ -8,13 +8,20 @@ from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
-try:
-    import langchain
 
-    if not hasattr(langchain, "debug"):
-        langchain.debug = False
+# Không gán langchain.debug (đã deprecate — gây UserWarning).
+# Ưu tiên langchain_core (LangChain 1.x); fallback langchain.globals nếu có.
+try:
+    from langchain_core.globals import set_debug as _lc_set_debug
+
+    _lc_set_debug(False)
 except ImportError:
-    pass
+    try:
+        from langchain.globals import set_debug as _lc_set_debug
+
+        _lc_set_debug(False)
+    except ImportError:
+        pass
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Send
