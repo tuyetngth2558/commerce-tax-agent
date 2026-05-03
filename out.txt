@@ -1,1 +1,0 @@
-{"id":"69f43569219cd277fe21f947","email":"testne234@gmail.com","full_name":"Lê Văn Test","phone":"0987654321","role":"user","status":"active"}
