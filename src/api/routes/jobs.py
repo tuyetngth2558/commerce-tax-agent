@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from ..session_store import list_sessions_newest_first
@@ -17,6 +17,9 @@ class JobSummary(BaseModel):
     status: str
     filename: Optional[str] = None
     file_kind: Optional[str] = None
+    user_id: Optional[str] = None
+    store_id: Optional[str] = None
+    store_name: Optional[str] = None
     error: Optional[str] = None
 
 
@@ -25,15 +28,20 @@ class JobsListResponse(BaseModel):
 
 
 @router.get("/jobs", response_model=JobsListResponse)
-def list_jobs():
+def list_jobs(user_id: Optional[str] = Query(None)):
     items: list[JobSummary] = []
     for s in list_sessions_newest_first():
+        if user_id and s.user_id != user_id:
+            continue
         items.append(
             JobSummary(
                 job_id=s.job_id,
                 status=s.status,
                 filename=s.filename,
                 file_kind=s.file_kind,
+                user_id=s.user_id,
+                store_id=s.store_id,
+                store_name=s.store_name,
                 error=s.error if s.status == "error" else None,
             )
         )

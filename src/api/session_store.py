@@ -21,9 +21,15 @@ class SessionData:
     invoice_path: Optional[str]       = None
     filename:     Optional[str]       = None
     file_kind:    Optional[str]       = None
+    user_id:      Optional[str]       = None
+    store_id:     Optional[str]       = None
+    store_name:   Optional[str]       = None
+    csv_url:      Optional[str]       = None
+    invoice_url:  Optional[str]       = None
     status:       str                 = "processing"   # processing | done | error
     error:        Optional[str]       = None
     result:       Optional[dict]      = None           # main_output từ main()
+    db_inserted:  Optional[dict]      = None
     corrections:  dict[str, Any]      = field(default_factory=dict)
 
 

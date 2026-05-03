@@ -13,7 +13,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from ..io_encoding import ensure_stdio_utf8
-from .routes import upload, extraction, tax, explain, correction, report, jobs
+from .db import close_mongo_client
+from .routes import (
+    upload,
+    extraction,
+    tax,
+    explain,
+    correction,
+    report,
+    jobs,
+    database,
+    stores,
+    audit_logs,
+    summaries,
+    auth,
+)
 
 # Trước mọi request / BackgroundTask — tránh UnicodeEncodeError (emoji, tiếng Việt) trên Windows.
 ensure_stdio_utf8()
@@ -22,7 +36,10 @@ ensure_stdio_utf8()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_stdio_utf8()
-    yield
+    try:
+        yield
+    finally:
+        close_mongo_client()
 
 
 app = FastAPI(
@@ -60,6 +77,11 @@ app.include_router(tax.router,        prefix="/api", tags=["3. Tax"])
 app.include_router(explain.router,    prefix="/api", tags=["4. Explain"])
 app.include_router(correction.router, prefix="/api", tags=["5. Correction"])
 app.include_router(report.router,     prefix="/api", tags=["6. Report"])
+app.include_router(database.router,   prefix="/api", tags=["7. Database"])
+app.include_router(stores.router,     prefix="/api", tags=["8. Stores"])
+app.include_router(audit_logs.router, prefix="/api", tags=["9. Audit Logs"])
+app.include_router(summaries.router,  prefix="/api", tags=["10. Summaries"])
+app.include_router(auth.router,       prefix="/api", tags=["11. Auth"])
 
 
 @app.get("/", tags=["Health"])
