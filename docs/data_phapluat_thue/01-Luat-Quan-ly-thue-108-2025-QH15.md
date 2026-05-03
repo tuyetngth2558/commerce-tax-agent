@@ -1,23 +1,13 @@
 ﻿## 1) Luật Quản lý thuế 108/2025/QH15
 - URL: https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Quan-ly-thue-2025-so-108-2025-QH15-675268.aspx
-- Nội dung:
-
-MỤC LỤC VĂN BẢN
-
-In mục lục
-
-QUỐC HỘI --------
-
-CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ---------------
 
 Luật số: 108/2025/QH15
 
 Hà Nội, ngày 10 tháng 12 năm 2025
 
-# LUẬT QUẢN LÝ THUẾ
+# LUẬT QUẢN LÝ THUẾ - Luật số: 108/2025/QH15 - Hà Nội, ngày 10 tháng 12 năm 2025
 
 Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam đã được sửa đổi, bổ sung một số điều theo Nghị quyết số 203/2025/QH15;
-
 Quốc hội ban hành Luật Quản lý thuế.
 
 ## Chương I. QUY ĐỊNH CHUNG
@@ -1433,17 +1423,4 @@ Tổ chức kinh doanh dịch vụ làm thủ tục về thuế được cung c�
 3. Các cuộc kiểm tra có quyết định kiểm tra được ban hành trước ngày Luật này có hiệu lực thi hành nhưng chưa ban hành kết luận hoặc quyết định xử lý thì tiếp tục thực hiện theo quy định của Luật Quản lý thuế số 38/2019/QH14.
 
 Luật này được Quốc hội nước Cộng hòa xã hội chủ nghĩa Việt Nam khóa XV, Kỳ họp thứ 10 thông qua ngày 10 tháng 12 năm 2025.
-
-CHỦ TỊCH QUỐC HỘI Trần Thanh Mẫn
-
-- Lưu trữ
-- Ghi chú
-- Ý kiến
-- [Facebook](http://www.facebook.com/sharer.php?u=https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Quan-ly-thue-2025-so-108-2025-QH15-675268.aspx)
-- Email
-- In
-
-- Bài liên quan:
-
----
 
