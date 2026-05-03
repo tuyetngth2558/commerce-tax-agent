@@ -8,7 +8,15 @@ from pathlib import Path
 from typing import Any, Optional
 
 from dotenv import load_dotenv
-from langgraph.graph import StateGraph, END
+try:
+    import langchain
+
+    if not hasattr(langchain, "debug"):
+        langchain.debug = False
+except ImportError:
+    pass
+
+from langgraph.graph import StateGraph, START, END
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_openai import ChatOpenAI
@@ -166,52 +174,25 @@ def route_to_workers(state: AgentState) -> list[Send]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 5. BUILD GRAPH — nhận node + routing functions làm param (MiAI pattern)
+# 5. BUILD GRAPH
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_graph(
-    _ocr_node,
-    _csv_node,
-    _aggregate_node,
-    _tax_node,
-    _route_to_workers,
-    _route_after_aggregate_tax,
-    checkpointer=None,
-):
+def build_graph(checkpointer=None):
     """
-    Lắp ráp và compile LangGraph StateGraph.
+    Compile StateGraph: START → fan-out (OCR/CSV) → aggregate → tax hoặc END → END.
 
-    Topology:
-        START → route_to_workers (Send fan-out)
-             ├──→ ocr_worker  ─┐
-             └──→ csv_worker  ─┴→ aggregate → (tax | END) → END
-
-    Args:
-        checkpointer: MemorySaver | SqliteSaver | None.
-                      Khi có checkpointer, mỗi node lưu snapshot sau khi chạy.
-
-    Returns:
-        CompiledGraph sẵn sàng invoke / stream.
+    ``checkpointer``: MemorySaver / SqliteSaver / None — có thì lưu snapshot theo thread.
     """
-    from langgraph.graph import START
-
     workflow = StateGraph(AgentState)
-
-    # --- Nodes ---
-    workflow.add_node("ocr_worker", _ocr_node)
-    workflow.add_node("csv_worker", _csv_node)
-    workflow.add_node("aggregate",  _aggregate_node)
-    workflow.add_node("tax",        _tax_node)
-
-    # --- Entry + fan-out ---
-    workflow.add_conditional_edges(START, _route_to_workers, ["ocr_worker", "csv_worker"])
-
-    # --- Sequential after fan-in ---
+    workflow.add_node("ocr_worker", ocr_node)
+    workflow.add_node("csv_worker", csv_node)
+    workflow.add_node("aggregate", aggregate_node)
+    workflow.add_node("tax", tax_graph_node)
+    workflow.add_conditional_edges(START, route_to_workers, ["ocr_worker", "csv_worker"])
     workflow.add_edge("ocr_worker", "aggregate")
     workflow.add_edge("csv_worker", "aggregate")
-    workflow.add_conditional_edges("aggregate", _route_after_aggregate_tax, ["tax", END])
+    workflow.add_conditional_edges("aggregate", route_after_aggregate_tax, ["tax", END])
     workflow.add_edge("tax", END)
-
     return workflow.compile(checkpointer=checkpointer)
 
 
@@ -353,10 +334,10 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
     )
 
     law_explain = (
-        "Theo logic MVP trong tax.md: ho kinh doanh duoc theo doi nguong doanh thu nam 500 trieu VND; "
-        "khi vuot nguong thi canh bao nghia vu thue duoc kich hoat. "
-        "Thue preview duoc tinh tren doanh thu thuan (revenue_raw - platform_fees - refunds) "
-        "voi ty le GTGT/TNCN theo nhom nganh, co offset phan da khau tru neu co."
+        "hộ kinh doanh được theo dõi ngưỡng doanh thu nam 500 triệu VND; "
+        "khi vượt ngưỡng thì cảnh báo nghiệp vụ thuế được kích hoạt. "
+        "Thuế preview được tính trên doanh thu thuần (revenue_raw - platform_fees - refunds) "
+        "với tỷ lệ GTGT/TNCN theo nhóm ngành, có offset phần đã khấu trừ nếu có."
     )
 
     return {
@@ -447,14 +428,14 @@ def main(
     use_streaming: bool          = False,
 ) -> dict[str, Any]:
     """
-    Hàm tổng quát: khởi tạo pipeline → chạy → tổng hợp LLM → trả kết quả.
+    Hàm tổng quát: khởi tạo pipeline → chạy → trả kết quả (báo cáo LLM tạm tắt).
 
     csv_path là BẮT BUỘC — pipeline không chạy nếu không có file CSV thực.
     image_path là TÙY CHỌN — nếu có thì chạy OCR song song với CSV.
 
     Bước 1: Chạy LangGraph (invoke hoặc stream)
     Bước 2: Đọc lịch sử checkpoint
-    Bước 3: LLM tổng hợp báo cáo Markdown
+    Bước 3: (hiện tắt) LLM tổng hợp báo cáo Markdown — xem comment trong thân hàm
     """
     if not csv_path and not image_path:
         raise ValueError("Cần cung cấp ít nhất một file CSV, PDF hoặc ảnh.")
@@ -469,16 +450,7 @@ def main(
     thread_id    = str(uuid.uuid4())
     config       = {"configurable": {"thread_id": thread_id}}
 
-    # ── Compile graph (inject nodes + routing như MiAI pattern) ─────────────
-    app = build_graph(
-        ocr_node,
-        csv_node,
-        aggregate_node,
-        tax_graph_node,
-        route_to_workers,
-        route_after_aggregate_tax,
-        checkpointer=checkpointer,
-    )
+    app = build_graph(checkpointer=checkpointer)
 
     initial_state: AgentState = {
         "image_path":        image_path,
@@ -521,9 +493,10 @@ def main(
 
     print(f"\n😴 Pipeline hoàn tất — status: {pipeline_result['status']} | checkpoints: {len(history)}")
 
-    # ── Bước 3: LLM tổng hợp ────────────────────────────────────────────────
-    print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
-    llm_report = synthesize_with_llm(pipeline_result)
+    # ── Bước 3: LLM tổng hợp báo cáo Markdown (tạm tắt — chưa cần) ───────────
+    # print("\n🤖[Main] Tổng hợp kết quả bằng LLM...")
+    # llm_report = synthesize_with_llm(pipeline_result)
+    llm_report = ""
     final_tax_output = _build_final_tax_output(tax)
     alert_explanations = _build_alert_explanations(tax)
 
@@ -647,11 +620,12 @@ def _print_output(result: dict[str, Any]) -> None:
     else:
         print("  Không có giải thích (dưới ngưỡng hoặc không có cảnh báo).")
 
-    # ── 6. BÁO CÁO LLM ─────────────────────────────────────────────────────
-    print("\n" + sep)
-    print("  BAO CAO TONG HOP (LLM)")
-    print(sep + "\n")
-    print(result.get("llm_report", "N/A"))
+    # ── 6. BÁO CÁO LLM (tạm tắt — chưa cần in báo cáo tổng hợp) ─────────────
+    # print("\n" + sep)
+    # print("  BAO CAO TONG HOP (LLM)")
+    # print(sep + "\n")
+    # print(result.get("llm_report", "N/A"))
+    # print("\n" + wide + "\n")
     print("\n" + wide + "\n")
 
 
@@ -668,14 +642,7 @@ if __name__ == "__main__":
 
     # ── Diagram mode: không cần file input ──────────────────────────────────
     if _diagram:
-        _tmp_app = build_graph(
-            ocr_node,
-            csv_node,
-            aggregate_node,
-            tax_graph_node,
-            route_to_workers,
-            route_after_aggregate_tax,
-        )
+        _tmp_app = build_graph()
         _mermaid = _tmp_app.get_graph().draw_mermaid()
 
         # Xuất ra console

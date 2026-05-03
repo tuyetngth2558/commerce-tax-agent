@@ -1,11 +1,21 @@
 import type {
+  AuditLogsResponse,
+  ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
+  CreateStorePayload,
+  DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
   JobsListResponse,
+  LoginPayload,
+  RegisterPayload,
+  RegisterResponse,
+  StoreResponse,
+  StoresResponse,
   TaxResponse,
   UploadResponse,
+  YearEndSummaryResponse,
 } from './types';
 
 function baseUrl(): string {
@@ -42,20 +52,81 @@ export async function getHealth(): Promise<{ status: string; service?: string }>
   return apiFetch('/api/health');
 }
 
-export async function getJobs(): Promise<JobsListResponse> {
-  return apiFetch('/api/jobs');
+export async function getDatabaseHealth(): Promise<DatabaseHealthResponse> {
+  return apiFetch('/api/db/health');
 }
 
-export async function uploadFile(file: File): Promise<UploadResponse> {
+export async function getJobs(userId?: string | null): Promise<JobsListResponse> {
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  return apiFetch(`/api/jobs${query}`);
+}
+
+export async function getStores(userId?: string | null): Promise<StoresResponse> {
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  return apiFetch(`/api/stores${query}`);
+}
+
+export async function createStore(body: CreateStorePayload): Promise<StoreResponse> {
+  return apiFetch('/api/stores', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getAuditLogs(userId?: string | null): Promise<AuditLogsResponse> {
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  return apiFetch(`/api/audit-logs${query}`);
+}
+
+export async function getComplianceSummary(userId?: string | null): Promise<ComplianceSummaryResponse> {
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  return apiFetch(`/api/compliance/summary${query}`);
+}
+
+export async function getYearEndSummary(
+  year?: number,
+  userId?: string | null
+): Promise<YearEndSummaryResponse> {
+  const params = new URLSearchParams();
+  if (typeof year === 'number') params.set('year', String(year));
+  if (userId) params.set('user_id', userId);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/api/year-end/summary${query}`);
+}
+
+export async function registerUser(body: RegisterPayload): Promise<RegisterResponse> {
+  return apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function loginUser(body: LoginPayload): Promise<RegisterResponse> {
+  return apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function uploadFile(
+  file: File,
+  meta: { userId?: string | null; storeId?: string | null } = {}
+): Promise<UploadResponse> {
   const fd = new FormData();
   fd.append('file', file);
+  if (meta.userId) fd.append('user_id', meta.userId);
+  if (meta.storeId) fd.append('store_id', meta.storeId);
   return apiFetch('/api/upload', { method: 'POST', body: fd });
 }
 
 /** CSV settlement + chứng từ (đúng luồng V1); ít nhất một file. */
 export async function uploadSettlementFiles(
   csv: File | null,
-  invoice: File | null
+  invoice: File | null,
+  meta: { userId?: string | null; storeId?: string | null } = {}
 ): Promise<UploadResponse> {
   if (!csv && !invoice) {
     throw new Error('Cần ít nhất file CSV hoặc chứng từ (ảnh/PDF).');
@@ -63,6 +134,8 @@ export async function uploadSettlementFiles(
   const fd = new FormData();
   if (csv) fd.append('csv_file', csv);
   if (invoice) fd.append('invoice_file', invoice);
+  if (meta.userId) fd.append('user_id', meta.userId);
+  if (meta.storeId) fd.append('store_id', meta.storeId);
   return apiFetch('/api/upload', { method: 'POST', body: fd });
 }
 

@@ -2,14 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { getJobs } from '../api/client';
 import type { JobSummary } from '../api/types';
 
-export function useJobs(pollMs = 10000) {
+export function useJobs(pollMs = 10000, userId?: string | null) {
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
     try {
-      const r = await getJobs();
+      const r = await getJobs(userId);
       setJobs(r.jobs);
       setError(null);
     } catch (e) {
@@ -17,7 +17,7 @@ export function useJobs(pollMs = 10000) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     void refetch();
