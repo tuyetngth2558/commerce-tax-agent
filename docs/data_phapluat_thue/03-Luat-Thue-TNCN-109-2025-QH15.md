@@ -1,26 +1,8 @@
 ﻿## 3) Luật Thuế TNCN 109/2025/QH15
 - URL: https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-thu-nhap-ca-nhan-2025-so-109-2025-QH15-665870.aspx
-- Nội dung:
 
-MỤC LỤC VĂN BẢN
+# LUẬT THUẾ THU NHẬP CÁ NHÂN - Luật số: 109/2025/QH15 - Hà Nội, ngày 10 tháng 12 năm 2025
 
-In mục lục
-
-Bạn Chưa Đăng Nhập Thành Viên!
-
-Vì chưa Đăng Nhập nên Bạn chỉ xem được Thuộc tính của văn bản. Bạn chưa xem được Hiệu lực của Văn bản, Văn bản liên quan, Văn bản thay thế, Văn bản gốc, Văn bản tiếng Anh,...
-
-Nếu chưa là Thành Viên, mời Bạn Đăng ký Thành viên tại đây
-
-QUỐC HỘI -------
-
-CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ---------------
-
-Luật số: 109/2025/QH15
-
-Hà Nội, ngày 10 tháng 12 năm 2025
-
-# LUẬT THUẾ THU NHẬP CÁ NHÂN
 
 Căn cứ [Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Hien-phap-nam-2013-215627.aspx)đã được sửa đổi, bổ sung một số điều theo Nghị quyết số [203/2025/QH15](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Nghi-quyet-203-2025-QH15-sua-doi-Hien-phap-nuoc-Cong-hoa-xa-hoi-chu-nghia-Viet-Nam-655275.aspx);
 
@@ -507,17 +489,3 @@ Thuế thu nhập cá nhân đối với thu nhập từ trúng thưởng, nhậ
 4. Trường hợp có quy định khác nhau về ưu đãi thuế giữa Luật này với [Luật Thủ đô](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Luat-Thu-do-2024-575158.aspx), nghị quyết của Quốc hội và giải pháp quy định tại điểm h khoản 8 Điều 10 của Luật Tổ chức Chính phủ thì áp dụng theo [Luật Thủ đô](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Luat-Thu-do-2024-575158.aspx), nghị quyết của Quốc hội và giải pháp quy định tại điểm h khoản 8 Điều 10 của Luật Tổ chức Chính phủ. Trường hợp quy định tại Luật này ưu đãi hơn thì người nộp thuế được lựa chọn áp dụng mức ưu đãi có lợi nhất.
 
 Luật này được Quốc hội nước Cộng hoà xã hội chủ nghĩa Việt Nam khóa XV, Kỳ họp thứ 10 thông qua ngày 10 tháng 12 năm 2025.
-
-CHỦ TỊCH QUỐC HỘI Trần Thanh Mẫn
-
-- Lưu trữ
-- Ghi chú
-- Ý kiến
-- [Facebook](http://www.facebook.com/sharer.php?u=https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-thu-nhap-ca-nhan-2025-so-109-2025-QH15-665870.aspx)
-- Email
-- In
-
-- Bài liên quan:
-
----
-
