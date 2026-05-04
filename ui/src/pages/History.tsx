@@ -86,14 +86,14 @@ export default function History({ currentUser }: HistoryProps) {
       className="space-y-6 sm:space-y-8"
     >
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Lịch sử phiên xử lý
-          </h1>
-          <p className="text-sm leading-relaxed text-outline">
-            Các lần tải lên và xử lý trên backend. Bấm Xem để mở file CSV, PDF hoặc ảnh tương ứng.
-          </p>
-        </div>
+          <div>
+            <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
+              Lịch sử phiên xử lý
+            </h1>
+            <p className="text-sm leading-relaxed text-outline">
+              Danh sách các lần bạn đã tải dữ liệu và trạng thái xử lý tương ứng.
+            </p>
+          </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <Button size="md" variant="outline" className="gap-2" onClick={() => void refetch()}>

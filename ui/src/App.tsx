@@ -118,11 +118,11 @@ export default function App() {
       case 'shops':
         return <Shops currentUser={currentUser} />;
       case 'upload':
-        return <Upload currentUser={currentUser} />;
+        return <Upload currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'history':
         return <History currentUser={currentUser} />;
       case 'compliance':
-        return <Compliance currentUser={currentUser} />;
+        return <Compliance currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'reports':
         return <MonthlyReport currentUser={currentUser} />;
       case 'audit':
