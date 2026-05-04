@@ -52,7 +52,7 @@ def load_documents(data_dir: str = DATA_DIR) -> list[dict]:
     """Load tất cả file .md từ data_dir, trả về list[{"text", "metadata"}]."""
     docs: list[dict] = []
     for fp in sorted(glob.glob(os.path.join(data_dir, "**", "*.md"), recursive=True)):
-        with open(fp, encoding="utf-8") as f:
+        with open(fp, encoding="utf-8-sig") as f:  # utf-8-sig tự strip BOM (\ufeff)
             docs.append({
                 "text": f.read(),
                 "metadata": {
@@ -386,6 +386,17 @@ def build_parent_map(parents: list[Chunk]) -> dict[str, Chunk]:
 
 # ─── CLI demo ────────────────────────────────────────────
 
+def _preview(text: str, max_chars: int = 300) -> str:
+    """Hiển thị preview text — cắt tại ranh giới dòng, không cắt ngang URL."""
+    if len(text) <= max_chars:
+        return text
+    # Cố gắng cắt tại cuối dòng để URL không bị chặt giữa chừng
+    cut = text.rfind("\n", 0, max_chars)
+    if cut == -1:
+        cut = max_chars
+    return text[:cut] + " …"
+
+
 if __name__ == "__main__":
     docs = load_documents()
     if not docs:
@@ -393,7 +404,7 @@ if __name__ == "__main__":
         sys.exit(1)
 
     print(f"Loaded {len(docs)} documents từ {DATA_DIR}\n")
-    print("=" * 60)
+    print("=" * 70)
 
     for doc in docs[:2]:
         text = doc["text"]
@@ -402,6 +413,7 @@ if __name__ == "__main__":
 
         struct = chunk_structure_aware(text, metadata=meta)
         parents, children = chunk_hierarchical(text, metadata=meta)
+        parent_map = build_parent_map(parents)
 
         avg_struct = sum(len(c.text) for c in struct) // max(len(struct), 1)
         avg_parent = sum(len(c.text) for c in parents) // max(len(parents), 1)
@@ -417,12 +429,19 @@ if __name__ == "__main__":
             print(f"\n  [structure_aware] chunk[0]")
             print(f"    breadcrumb : {s.metadata['breadcrumb']!r}")
             print(f"    depth      : {s.metadata['depth']}")
-            print(f"    text[:80]  : {s.text[:80]!r}")
+            print(f"    text preview:")
+            for line in _preview(s.text).splitlines():
+                print(f"      {line}")
 
         if children:
             c = children[0]
-            print(f"\n  [hierarchical] child[0]")
-            print(f"    parent_id  : {c.parent_id!r}")
-            print(f"    text[:80]  : {c.text[:80]!r}")
+            parent_text = parent_map[c.parent_id].text
+            print(f"\n  [hierarchical] child[0]  (parent_id={c.parent_id!r})")
+            print(f"    child  text preview:")
+            for line in _preview(c.text).splitlines():
+                print(f"      {line}")
+            print(f"    parent text preview:")
+            for line in _preview(parent_text).splitlines():
+                print(f"      {line}")
 
-        print("-" * 60)
+        print("-" * 70)
