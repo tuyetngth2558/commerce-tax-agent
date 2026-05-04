@@ -173,7 +173,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             Báo cáo kinh doanh theo tháng
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-outline">
-            Số liệu tổng hợp từ các shop trong MongoDB; xu hướng doanh thu và cảnh báo được vẽ theo tháng.
+            Số liệu được tổng hợp theo các cửa hàng bạn đang theo dõi, hiển thị theo từng tháng.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -182,6 +182,17 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             {periodLabel}
           </span>
           <Badge variant="outline">Tổng các shop</Badge>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled
+            title="Tính năng đang hoàn thiện"
+          >
+            <Send className="size-4" />
+            Xuất báo cáo (sắp có)
+          </Button>
           {jobId && (
             <button
               type="button"
@@ -282,7 +293,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng doanh thu
                 </h2>
-                <p className="text-sm text-outline">Trend theo tổng doanh thu các shop trong MongoDB</p>
+                <p className="text-sm text-outline">Xu hướng doanh thu theo tháng của các cửa hàng</p>
               </div>
               <div className="flex gap-2">
                 <button

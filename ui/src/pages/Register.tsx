@@ -68,7 +68,7 @@ export default function Register({ onRegistered }: RegisterProps) {
               Bắt đầu quản trị thuế rõ ràng hơn
             </h2>
             <p className="text-sm leading-relaxed text-white/60">
-              Tạo tài khoản để lưu hồ sơ shop, báo cáo doanh thu và lịch sử tuân thủ trên MongoDB.
+              Tạo tài khoản để lưu hồ sơ cửa hàng, theo dõi doanh thu và lịch sử tuân thủ.
             </p>
           </div>
           <div className="font-display text-[10px] tracking-widest text-white/40">
