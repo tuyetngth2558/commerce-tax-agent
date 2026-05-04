@@ -107,9 +107,9 @@ async def list_stores(
     user_id: str | None = Query(None),
 ):
     db = get_database()
-    query: dict[str, Any] = {}
-    if user_id:
-        query["user_id"] = _object_id(user_id, "user_id")
+    if not user_id:
+        return {"stores": []}
+    query: dict[str, Any] = {"user_id": _object_id(user_id, "user_id")}
     try:
         docs = await db.stores.find(query).sort("created_at", -1).limit(limit).to_list(length=limit)
     except Exception as exc:
@@ -128,6 +128,8 @@ async def create_store(payload: CreateStoreRequest):
     platform_name = payload.platform_name.strip()
 
     try:
+        if not payload.user_id:
+            raise HTTPException(status_code=400, detail="user_id khong hop le.")
         platform = await db.platforms.find_one({"code": platform_code})
         if not platform:
             result = await db.platforms.insert_one(

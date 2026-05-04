@@ -326,7 +326,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
           <section>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-on-surface">
-                So sánh các cửa hàng
+                Doanh thu theo cửa hàng
               </h2>
               {latestPeriod && (
                 <span className="rounded-full border border-outline-variant/60 px-2.5 py-0.5 text-[11px] font-medium text-outline">

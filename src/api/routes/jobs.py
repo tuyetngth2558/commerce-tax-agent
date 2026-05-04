@@ -29,9 +29,12 @@ class JobsListResponse(BaseModel):
 
 @router.get("/jobs", response_model=JobsListResponse)
 def list_jobs(user_id: Optional[str] = Query(None)):
+    if not user_id:
+        return JobsListResponse(jobs=[])
+
     items: list[JobSummary] = []
     for s in list_sessions_newest_first():
-        if user_id and s.user_id != user_id:
+        if s.user_id != user_id:
             continue
         items.append(
             JobSummary(
