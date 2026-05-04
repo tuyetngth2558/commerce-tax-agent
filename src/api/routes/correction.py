@@ -64,32 +64,21 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
         return default
 
 
+def _ocr_field_float(ocr_data: dict[str, Any], tr: dict[str, Any], ocr_keys: tuple[str, ...], tr_key: str) -> float:
+    for k in ocr_keys:
+        if k in ocr_data:
+            v = ocr_data[k]
+            if v not in (None, "", "N/A"):
+                return _safe_float(v, 0.0)
+    return _safe_float(tr.get(tr_key), 0.0)
+
+
 def _csv_inputs_from_result(result: dict[str, Any]) -> dict[str, Any]:
+    from ...sub_agent.tax_agent import aggregate_csv_inputs_for_correction
+
     csv_r = result.get("csv_result") or {}
     csv_data = csv_r.get("data") if isinstance(csv_r.get("data"), dict) else {}
-    summary = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
-    records = csv_data.get("records") or []
-    first = records[0] if records else {}
-
-    def _sum(col: str) -> float:
-        stat = summary.get(col)
-        if isinstance(stat, dict):
-            return _safe_float(stat.get("sum", 0), 0.0)
-        return _safe_float(stat, 0.0)
-
-    return {
-        "revenue_raw": _sum("revenue_raw"),
-        "platform_fees": _sum("platform_fees"),
-        "refunds": _sum("refunds"),
-        "industry": first.get("industry", "other"),
-        "period": first.get("period", "N/A"),
-        "found": True,
-        "row_count": csv_data.get("row_count", 0),
-        "seller_id": first.get("seller_id", "N/A"),
-        "platform_name": first.get("platform_name", "N/A"),
-        "tax_withheld_gtgt": 0.0,
-        "tax_withheld_tncn": 0.0,
-    }
+    return aggregate_csv_inputs_for_correction(csv_data)
 
 
 def _ocr_inputs_from_result(result: dict[str, Any]) -> dict[str, Any]:
@@ -97,15 +86,20 @@ def _ocr_inputs_from_result(result: dict[str, Any]) -> dict[str, Any]:
     ocr_data = ocr_r.get("data") if isinstance(ocr_r.get("data"), dict) else {}
     tr = result.get("tax_result") or {}
     return {
-        "tax_withheld_gtgt": _safe_float(tr.get("tax_withheld_gtgt", 0), 0.0),
-        "tax_withheld_tncn": _safe_float(tr.get("tax_withheld_tncn", 0), 0.0),
+        "tax_withheld_gtgt": _ocr_field_float(ocr_data, tr, ("vat_tax", "vat_amount"), "tax_withheld_gtgt"),
+        "tax_withheld_tncn": _ocr_field_float(ocr_data, tr, ("pit_tax", "pit_amount"), "tax_withheld_tncn"),
         "revenue_extracted": _safe_float(ocr_data.get("revenue") or ocr_data.get("subtotal"), 0.0),
         "total_amount": _safe_float(ocr_data.get("total"), 0.0),
         "confidence": ocr_data.get("confidence") if isinstance(ocr_data.get("confidence"), dict) else {},
         "vendor": ocr_data.get("withholding_org_name") or ocr_data.get("vendor", "N/A"),
         "document_no": ocr_data.get("document_no") or ocr_data.get("invoice_number", "N/A"),
         "issue_date": ocr_data.get("issue_date") or ocr_data.get("date", "N/A"),
-        "found": bool(ocr_r),
+        "document_type": ocr_data.get("document_type") or "N/A",
+        "withholding_org_tax_code": ocr_data.get("withholding_org_tax_code") or ocr_data.get("vendor_tax_code") or "N/A",
+        "seller_tax_code": ocr_data.get("seller_tax_code") or "N/A",
+        "doc_type": ocr_data.get("doc_type") or "N/A",
+        "extraction_quality": ocr_data.get("extraction_quality") or "N/A",
+        "found": bool(ocr_data),
     }
 
 
@@ -141,13 +135,29 @@ def _recalculate(
     ocr_inputs: dict[str, Any],
     changed_fields: list[str],
 ) -> dict[str, Any]:
+    from ...compliance_score import compute_compliance_score
     from ...main import _build_alert_explanations, _build_final_tax_output
     from ...sub_agent.tax_agent import (
         _build_explain_tax,
         _build_validation,
+        _count_missing_required_fields,
         _parse_period_months,
+        _reconciliation_discrepancy_ratio,
+        _vlm_needs_confirmation,
+        _withholding_offset_eligible,
         calculate_tax,
     )
+
+    explicit_wh = any(k in changed_fields for k in ("tax_withheld_gtgt", "tax_withheld_tncn"))
+    if explicit_wh:
+        tax_withheld_gtgt = _safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0)
+        tax_withheld_tncn = _safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0)
+    elif _withholding_offset_eligible(ocr_inputs):
+        tax_withheld_gtgt = _safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0)
+        tax_withheld_tncn = _safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0)
+    else:
+        tax_withheld_gtgt = 0.0
+        tax_withheld_tncn = 0.0
 
     period_months = _parse_period_months(csv_inputs.get("period"))
     core = calculate_tax(
@@ -156,12 +166,24 @@ def _recalculate(
         refunds=csv_inputs["refunds"],
         industry=csv_inputs["industry"],
         period_months=period_months,
-        tax_withheld_gtgt=_safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0),
-        tax_withheld_tncn=_safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0),
+        tax_withheld_gtgt=tax_withheld_gtgt,
+        tax_withheld_tncn=tax_withheld_tncn,
     )
 
-    validation, alerts = _build_validation(csv_inputs, core)
+    validation, alerts = _build_validation(csv_inputs, core, ocr_inputs)
     explain_tax = _build_explain_tax({"changed_fields": changed_fields}, csv_inputs, ocr_inputs, core)
+
+    missing_req = _count_missing_required_fields(csv_inputs, ocr_inputs)
+    vlm_confirm = _vlm_needs_confirmation(ocr_inputs)
+    disc_ratio = _reconciliation_discrepancy_ratio(csv_inputs, ocr_inputs, float(core.get("net_revenue") or 0))
+    compliance = compute_compliance_score(
+        missing_required_fields=missing_req,
+        vlm_needs_confirmation=vlm_confirm,
+        discrepancy_ratio=disc_ratio,
+        annualized_revenue=float(core.get("annualized_revenue") or 0),
+        correction_count_last_30d=0,
+        days_since_last_upload=0,
+    )
 
     tax_calc = {
         "tax_result": core,
@@ -174,6 +196,11 @@ def _recalculate(
             "pct_of_threshold": core["pct_of_threshold"],
             "net_revenue": core["net_revenue"],
             "total_tax_due": core["total_tax_due"],
+            "compliance_score": compliance["score"],
+            "compliance_band": compliance["band"],
+            "compliance_label_vi": compliance["label_vi"],
+            "compliance_penalties": compliance["penalties"],
+            "compliance_inputs": compliance["inputs"],
         },
     }
 
