@@ -122,7 +122,7 @@ export default function Login({
               try {
                 const user = await loginUser({ identifier, password });
                 onLogin(user);
-                navigate('/app');
+                navigate('/app/Home');
               } catch (err) {
                 setError(err instanceof Error ? err.message : 'Không thể đăng nhập.');
               } finally {

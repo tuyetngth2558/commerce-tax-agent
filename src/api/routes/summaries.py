@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from ...compliance_score import compliance_ui_band, compute_compliance_score
 from ..db import get_database, serialize_mongo
 
 router = APIRouter()
@@ -16,6 +17,8 @@ class ComplianceSummaryResponse(BaseModel):
     has_data: bool
     score: int | None
     label: str | None
+    compliance_band: str | None = None
+    compliance_penalties: dict[str, Any] | None = None
     metrics: list[dict[str, Any]]
     latest_estimation: dict[str, Any] | None
     alerts_count: int
@@ -40,13 +43,43 @@ class YearEndSummaryResponse(BaseModel):
 
 
 def _score_label(score: int | None) -> str | None:
+    """Nhãn theo compliance_score_spec_v1 §5 (85 / 70)."""
     if score is None:
         return None
-    if score >= 80:
-        return "Xuất sắc"
-    if score >= 55:
+    if score >= 85:
         return "Ổn định"
-    return "Cần chú ý"
+    if score >= 70:
+        return "Cần theo dõi"
+    return "Cần xử lý"
+
+
+async def _days_since_last_upload(db: Any, store_ids: list[ObjectId] | None) -> int:
+    doc = await db.tax_estimations.find_one(
+        _with_store_filter({}, store_ids),
+        sort=[("created_at", -1)],
+    )
+    if not doc or not doc.get("created_at"):
+        return 0
+    ts: datetime = doc["created_at"]
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    delta = datetime.now(timezone.utc) - ts
+    return max(0, delta.days)
+
+
+async def _correction_count_last_30d(db: Any, user_id: str) -> int:
+    """Tạm dùng audit_logs nếu có action liên quan chỉnh sửa; mặc định 0."""
+    if not ObjectId.is_valid(user_id):
+        return 0
+    since = datetime.now(timezone.utc) - timedelta(days=30)
+    n = await db.audit_logs.count_documents(
+        {
+            "actor_id": ObjectId(user_id),
+            "created_at": {"$gte": since},
+            "action": {"$regex": "correct", "$options": "i"},
+        }
+    )
+    return int(n)
 
 
 async def _store_ids_for_user(user_id: str | None) -> list[ObjectId] | None:
@@ -85,6 +118,22 @@ async def _latest_year(store_ids: list[ObjectId] | None = None) -> int | None:
 async def compliance_summary(user_id: str | None = Query(None)):
     db = get_database()
     try:
+        if not user_id:
+            return {
+                "has_data": False,
+                "score": None,
+                "label": None,
+                "compliance_band": None,
+                "compliance_penalties": None,
+                "metrics": [],
+                "latest_estimation": None,
+                "alerts_count": 0,
+                "total_revenue": 0,
+                "payable_tax": 0,
+                "deducted_tax_amount": 0,
+                "difference_amount": 0,
+                "trend": [],
+            }
         store_ids = await _store_ids_for_user(user_id)
         query = _with_store_filter({}, store_ids)
         latest = await db.tax_estimations.find_one(query, sort=[("created_at", -1)])
@@ -101,6 +150,8 @@ async def compliance_summary(user_id: str | None = Query(None)):
                 "has_data": False,
                 "score": None,
                 "label": None,
+                "compliance_band": None,
+                "compliance_penalties": None,
                 "metrics": [],
                 "latest_estimation": None,
                 "alerts_count": 0,
@@ -122,11 +173,56 @@ async def compliance_summary(user_id: str | None = Query(None)):
             alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
             alerts_count += len(alerts)
 
+        fresh_days = await _days_since_last_upload(db, store_ids)
+        corr_n = await _correction_count_last_30d(db, user_id)
+
+        store_scores: list[int] = []
+        merged_penalties: dict[str, float] = {
+            "data": 0.0,
+            "reconciliation": 0.0,
+            "threshold": 0.0,
+            "correction": 0.0,
+            "freshness": 0.0,
+            "total": 0.0,
+        }
+        for doc in docs:
+            detail = doc.get("calculation_detail") if isinstance(doc.get("calculation_detail"), dict) else {}
+            dash = detail.get("dashboard") if isinstance(detail.get("dashboard"), dict) else {}
+            tr = detail.get("tax_result") if isinstance(detail.get("tax_result"), dict) else {}
+            ci = dash.get("compliance_inputs") if isinstance(dash.get("compliance_inputs"), dict) else {}
+            annual = float(ci.get("annualized_revenue") or tr.get("annualized_revenue") or 0)
+            if ci:
+                c = compute_compliance_score(
+                    missing_required_fields=int(ci.get("missing_required_fields", 0)),
+                    vlm_needs_confirmation=bool(ci.get("vlm_needs_confirmation")),
+                    discrepancy_ratio=float(ci.get("discrepancy_ratio", 0)),
+                    annualized_revenue=annual,
+                    correction_count_last_30d=corr_n,
+                    days_since_last_upload=fresh_days,
+                )
+            else:
+                c = compute_compliance_score(
+                    missing_required_fields=2,
+                    vlm_needs_confirmation=False,
+                    discrepancy_ratio=0.0,
+                    annualized_revenue=annual,
+                    correction_count_last_30d=corr_n,
+                    days_since_last_upload=fresh_days,
+                )
+            store_scores.append(int(c["score"]))
+            pens = c.get("penalties") or {}
+            for k, v in pens.items():
+                if k in merged_penalties:
+                    merged_penalties[k] += float(v)
+
+        n_stores = max(1, len(store_scores))
+        for k in list(merged_penalties.keys()):
+            merged_penalties[k] = round(merged_penalties[k] / n_stores, 2)
+        score = round(sum(store_scores) / n_stores) if store_scores else 0
+        band = compliance_ui_band(score)
         threshold_pct = min(100, round((total_revenue / 500_000_000) * 100)) if total_revenue else 0
         difference_pct = min(100, round((difference / max(payable_tax, 1)) * 100)) if payable_tax else 0
         deduction_pct = min(100, round((deducted / max(payable_tax + deducted, 1)) * 100))
-        stability = max(0, min(100, 100 - difference_pct - min(alerts_count * 4, 40)))
-        score = round((stability * 0.45) + ((100 - difference_pct) * 0.25) + (deduction_pct * 0.15) + ((100 - min(threshold_pct, 100)) * 0.15))
         trend_docs = await db.tax_estimations.find(query).sort("created_at", -1).to_list(length=1000)
         latest_by_period_store: dict[tuple[Any, int, int], dict[str, Any]] = {}
         for doc in trend_docs:
@@ -167,11 +263,19 @@ async def compliance_summary(user_id: str | None = Query(None)):
             "has_data": True,
             "score": score,
             "label": _score_label(score),
+            "compliance_band": band,
+            "compliance_penalties": merged_penalties,
             "metrics": [
-                {"label": "Theo dõi ngưỡng 500 triệu", "value": threshold_pct},
-                {"label": "Mức lệch số liệu", "value": difference_pct},
-                {"label": "Tỷ lệ đã khấu trừ", "value": deduction_pct},
-                {"label": "Ổn định tính thuế", "value": stability},
+                {"label": "Điểm trừ do dữ liệu thiếu", "value": int(merged_penalties.get("data", 0))},
+                {"label": "Điểm trừ do dữ liệu lệch", "value": int(merged_penalties.get("reconciliation", 0))},
+                {"label": "Điểm trừ do gần ngưỡng", "value": int(merged_penalties.get("threshold", 0))},
+                {
+                    "label": "Điểm trừ do sửa nhiều lần và dữ liệu chưa cập nhật",
+                    "value": int(merged_penalties.get("correction", 0) + merged_penalties.get("freshness", 0)),
+                },
+                {"label": "Mức hiện tại so với ngưỡng 500 triệu", "value": threshold_pct},
+                {"label": "Mức chênh lệch số liệu ước tính (%)", "value": difference_pct},
+                {"label": "Tỷ lệ đã khấu trừ thuế, nếu có (%)", "value": deduction_pct},
             ],
             "latest_estimation": serialize_mongo(latest),
             "alerts_count": alerts_count,
@@ -194,6 +298,19 @@ async def year_end_summary(
 ):
     db = get_database()
     try:
+        if not user_id:
+            return {
+                "has_data": False,
+                "year": None,
+                "total_revenue": 0,
+                "deducted_tax_amount": 0,
+                "payable_tax": 0,
+                "completed_reports": 0,
+                "total_reports": 0,
+                "readiness_score": 0,
+                "checklist": [],
+                "latest_document": None,
+            }
         store_ids = await _store_ids_for_user(user_id)
         target_year = year or await _latest_year(store_ids)
         if target_year is None:
@@ -237,19 +354,19 @@ async def year_end_summary(
         checklist = [
             {
                 "title": f"Đã đối soát {len(months)}/12 kỳ",
-                "sub": "Dựa trên collection revenue_reports",
+                "sub": "Theo dữ liệu doanh thu đã tải lên",
                 "meta": f"Năm {target_year}",
                 "done": len(months) >= 12,
             },
             {
                 "title": "Đã có ước tính thuế",
-                "sub": "Dựa trên collection tax_estimations",
+                "sub": "Đã có kết quả ước tính từ các kỳ đã xử lý",
                 "meta": f"{len(tax_docs)} bản ghi",
                 "done": has_estimation,
             },
             {
                 "title": "Đã có chứng từ khấu trừ",
-                "sub": "Dựa trên collection tax_deduction_documents",
+                "sub": "Đã có chứng từ khấu trừ được ghi nhận",
                 "meta": f"{len(deduction_docs)} chứng từ",
                 "done": has_deductions,
             },
