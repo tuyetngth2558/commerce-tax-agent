@@ -4,7 +4,7 @@
 Số: 68/2026/NĐ-CP
 Hà Nội, ngày 05 tháng 3 năm 2026
 
-# NGHỊ ĐỊNH QUY ĐỊNH VỀ CHÍNH SÁCH THUẾ VÀ QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH - Số: 68/2026/NĐ-CP - Hà Nội, ngày 05 tháng 3 năm 2026
+# NGHỊ ĐỊNH QUY ĐỊNH VỀ CHÍNH SÁCH THUẾ VÀ QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH 
 
 Căn cứ Luật Tổ chức Chính phủ số 63/2025/QH15;
 

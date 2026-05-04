@@ -2,7 +2,7 @@
 - URL: https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-gia-tri-gia-tang-2024-so-48-2024-QH15-556390.aspx
 Luật số: 48/2024/QH15
 Hà Nội, ngày 26 tháng 11 năm 2024
-# LUẬT THUẾ GIÁ TRỊ GIA TĂNG - Luật số: 48/2024/QH15 - Hà Nội, ngày 26 tháng 11 năm 2024
+# LUẬT THUẾ GIÁ TRỊ GIA TĂNG
 
 Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam;
 

@@ -3,7 +3,7 @@
 
 Số: 70/2025/NĐ-CP
  Hà Nội, ngày 20 tháng 3 năm 2025
-# NGHỊ ĐỊNH SỬA ĐỔI, BỔ SUNG MỘT SỐ ĐIỀU CỦA NGHỊ ĐỊNH SỐ 123/2020/NĐ-CP NGÀY 19 THÁNG 10 NĂM 2020 CỦA CHÍNH PHỦ QUY ĐỊNH VỀ HÓA ĐƠN, CHỨNG TỪ - Số: 70/2025/NĐ-CP - Hà Nội, ngày 20 tháng 3 năm 2025
+# NGHỊ ĐỊNH SỬA ĐỔI, BỔ SUNG MỘT SỐ ĐIỀU CỦA NGHỊ ĐỊNH SỐ 123/2020/NĐ-CP NGÀY 19 THÁNG 10 NĂM 2020 CỦA CHÍNH PHỦ QUY ĐỊNH VỀ HÓA ĐƠN, CHỨNG TỪ
 
 
 Căn cứ Luật Tổ chức Chính phủ ngày 18 tháng 02 năm 2025;

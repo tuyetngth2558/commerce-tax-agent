@@ -1,21 +1,36 @@
 """
-Chunking Strategies — Production RAG
-=====================================
-Hai chiến lược chunking cho pipeline RAG trên văn bản pháp luật thuế Việt Nam.
+Chunking Strategies — Production RAG for Vietnamese Legal/Tax Documents
+========================================================================
+Hai chiến lược chunking tối ưu cho pipeline RAG trên văn bản pháp luật thuế.
 
 Strategies:
-    structure_aware  — chunk theo markdown header, giữ nguyên table/list/code block,
-                       duy trì breadcrumb path H1→H2→H3 trong metadata.
-    hierarchical     — parent (context window lớn) + child (precision window nhỏ)
-                       với parent_id liên kết; index child → retrieve parent.
+    structure_aware  — chunk theo markdown header (H1–H6), phát hiện đơn vị pháp lý
+                       (Điều/Khoản/Điểm), lọc noise (URL/ngày/tiêu đề), gắn breadcrumb
+                       và legal context (chuong, muc, dieu) vào mọi chunk.
+
+    hierarchical     — Small-to-Big Retrieval: index children (nhỏ, chính xác) →
+                       retrieve parents (lớn, đủ context cho LLM).
+                       Overlap sliding-window, word-boundary snapping, dedup, legal index.
+
+Output metadata mỗi chunk:
+    strategy, chunk_type, chunk_index, section, breadcrumb, depth,
+    law_name, law_id, issued_date, url,
+    chuong, muc, dieu,
+    start_char, end_char,
+    parent_id (children only)
 
 Usage:
-    from src.rag.chunking import chunk_structure_aware, chunk_hierarchical, Chunk
+    from src.rag.chunking import (
+        load_documents, extract_document_meta,
+        chunk_structure_aware, chunk_hierarchical, build_parent_map,
+        Chunk,
+    )
 """
 
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import re
 import sys
@@ -25,12 +40,14 @@ from typing import Generator
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import (
     DATA_DIR,
+    HIERARCHICAL_CHILD_OVERLAP,
     HIERARCHICAL_CHILD_SIZE,
     HIERARCHICAL_PARENT_SIZE,
+    MIN_CHUNK_CHARS,
 )
 
 
-# ─── Data model ──────────────────────────────────────────
+# ─── Data model ──────────────────────────────────────────────────────────────
 
 
 @dataclass
@@ -45,14 +62,43 @@ class Chunk:
         return len(self.text)
 
 
-# ─── Document loader ─────────────────────────────────────
+# ─── Compiled regex ───────────────────────────────────────────────────────────
+
+_HEADER_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
+_CODE_FENCE_RE = re.compile(r"^```", re.MULTILINE)
+
+# URL patterns — full line hoặc inline
+_HTTP_RE = re.compile(r"https?://[^\s\)\"\']+")
+_URL_LINE_RE = re.compile(
+    r"^\s*(?:[-*•]\s*)?(?:URL:?\s*)?https?://[^\s]+\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+# Vietnamese date / law-number lines (single-purpose metadata lines)
+_DATE_VN_RE = re.compile(
+    r"(?:[A-ZÀ-Ỵa-zà-ỵ][A-Za-zÀ-Ỵà-ỵ\s\.]{1,25}),\s*"
+    r"ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}",
+    re.UNICODE,
+)
+_LAW_NUM_LINE_RE = re.compile(
+    r"^\s*(?:Luật số|Số|Nghị định số|Thông tư số|Quyết định số)\s*:\s*[\w\-/]+\s*$",
+    re.IGNORECASE | re.UNICODE | re.MULTILINE,
+)
+
+# Vietnamese legal hierarchy patterns
+_CHUONG_RE = re.compile(r"Chương\s+([IVXLCDMivxlcdm]+|\d+)", re.UNICODE)
+_MUC_RE = re.compile(r"Mục\s+(\d+)", re.UNICODE | re.IGNORECASE)
+_DIEU_RE = re.compile(r"Điều\s+(\d+)", re.UNICODE)
+
+
+# ─── Document loader ─────────────────────────────────────────────────────────
 
 
 def load_documents(data_dir: str = DATA_DIR) -> list[dict]:
-    """Load tất cả file .md từ data_dir, trả về list[{"text", "metadata"}]."""
+    """Load tất cả file .md từ data_dir, trả về list[{text, metadata}]."""
     docs: list[dict] = []
     for fp in sorted(glob.glob(os.path.join(data_dir, "**", "*.md"), recursive=True)):
-        with open(fp, encoding="utf-8-sig") as f:  # utf-8-sig tự strip BOM (\ufeff)
+        with open(fp, encoding="utf-8-sig") as f:  # utf-8-sig strips BOM automatically
             docs.append({
                 "text": f.read(),
                 "metadata": {
@@ -63,193 +109,354 @@ def load_documents(data_dir: str = DATA_DIR) -> list[dict]:
     return docs
 
 
-# ─── Strategy 1: Structure-Aware Chunking ────────────────
-#
-# Ý tưởng: văn bản pháp luật có cấu trúc header rõ ràng (Chương, Điều, Khoản…).
-# Mỗi section = 1 chunk; giữ nguyên table, code block, list để tránh mất nghĩa.
-# Breadcrumb (H1 > H2 > H3) được ghi vào metadata giúp LLM hiểu ngữ cảnh phân cấp.
+# ─── Document-level metadata extraction ──────────────────────────────────────
 
 
-_HEADER_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.MULTILINE)
-_BLOCK_FENCE_RE = re.compile(r"^```", re.MULTILINE)
+def extract_document_meta(text: str) -> dict:
+    """
+    Trích xuất metadata cấp tài liệu từ phần bìa (cover) của văn bản pháp luật.
 
-# Các loại block cần bảo vệ — không được cắt giữa chừng
-_PROTECTED_BLOCK_RE = re.compile(
-    r"(```[\s\S]*?```"        # fenced code block
-    r"|^\|.+\|$(?:\n^\|.+\|$)*"  # markdown table (consecutive pipe rows)
-    r")",
-    re.MULTILINE,
-)
+    Phần bìa = nội dung trước header H1 đầu tiên, thường chứa:
+        "## 1) Tên luật"
+        "- URL: https://..."
+        "Luật số: 108/2025/QH15"
+        "Hà Nội, ngày 10 tháng 12 năm 2025"
+
+    Returns:
+        {
+            "url":         URL nguồn văn bản,
+            "law_id":      Số hiệu văn bản (e.g. "108/2025/QH15"),
+            "issued_date": Ngày ban hành (e.g. "Hà Nội, ngày 10 tháng 12 năm 2025"),
+            "law_name":    Tên đầy đủ từ header H1,
+        }
+    """
+    meta: dict[str, str] = {"url": "", "law_id": "", "issued_date": "", "law_name": ""}
+
+    # Phần bìa: trước H1 (hoặc 800 ký tự đầu nếu không có H1)
+    h1_m = re.search(r"^#\s+", text, re.MULTILINE)
+    cover = text[: h1_m.start()] if h1_m else text[:800]
+
+    # URL
+    m = _HTTP_RE.search(cover)
+    if m:
+        meta["url"] = m.group().rstrip(").,\"'")
+
+    # Số hiệu văn bản (lấy phần sau dấu ":")
+    m = re.search(
+        r"(?:Luật số|Số|Nghị định số|Thông tư số|Quyết định số)\s*:\s*([\w\-/]+)",
+        cover, re.IGNORECASE | re.UNICODE,
+    )
+    if m:
+        meta["law_id"] = m.group(1).strip()
+
+    # Ngày ban hành
+    m = _DATE_VN_RE.search(cover)
+    if m:
+        meta["issued_date"] = m.group().strip()
+
+    # Tên văn bản: lấy từ dòng H1
+    if h1_m:
+        eol = text.find("\n", h1_m.start())
+        h1_line = text[h1_m.start(): eol if eol != -1 else len(text)]
+        meta["law_name"] = re.sub(r"^#+\s*", "", h1_line).strip()
+
+    return meta
 
 
-def _is_inside_protected_block(pos: int, text: str) -> bool:
-    """Trả True nếu vị trí pos nằm bên trong code fence (``` ... ```)."""
-    fences = [m.start() for m in _BLOCK_FENCE_RE.finditer(text)]
+# ─── Shared helpers ───────────────────────────────────────────────────────────
+
+
+def _is_inside_code_fence(pos: int, text: str) -> bool:
+    """True nếu vị trí `pos` nằm bên trong một fenced code block (``` ... ```)."""
     inside = False
-    for fence in fences:
-        if fence > pos:
+    for m in _CODE_FENCE_RE.finditer(text):
+        if m.start() > pos:
             break
         inside = not inside
     return inside
 
 
-def _breadcrumb(header_stack: list[tuple[int, str]]) -> str:
-    """Tạo chuỗi 'H1 title > H2 title > H3 title' từ stack hiện tại."""
-    return " > ".join(title for _, title in header_stack)
+def _breadcrumb(stack: list[tuple[int, str]]) -> str:
+    return " > ".join(title for _, title in stack)
 
 
-def _iter_sections(text: str) -> Generator[tuple[list[tuple[int, str]], str], None, None]:
+def _snap_left(text: str, pos: int) -> int:
+    """Snap `pos` trái đến ranh giới khoảng trắng/dòng mới gần nhất."""
+    if pos <= 0 or pos >= len(text):
+        return pos
+    if text[pos] in (" ", "\n"):
+        return pos
+    cut = max(text.rfind(" ", 0, pos), text.rfind("\n", 0, pos))
+    return cut if cut > 0 else pos
+
+
+def _chunk_hash(text: str) -> str:
+    return hashlib.md5(text.encode()).hexdigest()[:16]
+
+
+# ─── Noise detection ─────────────────────────────────────────────────────────
+
+
+def _is_noise_body(body: str) -> bool:
     """
-    Yield (header_stack, section_body) cho từng section trong markdown.
+    True nếu `body` chỉ chứa metadata-only lines: URL, số văn bản, ngày, ký tên.
 
-    header_stack: danh sách (level, title) theo chiều sâu — e.g. [(1, "Chương I"), (2, "Điều 1")]
-    section_body: nội dung text của section đó (không kể header line)
+    Những section này KHÔNG được đưa vào vector index — thông tin của chúng
+    đã được trích xuất vào metadata thông qua extract_document_meta().
     """
-    matches = [m for m in _HEADER_RE.finditer(text) if not _is_inside_protected_block(m.start(), text)]
+    meaningful: list[str] = []
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        # Strip bullet/list markers
+        clean = re.sub(r"^[-*•]\s*", "", line)
+
+        if _URL_LINE_RE.match(line):
+            continue
+        if _HTTP_RE.fullmatch(clean):
+            continue
+        if _DATE_VN_RE.search(clean) and len(clean) < 120:
+            continue
+        if _LAW_NUM_LINE_RE.match(line):
+            continue
+        meaningful.append(clean)
+
+    return len(" ".join(meaningful)) < 60
+
+
+# ─── Legal context index (for hierarchical mode) ─────────────────────────────
+
+
+def _build_legal_index(text: str) -> list[tuple[int, dict]]:
+    """
+    Quét toàn bộ `text`, thu thập vị trí xuất hiện của Chương/Mục/Điều.
+
+    Trả về danh sách (char_pos, legal_ctx) được sắp xếp theo vị trí.
+    Dùng `_legal_ctx_at()` để tra cứu context tại bất kỳ vị trí nào.
+
+    Khi gặp Chương mới → reset muc và dieu.
+    Khi gặp Mục mới   → reset dieu.
+    """
+    events: list[tuple[int, str, str]] = []
+    for m in _CHUONG_RE.finditer(text):
+        events.append((m.start(), "chuong", m.group(1).upper()))
+    for m in _MUC_RE.finditer(text):
+        events.append((m.start(), "muc", m.group(1)))
+    for m in _DIEU_RE.finditer(text):
+        events.append((m.start(), "dieu", m.group(1)))
+    events.sort(key=lambda e: e[0])
+
+    ctx: dict[str, str] = {"chuong": "", "muc": "", "dieu": ""}
+    index: list[tuple[int, dict]] = [(0, dict(ctx))]
+    for pos, key, val in events:
+        ctx = dict(ctx)
+        ctx[key] = val
+        if key == "chuong":
+            ctx["muc"] = ctx["dieu"] = ""
+        elif key == "muc":
+            ctx["dieu"] = ""
+        index.append((pos, dict(ctx)))
+
+    return index
+
+
+def _legal_ctx_at(index: list[tuple[int, dict]], pos: int) -> dict:
+    """Binary-search trong legal_index, trả về context tại char position `pos`."""
+    lo, hi = 0, len(index) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if index[mid][0] <= pos:
+            lo = mid
+        else:
+            hi = mid - 1
+    return index[lo][1]
+
+
+def _extract_legal_ctx_from_text(text: str) -> dict:
+    """Fallback: trích xuất Chương/Mục/Điều trực tiếp từ đoạn text ngắn."""
+    ctx: dict[str, str] = {"chuong": "", "muc": "", "dieu": ""}
+    m = _CHUONG_RE.search(text)
+    if m:
+        ctx["chuong"] = m.group(1).upper()
+    m = _MUC_RE.search(text)
+    if m:
+        ctx["muc"] = m.group(1)
+    m = _DIEU_RE.search(text)
+    if m:
+        ctx["dieu"] = m.group(1)
+    return ctx
+
+
+# ─── Strategy 1: Structure-Aware Chunking ────────────────────────────────────
+#
+# Ý tưởng chính:
+#   • Mỗi Điều / Chương / section = 1 chunk ngữ nghĩa hoàn chỉnh.
+#   • Breadcrumb (H1 > H2 > H3) + legal context (chuong/muc/dieu) vào metadata.
+#   • Section chỉ chứa URL/ngày/số văn bản → lọc, không index.
+#   • Tables và fenced code blocks không bị cắt giữa chừng.
+
+
+def _iter_sections(
+    text: str,
+) -> Generator[tuple[list[tuple[int, str]], str, int, int], None, None]:
+    """
+    Yield (header_stack, section_text, start_char, end_char).
+
+    header_stack: [(level, title), …] theo chiều sâu — e.g. [(2,"Chương I"), (4,"Điều 1")]
+    section_text: header line + body của section đó.
+    start/end_char: vị trí byte trong text gốc (dùng cho metadata).
+    """
+    matches = [
+        m for m in _HEADER_RE.finditer(text)
+        if not _is_inside_code_fence(m.start(), text)
+    ]
 
     if not matches:
         if text.strip():
-            yield [], text.strip()
+            yield [], text.strip(), 0, len(text)
         return
 
-    # Nội dung trước header đầu tiên (preamble)
+    # Preamble: nội dung trước header đầu tiên
     preamble = text[: matches[0].start()].strip()
     if preamble:
-        yield [], preamble
+        yield [], preamble, 0, matches[0].start()
 
-    header_stack: list[tuple[int, str]] = []
+    stack: list[tuple[int, str]] = []
 
     for i, m in enumerate(matches):
         level = len(m.group(1))
         title = m.group(2).strip()
 
-        # Cắt ngắn stack đến level hiện tại
-        header_stack = [(lvl, t) for lvl, t in header_stack if lvl < level]
-        header_stack.append((level, title))
+        stack = [(lvl, t) for lvl, t in stack if lvl < level]
+        stack.append((level, title))
 
-        # Thân section = từ sau header đến trước header tiếp theo (hoặc EOF)
         body_start = m.end()
         body_end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         body = text[body_start:body_end].strip()
 
-        # Ghép header line vào đầu body
-        section_text = f"{m.group(0)}\n{body}".strip()
+        section_text = (f"{m.group(0)}\n{body}" if body else m.group(0)).strip()
 
         if section_text:
-            yield list(header_stack), section_text
+            yield list(stack), section_text, m.start(), body_end
 
 
 def chunk_structure_aware(
     text: str,
     metadata: dict | None = None,
-    min_chars: int = 30,
+    min_chars: int = MIN_CHUNK_CHARS,
 ) -> list[Chunk]:
     """
-    Chunk văn bản markdown theo cấu trúc header (H1–H6).
+    Chunk văn bản markdown theo cấu trúc header + đơn vị pháp lý Việt Nam.
 
-    Mỗi chunk tương ứng với một section hoàn chỉnh. Tables, fenced code blocks
-    và lists được giữ nguyên — không bao giờ bị cắt giữa chừng.
+    Workflow:
+        1. Trích xuất document-level meta (url, law_id, issued_date, law_name).
+        2. Duyệt từng section theo header H1–H6.
+        3. Lọc sections chỉ chứa URL/ngày/số VB (noise) → không index.
+        4. Gắn breadcrumb, depth, chuong/muc/dieu, start/end_char vào metadata.
+        5. Bỏ qua sections < min_chars.
 
     Args:
-        text:      Nội dung markdown cần chunk.
-        metadata:  Metadata gốc từ tài liệu (source, path, …).
-        min_chars: Bỏ qua chunk ngắn hơn ngưỡng này (whitespace / separators).
+        text:      Nội dung markdown của một tài liệu.
+        metadata:  Metadata gốc từ load_documents() (source, path, …).
+        min_chars: Ngưỡng bỏ qua chunk quá ngắn (mặc định 100 chars).
 
     Returns:
-        list[Chunk] — metadata mỗi chunk có:
-            "strategy"   : "structure_aware"
-            "chunk_index": thứ tự trong tài liệu
-            "section"    : header của section hiện tại (e.g. "## Điều 1")
-            "breadcrumb" : đường dẫn đầy đủ (e.g. "Chương I > Điều 1")
-            "depth"      : độ sâu header (1 = H1, 2 = H2, …; 0 = preamble)
+        list[Chunk] — mỗi chunk là 1 section hoàn chỉnh, metadata đầy đủ.
 
-    Dùng khi: văn bản có cấu trúc header rõ (luật, nghị định, thông tư, hướng dẫn kỹ thuật).
+    Dùng khi: corpus có cấu trúc header rõ ràng (luật, nghị định, thông tư).
     """
     metadata = metadata or {}
+    doc_meta = extract_document_meta(text)
+    base_meta: dict = {**metadata, **doc_meta}
+
     chunks: list[Chunk] = []
 
-    for idx, (header_stack, section_text) in enumerate(_iter_sections(text)):
+    for stack, section_text, start_char, end_char in _iter_sections(text):
+        # Tách header line để kiểm tra noise trên body riêng
+        lines = section_text.splitlines()
+        has_header = bool(lines and re.match(r"^#{1,6}\s+", lines[0]))
+        body = "\n".join(lines[1:]).strip() if has_header else section_text.strip()
+
+        # Lọc noise: section chỉ chứa URL/ngày/số — đã có trong doc_meta
+        if _is_noise_body(body):
+            continue
+
         if len(section_text) < min_chars:
             continue
 
-        depth = header_stack[-1][0] if header_stack else 0
-        section_title = header_stack[-1][1] if header_stack else ""
-        breadcrumb = _breadcrumb(header_stack)
+        depth = stack[-1][0] if stack else 0
+        section_title = stack[-1][1] if stack else ""
+        legal_ctx = _extract_legal_ctx_from_text(
+            " ".join(t for _, t in stack) + " " + section_text[:300]
+        )
 
         chunks.append(Chunk(
             text=section_text,
             metadata={
-                **metadata,
+                **base_meta,
                 "strategy": "structure_aware",
-                "chunk_index": idx,
+                "chunk_index": len(chunks),
                 "section": section_title,
-                "breadcrumb": breadcrumb,
+                "breadcrumb": _breadcrumb(stack),
                 "depth": depth,
+                "start_char": start_char,
+                "end_char": end_char,
+                **legal_ctx,
             },
         ))
-
-    # Re-index để chunk_index liên tục sau khi lọc min_chars
-    for i, ch in enumerate(chunks):
-        ch.metadata["chunk_index"] = i
 
     return chunks
 
 
-# ─── Strategy 2: Hierarchical Chunking ──────────────────
+# ─── Strategy 2: Hierarchical Chunking ───────────────────────────────────────
 #
-# Ý tưởng: tách tài liệu thành 2 cấp —
-#   Parent (≈2 048 chars): đủ context cho LLM generate câu trả lời.
-#   Child  (≈512 chars):   nhỏ → embedding chính xác → retrieval tốt hơn.
+# Small-to-Big Retrieval pattern:
+#   Parent (≈2 048 chars): 1 Điều hoặc nhóm đoạn văn — đủ context cho LLM.
+#   Child  (≈512  chars):  sliding-window với overlap — embedding chính xác.
 #
-# Quy trình RAG:
-#   1. Index CHILDREN vào vector DB.
-#   2. Query → k nearest children → lookup parent_id → lấy PARENT text gửi LLM.
-#
-# Splitting: ưu tiên cắt tại ranh giới đoạn văn (double newline) thay vì giữa câu.
-# Overlap 10% child_size để không mất context tại ranh giới chunk.
-
-
-def _split_at_word_boundary(text: str, max_chars: int) -> tuple[str, str]:
-    """
-    Tách `text` tại ranh giới từ gần nhất <= max_chars.
-    Trả về (head, tail). Nếu text ngắn hơn max_chars trả về (text, "").
-    """
-    if len(text) <= max_chars:
-        return text, ""
-
-    # Thử cắt tại khoảng trắng gần nhất từ phải
-    cut = text.rfind(" ", 0, max_chars)
-    if cut == -1:
-        cut = max_chars  # không có khoảng trắng → hard cut
-
-    return text[:cut].rstrip(), text[cut:].lstrip()
+# Workflow RAG:
+#   vector_db.index(children)
+#   results = vector_db.query(question, top_k=k)
+#   contexts = [parent_map[c.parent_id] for c in results]
+#   llm.generate(question, contexts)
 
 
 def _build_parents(
     text: str,
     parent_size: int,
-    metadata: dict,
+    base_meta: dict,
+    source_id: str,
+    legal_index: list[tuple[int, dict]],
 ) -> list[Chunk]:
     """
-    Chia text thành parent chunks, ưu tiên cắt tại ranh giới đoạn văn.
-    Mỗi parent có parent_id dạng 'parent_<index>'.
+    Gom các đoạn văn thành parent chunks (ưu tiên ranh giới đoạn văn).
+
+    Nếu một đoạn văn đơn vượt parent_size → hard-split tại word boundary.
+    parent_id = "{source_id}_p{index}" — unique per document.
     """
     paragraphs = [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]
     parents: list[Chunk] = []
     buffer = ""
+    buf_start = 0     # char offset của buffer trong text gốc
+    cursor = 0        # con trỏ vị trí trong text
     p_idx = 0
 
-    def flush(buf: str) -> None:
+    def _flush(buf: str, start: int) -> None:
         nonlocal p_idx
-        pid = f"parent_{p_idx}"
+        pid = f"{source_id}_p{p_idx}"
+        legal = _legal_ctx_at(legal_index, start)
         parents.append(Chunk(
             text=buf.strip(),
             metadata={
-                **metadata,
+                **base_meta,
                 "strategy": "hierarchical",
                 "chunk_type": "parent",
                 "parent_id": pid,
                 "chunk_index": p_idx,
+                "start_char": start,
+                "end_char": start + len(buf),
+                **legal,
             },
         ))
         p_idx += 1
@@ -257,19 +464,24 @@ def _build_parents(
     for para in paragraphs:
         candidate = f"{buffer}\n\n{para}".strip() if buffer else para
         if len(candidate) > parent_size and buffer:
-            # Nếu thêm para vượt kích thước → flush buffer trước
-            flush(buffer)
+            _flush(buffer, buf_start)
+            buf_start = cursor
             buffer = para
         else:
+            if not buffer:
+                buf_start = cursor
             buffer = candidate
+        cursor += len(para) + 2  # +2 cho double newline
 
-    # Nếu buffer còn lớn hơn parent_size (đoạn văn đơn rất dài) → hard-split
-    while len(buffer) > parent_size:
-        head, buffer = _split_at_word_boundary(buffer, parent_size)
-        flush(head)
+    # Đoạn văn đơn quá dài → hard-split
+    while buffer and len(buffer) > parent_size:
+        cut = _snap_left(buffer, parent_size)
+        _flush(buffer[:cut], buf_start)
+        buf_start += cut
+        buffer = buffer[cut:].lstrip()
 
     if buffer:
-        flush(buffer)
+        _flush(buffer, buf_start)
 
     return parents
 
@@ -278,45 +490,57 @@ def _build_children(
     parent: Chunk,
     child_size: int,
     overlap: int,
-    metadata: dict,
+    base_meta: dict,
+    legal_index: list[tuple[int, dict]],
 ) -> list[Chunk]:
     """
-    Sliding-window split parent text thành children.
+    Sliding-window children từ parent text.
 
-    Overlap = số ký tự được lặp lại giữa hai child liền kề.
-    Cắt tại ranh giới từ để câu không bị cắt ngang.
+    step = child_size - overlap  → hai children liền kề share `overlap` ký tự.
+    Cuts được snap về word boundary để không cắt giữa từ.
+    Children < MIN_CHUNK_CHARS hoặc trùng lặp (hash) → bỏ qua.
+    Legal context được tra cứu từ legal_index theo start_char tuyệt đối.
     """
     pid = parent.metadata["parent_id"]
     text = parent.text
     text_len = len(text)
+    # Offset tuyệt đối của parent trong tài liệu gốc
+    abs_offset = parent.metadata.get("start_char", 0)
+
     children: list[Chunk] = []
+    seen: set[str] = set()
     c_idx = 0
     start = 0
     stride = max(1, child_size - overlap)
 
     while start < text_len:
         end = min(start + child_size, text_len)
-
-        # Snap end đến ranh giới từ (không cắt giữa từ)
         if end < text_len:
-            snap = text.rfind(" ", start, end)
-            if snap > start:
-                end = snap
+            end = _snap_left(text, end)
 
         child_text = text[start:end].strip()
-        if child_text:
-            children.append(Chunk(
-                text=child_text,
-                metadata={
-                    **metadata,
-                    "strategy": "hierarchical",
-                    "chunk_type": "child",
-                    "parent_id": pid,
-                    "chunk_index": c_idx,
-                },
-                parent_id=pid,
-            ))
-            c_idx += 1
+
+        if len(child_text) >= MIN_CHUNK_CHARS:
+            h = _chunk_hash(child_text)
+            if h not in seen:
+                seen.add(h)
+                abs_start = abs_offset + start
+                legal = _legal_ctx_at(legal_index, abs_start)
+                children.append(Chunk(
+                    text=child_text,
+                    metadata={
+                        **base_meta,
+                        "strategy": "hierarchical",
+                        "chunk_type": "child",
+                        "parent_id": pid,
+                        "chunk_index": c_idx,
+                        "start_char": abs_start,
+                        "end_char": abs_offset + end,
+                        **legal,
+                    },
+                    parent_id=pid,
+                ))
+                c_idx += 1
 
         start += stride
 
@@ -333,68 +557,98 @@ def chunk_hierarchical(
     """
     Tách tài liệu thành 2 cấp parent–child phục vụ Small-to-Big Retrieval.
 
-    Parents (context): gom các đoạn văn đến parent_size ký tự — đủ ngữ cảnh cho LLM.
-    Children (index):  sliding window child_size với overlap — embedding chính xác hơn.
+    Parents (context): cụm đoạn văn đến parent_size ký tự — LLM dùng để trả lời.
+    Children (index):  sliding-window child_size với overlap — embedding chính xác.
+
+    Cả hai cấp đều được gắn:
+        • Legal context chính xác (chuong/muc/dieu) từ legal_index
+        • Document metadata (law_name, law_id, url, issued_date)
+        • start_char / end_char trong tài liệu gốc
 
     Args:
-        text:        Nội dung văn bản cần chunk.
+        text:        Nội dung tài liệu.
         parent_size: Kích thước tối đa parent (default 2 048 chars).
         child_size:  Kích thước tối đa child (default 512 chars).
-        overlap:     Số ký tự overlap giữa 2 child liền kề.
-                     Mặc định 10% child_size.
-        metadata:    Metadata gốc từ tài liệu.
+        overlap:     Ký tự overlap giữa 2 child liền kề (default 150 chars ≈ 40 tokens).
+        metadata:    Metadata gốc từ load_documents().
 
     Returns:
         (parents, children)
-            parents  — Chunk với metadata["chunk_type"] == "parent"
-            children — Chunk với metadata["chunk_type"] == "child"
-                       và child.parent_id trỏ đến parent.metadata["parent_id"]
+            parents:  List[Chunk], mỗi chunk có chunk_type="parent"
+            children: List[Chunk], mỗi chunk có chunk_type="child"
+                      và parent_id trỏ đến parent tương ứng.
 
-    RAG pattern:
-        vector_db.index(children)
-        results = vector_db.query(question, top_k=k)
-        contexts = [parent_map[c.parent_id] for c in results]
-        llm.generate(question, contexts)
+    RAG workflow:
+        parents, children = chunk_hierarchical(text, metadata=meta)
+        parent_map = build_parent_map(parents)
+        # index children → query → lookup parent
     """
     metadata = metadata or {}
     if overlap is None:
-        overlap = max(0, child_size // 10)
+        overlap = HIERARCHICAL_CHILD_OVERLAP
 
-    parents = _build_parents(text, parent_size, metadata)
+    doc_meta = extract_document_meta(text)
+    base_meta: dict = {**metadata, **doc_meta}
+
+    # source_id: ký tự hợp lệ cho parent_id, lấy từ tên file (không có extension)
+    source_id = re.sub(r"[^A-Za-z0-9\-_]", "_", metadata.get("source", "doc"))
+    source_id = re.sub(r"\.md$", "", source_id, flags=re.IGNORECASE)
+
+    # Pre-compute legal context index cho toàn bộ tài liệu
+    legal_index = _build_legal_index(text)
+
+    parents = _build_parents(text, parent_size, base_meta, source_id, legal_index)
 
     children: list[Chunk] = []
     for parent in parents:
-        children.extend(_build_children(parent, child_size, overlap, metadata))
+        children.extend(_build_children(parent, child_size, overlap, base_meta, legal_index))
 
     return parents, children
 
 
-# ─── Convenience: build lookup map ───────────────────────
+# ─── Convenience helpers ──────────────────────────────────────────────────────
 
 
 def build_parent_map(parents: list[Chunk]) -> dict[str, Chunk]:
     """
-    Trả về dict {parent_id → Chunk} để tra cứu nhanh từ child.
+    Tạo lookup dict {parent_id → Chunk} để tra cứu từ child.parent_id.
 
     Usage:
-        parents, children = chunk_hierarchical(text)
-        parent_map = build_parent_map(parents)
-        context = parent_map[child.parent_id].text
+        parents, children = chunk_hierarchical(text, metadata=meta)
+        pmap = build_parent_map(parents)
+        context = pmap[child.parent_id].text
     """
     return {ch.metadata["parent_id"]: ch for ch in parents}
 
 
-# ─── CLI demo ────────────────────────────────────────────
+# ─── CLI demo ────────────────────────────────────────────────────────────────
 
-def _preview(text: str, max_chars: int = 300) -> str:
-    """Hiển thị preview text — cắt tại ranh giới dòng, không cắt ngang URL."""
+
+def _preview(text: str, max_chars: int = 320) -> str:
+    """Preview text — cắt tại ranh giới dòng để URL không bị cắt ngang."""
     if len(text) <= max_chars:
         return text
-    # Cố gắng cắt tại cuối dòng để URL không bị chặt giữa chừng
     cut = text.rfind("\n", 0, max_chars)
-    if cut == -1:
-        cut = max_chars
-    return text[:cut] + " …"
+    return text[: cut if cut > 0 else max_chars] + " …"
+
+
+def _print_chunk_detail(label: str, chunk: Chunk, *, show_legal: bool = True) -> None:
+    print(f"\n  [{label}]")
+    m = chunk.metadata
+    if "breadcrumb" in m:
+        print(f"    breadcrumb  : {m['breadcrumb']!r}")
+    if "depth" in m:
+        print(f"    depth       : {m['depth']}")
+    if show_legal:
+        ctx = f"chuong={m.get('chuong')!r}  muc={m.get('muc')!r}  dieu={m.get('dieu')!r}"
+        print(f"    legal_ctx   : {ctx}")
+    if "parent_id" in m:
+        print(f"    parent_id   : {m['parent_id']!r}")
+    if "start_char" in m:
+        print(f"    chars       : [{m['start_char']} – {m['end_char']}]")
+    print(f"    text preview:")
+    for line in _preview(chunk.text).splitlines():
+        print(f"      {line}")
 
 
 if __name__ == "__main__":
@@ -404,13 +658,14 @@ if __name__ == "__main__":
         sys.exit(1)
 
     print(f"Loaded {len(docs)} documents từ {DATA_DIR}\n")
-    print("=" * 70)
+    print("=" * 72)
 
     for doc in docs[:2]:
         text = doc["text"]
         meta = doc["metadata"]
         name = meta["source"]
 
+        doc_meta = extract_document_meta(text)
         struct = chunk_structure_aware(text, metadata=meta)
         parents, children = chunk_hierarchical(text, metadata=meta)
         parent_map = build_parent_map(parents)
@@ -419,29 +674,25 @@ if __name__ == "__main__":
         avg_parent = sum(len(c.text) for c in parents) // max(len(parents), 1)
         avg_child = sum(len(c.text) for c in children) // max(len(children), 1)
 
-        print(f"Document : {name}")
-        print(f"  structure_aware : {len(struct):>4} chunks  | avg {avg_struct:>5} chars")
-        print(f"  hierarchical    : {len(parents):>4} parents | avg {avg_parent:>5} chars")
-        print(f"                    {len(children):>4} children| avg {avg_child:>5} chars")
+        print(f"Document    : {name}")
+        print(f"  law_name  : {doc_meta['law_name'][:70]}")
+        print(f"  law_id    : {doc_meta['law_id']}")
+        print(f"  url       : {doc_meta['url']}")
+        print(f"  date      : {doc_meta['issued_date']}")
+        print()
+        print(f"  structure_aware : {len(struct):>4} chunks   | avg {avg_struct:>5} chars")
+        print(f"  hierarchical    : {len(parents):>4} parents  | avg {avg_parent:>5} chars")
+        print(f"                    {len(children):>4} children | avg {avg_child:>5} chars")
 
         if struct:
-            s = struct[0]
-            print(f"\n  [structure_aware] chunk[0]")
-            print(f"    breadcrumb : {s.metadata['breadcrumb']!r}")
-            print(f"    depth      : {s.metadata['depth']}")
-            print(f"    text preview:")
-            for line in _preview(s.text).splitlines():
-                print(f"      {line}")
+            _print_chunk_detail("structure_aware chunk[0]", struct[0])
+
+        if struct and len(struct) > 1:
+            _print_chunk_detail("structure_aware chunk[1]", struct[1])
 
         if children:
-            c = children[0]
-            parent_text = parent_map[c.parent_id].text
-            print(f"\n  [hierarchical] child[0]  (parent_id={c.parent_id!r})")
-            print(f"    child  text preview:")
-            for line in _preview(c.text).splitlines():
-                print(f"      {line}")
-            print(f"    parent text preview:")
-            for line in _preview(parent_text).splitlines():
-                print(f"      {line}")
+            _print_chunk_detail("hierarchical child[0]", children[0])
+            parent_chunk = parent_map[children[0].parent_id]
+            _print_chunk_detail("  └─ parent", parent_chunk, show_legal=True)
 
-        print("-" * 70)
+        print("-" * 72)
