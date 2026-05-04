@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import os
+from pathlib import Path
 from typing import Any, Optional
 
 from bson import ObjectId
 from dotenv import load_dotenv
 from pymongo import MongoClient
+
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _num(value: Any, default: float = 0.0) -> float:
@@ -71,6 +75,7 @@ def _is_pdf_path(value: Optional[str]) -> bool:
 
 
 def _database():
+    load_dotenv(_PROJECT_ROOT / ".env")
     load_dotenv()
     uri = os.getenv("MONGO_URI", "").strip()
     name = os.getenv("MONGO_DB_NAME", "").strip()
@@ -146,7 +151,7 @@ def persist_pipeline_result(
 
     ocr_result = result.get("ocr_result") or {}
     ocr_data = ocr_result.get("data") if isinstance(ocr_result.get("data"), dict) else {}
-    if ocr_data and _is_pdf_path(invoice_path):
+    if invoice_url and _is_pdf_path(invoice_path):
         issue_date = _parse_date(ocr_data.get("issue_date") or ocr_data.get("date"))
         tax_year = issue_date.year if issue_date else first_year
         deducted_tax = _num(ocr_data.get("total_tax"))
