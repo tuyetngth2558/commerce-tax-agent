@@ -69,7 +69,7 @@ def build_legal_basis(tax_result: dict[str, Any] | None) -> list[str]:
 
     basis = [
         "Ngưỡng doanh thu năm 500.000.000 VND được theo dõi trên doanh thu quy đổi năm.",
-        "Thuế preview được tính trên doanh thu thuần sau phí sàn và hoàn trả, có trừ phần đã khấu trừ nếu có.",
+        "Thuế preview trên doanh thu thuần sau phí sàn và hoàn trả; trừ thuế đã khấu trừ chỉ khi chứng từ OCR đủ điều kiện.",
     ]
     if gtgt_rate > 0 or tncn_rate > 0:
         basis.insert(1, f"Nhóm ngành {industry} áp dụng GTGT {gtgt_rate:.0f}% và TNCN {tncn_rate:.1f}%.")

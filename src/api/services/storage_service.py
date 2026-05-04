@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import os
+import logging
 from pathlib import Path
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 def _bucket_name() -> str:
@@ -22,10 +25,20 @@ def upload_file_to_storage(local_path: Optional[str], object_name: str) -> Optio
     if not path.is_file():
         raise FileNotFoundError(f"Upload file not found: {local_path}")
 
-    from google.cloud import storage
+    # Optional cloud upload: if Google Cloud client/env is unavailable,
+    # keep pipeline running and return a local file URI as fallback.
+    try:
+        from google.cloud import storage  # type: ignore
+    except Exception as exc:
+        logger.warning("Cloud storage client unavailable (%s). Fallback to local URI.", exc)
+        return path.resolve().as_uri()
 
-    client = storage.Client()
-    bucket = client.bucket(_bucket_name())
-    blob = bucket.blob(object_name)
-    blob.upload_from_filename(str(path))
-    return f"gs://{bucket.name}/{object_name}"
+    try:
+        client = storage.Client()
+        bucket = client.bucket(_bucket_name())
+        blob = bucket.blob(object_name)
+        blob.upload_from_filename(str(path))
+        return f"gs://{bucket.name}/{object_name}"
+    except Exception as exc:
+        logger.warning("Cloud storage upload failed (%s). Fallback to local URI.", exc)
+        return path.resolve().as_uri()
