@@ -333,7 +333,7 @@ export default function UploadData({ currentUser }: UploadDataProps) {
               </Button>
               <Button type="button" variant="outline" disabled={busy} onClick={pickInvoice}>
                 <ImageIcon className="size-4" />
-                Chọn ảnh hóa đơn
+                Chọn hóa đơn / chứng từ
               </Button>
             </div>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
