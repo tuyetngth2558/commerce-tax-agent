@@ -344,13 +344,14 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
         "hộ kinh doanh được theo dõi ngưỡng doanh thu nam 500 triệu VND; "
         "khi vượt ngưỡng thì cảnh báo nghiệp vụ thuế được kích hoạt. "
         "Thuế preview được tính trên doanh thu thuần (revenue_raw - platform_fees - refunds) "
-        "với tỷ lệ GTGT/TNCN theo nhóm ngành, có offset phần đã khấu trừ nếu có."
+        "với tỷ lệ GTGT/TNCN theo nhóm ngành; offset thuế đã khấu trừ chỉ khi chứng từ OCR đủ điều kiện."
     )
 
+    merged_dashboard = dict(dashboard)
+    merged_dashboard["alerts_count"] = int(merged_dashboard.get("alerts_count", 0))
+
     return {
-        "dashboard": {
-            "alerts_count": int(dashboard.get("alerts_count", 0)),
-        },
+        "dashboard": merged_dashboard,
         "tax_result": {
             "net_revenue": _safe_float(tr.get("net_revenue"), 0.0),
             "annualized_revenue": _safe_float(tr.get("annualized_revenue"), 0.0),
@@ -401,6 +402,7 @@ def _build_alert_explanations(tax_calc: dict[str, Any]) -> list[dict[str, Any]]:
     alert_to_case = {
         "ABOVE_THRESHOLD": "ABOVE_THRESHOLD",
         "APPROACHING_THRESHOLD": "ABOVE_THRESHOLD",
+        "CSV_VLM_MISMATCH": "CSV_VLM_MISMATCH",
         "HIGH_REFUND_RATIO": "CSV_VLM_MISMATCH",
         "HIGH_PLATFORM_FEE": "CSV_VLM_MISMATCH",
     }
