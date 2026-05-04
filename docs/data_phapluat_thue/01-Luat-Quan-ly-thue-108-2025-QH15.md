@@ -5,7 +5,7 @@ Luật số: 108/2025/QH15
 
 Hà Nội, ngày 10 tháng 12 năm 2025
 
-# LUẬT QUẢN LÝ THUẾ - Luật số: 108/2025/QH15 - Hà Nội, ngày 10 tháng 12 năm 2025
+# LUẬT QUẢN LÝ THUẾ 
 
 Căn cứ Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam đã được sửa đổi, bổ sung một số điều theo Nghị quyết số 203/2025/QH15;
 Quốc hội ban hành Luật Quản lý thuế.

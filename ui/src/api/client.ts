@@ -83,6 +83,17 @@ export async function getAuditLogs(userId?: string | null): Promise<AuditLogsRes
   return apiFetch(`/api/audit-logs${query}`);
 }
 
+export function auditLogFileUrl(
+  auditId: string,
+  kind: 'csv' | 'invoice',
+  userId?: string | null
+): string {
+  const b = baseUrl();
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  const p = `/api/audit-logs/${encodeURIComponent(auditId)}/file/${kind}${query}`;
+  return b ? `${b}${p}` : p;
+}
+
 export async function getComplianceSummary(userId?: string | null): Promise<ComplianceSummaryResponse> {
   const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
   return apiFetch(`/api/compliance/summary${query}`);
