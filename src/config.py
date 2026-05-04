@@ -20,6 +20,15 @@ HIERARCHICAL_CHILD_SIZE: int = 512     # chars per child chunk   (~150–250 tok
 HIERARCHICAL_CHILD_OVERLAP: int = 150  # overlap between children (~40–50 tokens VN)
 MIN_CHUNK_CHARS: int = 100             # drop chunks shorter than this
 
-#model embedding
-EMBEDDING_MODEL = "BAAI/bge-m3"
-EMBEDDING_DIM = 1024
+# --- Embedding ---
+EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
+EMBEDDING_DIM: int = 1024
+
+# --- Pinecone ---
+PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
+PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "taxt-law")
+
+# --- Search ---
+BM25_TOP_K: int = 20
+DENSE_TOP_K: int = 20
+HYBRID_TOP_K: int = 20
