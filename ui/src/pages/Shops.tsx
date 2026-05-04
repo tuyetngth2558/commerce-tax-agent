@@ -115,7 +115,7 @@ export default function Shops({ currentUser }: ShopsProps) {
             Quản lý Cửa hàng
           </h1>
           <p className="text-sm leading-relaxed text-outline">
-            Quản lý các thực thể xuyên biên giới và vai trò truy cập của nhóm.
+            Quản lý danh sách các gian hàng thương mại điện tử của bạn và đồng bộ dữ liệu.
           </p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
         </div>

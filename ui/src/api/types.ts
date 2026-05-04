@@ -76,6 +76,8 @@ export type ComplianceSummaryResponse = {
   has_data: boolean;
   score: number | null;
   label: string | null;
+  compliance_band?: string | null;
+  compliance_penalties?: Record<string, number> | null;
   metrics: Array<{ label: string; value: number }>;
   latest_estimation: Record<string, unknown> | null;
   alerts_count: number;

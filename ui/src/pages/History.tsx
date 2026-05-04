@@ -58,8 +58,7 @@ export default function History({ currentUser }: HistoryProps) {
               Lịch sử phiên xử lý
             </h1>
             <p className="text-sm leading-relaxed text-outline">
-              Các lần tải lên và xử lý trên backend (bộ nhớ phiên — khởi động lại máy chủ sẽ
-              mất dữ liệu).
+              Danh sách các lần bạn đã tải dữ liệu và trạng thái xử lý tương ứng.
             </p>
           </div>
 

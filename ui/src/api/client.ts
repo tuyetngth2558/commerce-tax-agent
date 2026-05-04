@@ -17,6 +17,20 @@ import type {
   UploadResponse,
   YearEndSummaryResponse,
 } from './types';
+import {
+  mockAuditLogs,
+  mockAuthLogin,
+  mockAuthRegister,
+  mockDbHealth,
+  mockExplain,
+  mockExtraction,
+  mockHealth,
+  mockJobs,
+  mockStores,
+  mockTax,
+  mockUpload,
+  mockYearEndSummary,
+} from './mockData';
 
 function baseUrl(): string {
   const v = import.meta.env.VITE_API_BASE_URL as string | undefined;
@@ -24,8 +38,126 @@ function baseUrl(): string {
   return '';
 }
 
+function useMockApi(): boolean {
+  return String(import.meta.env.VITE_USE_MOCK_API || '').toLowerCase() === 'true';
+}
+
+function mockResponse<T>(path: string, init?: RequestInit): T | undefined {
+  if (!useMockApi()) return undefined;
+  const pathname = path.split('?')[0] || path;
+  const method = (init?.method || 'GET').toUpperCase();
+
+  if (method === 'POST' && pathname === '/api/auth/login') {
+    try {
+      const raw = init?.body;
+      if (typeof raw === 'string') JSON.parse(raw) as LoginPayload;
+    } catch {
+      /* ignore */
+    }
+    return mockAuthLogin() as T;
+  }
+  if (method === 'POST' && pathname === '/api/auth/register') {
+    let body: RegisterPayload = { email: '', password: '', full_name: '' };
+    try {
+      const raw = init?.body;
+      if (typeof raw === 'string') body = { ...body, ...JSON.parse(raw) };
+    } catch {
+      /* ignore */
+    }
+    return mockAuthRegister(body) as T;
+  }
+  if (method === 'POST' && pathname === '/api/upload') {
+    return mockUpload() as T;
+  }
+  if (method === 'POST' && pathname === '/api/stores') {
+    try {
+      const raw = init?.body;
+      const body =
+        typeof raw === 'string' ? (JSON.parse(raw) as CreateStorePayload) : ({} as CreateStorePayload);
+      const sid = `64${Math.random().toString(16).slice(2, 22)}`;
+      return {
+        store: {
+          id: sid,
+          user_id: body.user_id ?? null,
+          store_name: body.store_name,
+          store_code: body.store_code,
+          tax_code: body.tax_code ?? null,
+          business_type: body.business_type,
+          platform: { name: body.platform_name, code: body.platform_code },
+          latest_period: null,
+          latest_report: null,
+          created_at: new Date().toISOString(),
+        },
+      } as T;
+    } catch {
+      return {
+        store: {
+          id: '64mocknewstore00001',
+          store_name: 'Cửa hàng mới',
+          store_code: 'NEW',
+          platform: { name: 'Mock', code: 'mock' },
+        },
+      } as T;
+    }
+  }
+  if (method === 'POST' && /\/api\/[^/]+\/correction$/.test(pathname)) {
+    return {
+      job_id: pathname.split('/')[2] || 'mock',
+      changed_fields: [],
+      tax_result: mockTax('mock').tax_result,
+      dashboard: mockTax('mock').dashboard,
+      alerts: mockTax('mock').alerts || [],
+      alert_explanations: [],
+      ocr_result: { total: 0, issue_date: 'N/A', review_value: 0 },
+    } as T;
+  }
+
+  if (method !== 'GET') return undefined;
+
+  if (pathname === '/api/health') return mockHealth() as T;
+  if (pathname === '/api/db/health') return mockDbHealth() as T;
+  if (pathname === '/api/jobs') return mockJobs() as T;
+  if (pathname === '/api/stores') return mockStores() as T;
+  if (pathname === '/api/compliance/summary') {
+    return {
+      has_data: false,
+      score: null,
+      label: null,
+      metrics: [],
+      latest_estimation: null,
+      alerts_count: 0,
+      total_revenue: 0,
+      payable_tax: 0,
+      deducted_tax_amount: 0,
+      difference_amount: 0,
+      trend: [],
+    } as T;
+  }
+  if (pathname === '/api/year-end/summary') return mockYearEndSummary() as T;
+  if (pathname === '/api/audit-logs') return mockAuditLogs() as T;
+
+  const ex = /^\/api\/([^/]+)\/extraction$/.exec(pathname);
+  if (ex) return mockExtraction(ex[1]) as T;
+  const tx = /^\/api\/([^/]+)\/tax$/.exec(pathname);
+  if (tx) return mockTax(tx[1]) as T;
+  const exl = /^\/api\/([^/]+)\/explain$/.exec(pathname);
+  if (exl) return mockExplain(exl[1]) as T;
+
+  return undefined;
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${baseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+  const p = path.startsWith('/') ? path : `/${path}`;
+  if (useMockApi()) {
+    const method = (init?.method || 'GET').toUpperCase();
+    if (method === 'DELETE' && p.startsWith('/api/upload/')) {
+      return undefined as T;
+    }
+    const mocked = mockResponse<T>(p, init);
+    if (mocked !== undefined) return mocked;
+  }
+
+  const url = `${baseUrl()}${p}`;
   const res = await fetch(url, {
     ...init,
     headers: {
