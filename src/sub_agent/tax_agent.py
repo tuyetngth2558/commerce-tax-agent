@@ -14,6 +14,7 @@ from typing import Any, Optional
 from langgraph.graph import END
 
 from ..agentState import AgentState
+from ..compliance_score import compute_compliance_score
 
 logger = logging.getLogger(__name__)
 
@@ -121,36 +122,100 @@ def _parse_period_months(period_str: Optional[str]) -> int:
     return 1
 
 
-# ══════════════════════════════════════════════════════════════════════════════
-# 3. Trích xuất dữ liệu từ AgentState
-# ══════════════════════════════════════════════════════════════════════════════
+def _is_missing_meta(value: Any) -> bool:
+    s = str(value or "").strip()
+    return s in ("", "N/A", "n/a", "None")
 
-def _extract_csv_inputs(state: AgentState) -> dict:
-    """
-    Đọc kết quả csv_extractor từ worker_results.
-    Trả về aggregated totals + metadata từ dòng đầu tiên.
-    """
-    out: dict[str, Any] = {
-        "seller_id":        "N/A",
-        "period":           "N/A",
-        "industry":         "other",
-        "platform_name":    "N/A",
-        "revenue_raw":      0.0,
-        "platform_fees":    0.0,
-        "refunds":          0.0,
-        "tax_withheld_gtgt": 0.0,
-        "tax_withheld_tncn": 0.0,
-        "row_count":        0,
-        "found":            False,
-    }
 
+_MISSING_SELLER = "__MISSING_SELLER__"
+_MISSING_PERIOD = "__MISSING_PERIOD__"
+
+
+def _records_from_csv_workers(state: AgentState) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
     for result in (state.get("worker_results") or []):
         if not isinstance(result, dict) or result.get("source") != "csv_extractor":
             continue
+        data = result.get("data") or {}
+        for rec in data.get("records") or []:
+            if isinstance(rec, dict):
+                rows.append(rec)
+    return rows
 
-        data    = result.get("data", {})
-        summary = data.get("summary", {})
-        records = data.get("records") or []
+
+def _row_numeric(rec: dict[str, Any], field: str) -> float:
+    v = rec.get(field)
+    if _is_missing_meta(v):
+        return 0.0
+    return _safe_float(v, 0.0)
+
+
+def _aggregate_csv_buckets(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    Gộp theo (seller_id, period) — không cộng chéo shop hoặc kỳ.
+    """
+    acc: dict[tuple[str, str], dict[str, Any]] = {}
+    for rec in records:
+        sid_raw = str(rec.get("seller_id") or "").strip()
+        per_raw = str(rec.get("period") or "").strip()
+        key = (
+            sid_raw if not _is_missing_meta(sid_raw) else _MISSING_SELLER,
+            per_raw if not _is_missing_meta(per_raw) else _MISSING_PERIOD,
+        )
+        if key not in acc:
+            acc[key] = {
+                "seller_id": "N/A" if key[0] == _MISSING_SELLER else key[0],
+                "period": "N/A" if key[1] == _MISSING_PERIOD else key[1],
+                "industry": "other",
+                "industry_explicit": False,
+                "platform_name": "N/A",
+                "revenue_raw": 0.0,
+                "platform_fees": 0.0,
+                "refunds": 0.0,
+                "row_count": 0,
+            }
+        b = acc[key]
+        b["revenue_raw"] += _row_numeric(rec, "revenue_raw")
+        b["platform_fees"] += _row_numeric(rec, "platform_fees")
+        b["refunds"] += _row_numeric(rec, "refunds")
+        b["row_count"] += 1
+        ind = rec.get("industry")
+        if not _is_missing_meta(ind):
+            b["industry"] = str(ind).strip()
+            b["industry_explicit"] = True
+        pn = rec.get("platform_name")
+        if not _is_missing_meta(pn) and b.get("platform_name") == "N/A":
+            b["platform_name"] = str(pn).strip()
+    return list(acc.values())
+
+
+def _primary_bucket(buckets: list[dict[str, Any]]) -> dict[str, Any]:
+    return max(buckets, key=lambda b: float(b.get("revenue_raw") or 0.0))
+
+
+def aggregate_csv_inputs_for_correction(csv_data: dict[str, Any]) -> dict[str, Any]:
+    """
+    Cùng logic bucket như TaxAgent, dùng cho POST /correction (đọc từ session csv_result.data).
+    """
+    records = csv_data.get("records") if isinstance(csv_data.get("records"), list) else []
+    empty: dict[str, Any] = {
+        "seller_id": "N/A",
+        "period": "N/A",
+        "industry": "other",
+        "industry_explicit": False,
+        "platform_name": "N/A",
+        "revenue_raw": 0.0,
+        "platform_fees": 0.0,
+        "refunds": 0.0,
+        "tax_withheld_gtgt": 0.0,
+        "tax_withheld_tncn": 0.0,
+        "row_count": 0,
+        "found": False,
+        "bucket_count": 0,
+        "buckets": [],
+    }
+    if not records:
+        summary = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
 
         def _sum(field: str) -> float:
             entry = summary.get(field)
@@ -158,43 +223,121 @@ def _extract_csv_inputs(state: AgentState) -> dict:
                 return _safe_float(entry.get("sum"), 0.0)
             return _safe_float(entry, 0.0)
 
-        out["revenue_raw"]   = _sum("revenue_raw")
-        out["platform_fees"] = _sum("platform_fees")
-        out["refunds"]       = _sum("refunds")
-        out["row_count"]     = data.get("row_count", len(records))
-        out["found"]         = True
+        rev = _sum("revenue_raw")
+        fees = _sum("platform_fees")
+        ref = _sum("refunds")
+        if not summary and rev == 0 and fees == 0 and ref == 0:
+            return empty
+        return {
+            "seller_id": "N/A",
+            "period": "N/A",
+            "industry": "other",
+            "industry_explicit": False,
+            "platform_name": "N/A",
+            "revenue_raw": rev,
+            "platform_fees": fees,
+            "refunds": ref,
+            "tax_withheld_gtgt": 0.0,
+            "tax_withheld_tncn": 0.0,
+            "row_count": int(csv_data.get("row_count") or 0),
+            "found": bool(rev > 0 or fees > 0 or ref > 0),
+            "bucket_count": 1,
+            "buckets": [],
+        }
 
-        # Metadata từ dòng đầu (không aggregated)
-        for rec in records:
-            if not isinstance(rec, dict):
-                continue
-            raw_sid = rec.get("seller_id")
-            if raw_sid and str(raw_sid).strip() not in ("", "N/A"):
-                out["seller_id"]     = str(raw_sid).strip()
-                out["period"]        = str(rec.get("period", "N/A")).strip()
-                out["industry"]      = str(rec.get("industry", "other")).strip()
-                out["platform_name"] = str(rec.get("platform_name", "N/A")).strip()
-                break
-        break  # chỉ xử lý csv_extractor đầu tiên
+    buckets = _aggregate_csv_buckets([r for r in records if isinstance(r, dict)])
+    primary = _primary_bucket(buckets)
+    primary = {**primary, "found": True, "bucket_count": len(buckets), "buckets": buckets, "tax_withheld_gtgt": 0.0, "tax_withheld_tncn": 0.0}
+    return primary
 
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 3. Trích xuất dữ liệu từ AgentState
+# ══════════════════════════════════════════════════════════════════════════════
+
+def _extract_csv_inputs(state: AgentState) -> dict[str, Any]:
+    """
+    Gộp mọi khối csv_extractor; aggregate theo (seller_id, period).
+    Chọn bucket chính = doanh thu gộp lớn nhất để tax preview đồng nhất với UI.
+    """
+    records = _records_from_csv_workers(state)
+    empty: dict[str, Any] = {
+        "seller_id": "N/A",
+        "period": "N/A",
+        "industry": "other",
+        "industry_explicit": False,
+        "platform_name": "N/A",
+        "revenue_raw": 0.0,
+        "platform_fees": 0.0,
+        "refunds": 0.0,
+        "tax_withheld_gtgt": 0.0,
+        "tax_withheld_tncn": 0.0,
+        "row_count": 0,
+        "found": False,
+        "bucket_count": 0,
+        "buckets": [],
+    }
+    if not records:
+        return empty
+
+    buckets = _aggregate_csv_buckets(records)
+    if not buckets:
+        return empty
+
+    primary = _primary_bucket(buckets)
+    out = {
+        **primary,
+        "found": True,
+        "bucket_count": len(buckets),
+        "buckets": buckets,
+        "tax_withheld_gtgt": 0.0,
+        "tax_withheld_tncn": 0.0,
+    }
     return out
 
 
-def _extract_ocr_inputs(state: AgentState) -> dict:
+def _withholding_offset_eligible(ocr: dict[str, Any]) -> bool:
     """
-    Đọc kết quả image_ocr từ worker_results.
-    Trả về tax_withheld (GTGT, TNCN) nếu có.
+    Chỉ offset thuế đã khấu trừ khi chứng từ đủ thông tin tối thiểu (số CT, ngày, MST tổ chức khấu trừ, số tiền).
+    """
+    if not ocr.get("found"):
+        return False
+    if _is_missing_meta(ocr.get("document_no")):
+        return False
+    if _is_missing_meta(ocr.get("issue_date")):
+        return False
+    tax_code = str(ocr.get("withholding_org_tax_code") or ocr.get("seller_tax_code") or "").strip()
+    if _is_missing_meta(tax_code):
+        return False
+    total = _safe_float(ocr.get("total_amount"), 0.0)
+    rev = _safe_float(ocr.get("revenue_extracted"), 0.0)
+    if total <= 0 and rev <= 0:
+        return False
+    dt = str(ocr.get("document_type") or "").lower()
+    if dt and any(x in dt for x in ("hóa đơn bán hàng", "hoa don ban hang", "sales invoice")):
+        return False
+    return True
+
+
+def _extract_ocr_inputs(state: AgentState) -> dict[str, Any]:
+    """
+    Đọc image_ocr đầu tiên: VLM total, ngày, loại CT, MST — phục vụ đối soát & điều kiện offset.
     """
     out: dict[str, Any] = {
         "tax_withheld_gtgt": 0.0,
         "tax_withheld_tncn": 0.0,
         "revenue_extracted": 0.0,
-        "total_amount":      0.0,
-        "confidence":        {},
-        "vendor":            "N/A",
-        "document_no":       "N/A",
-        "issue_date":        "N/A",
-        "found":             False,
+        "total_amount": 0.0,
+        "confidence": {},
+        "vendor": "N/A",
+        "document_no": "N/A",
+        "issue_date": "N/A",
+        "document_type": "N/A",
+        "withholding_org_tax_code": "N/A",
+        "seller_tax_code": "N/A",
+        "doc_type": "N/A",
+        "extraction_quality": "N/A",
+        "found": False,
     }
 
     for result in (state.get("worker_results") or []):
@@ -202,19 +345,74 @@ def _extract_ocr_inputs(state: AgentState) -> dict:
             continue
         data = result.get("data", {})
         out["tax_withheld_gtgt"] = _safe_float(data.get("vat_tax") or data.get("vat_amount"), 0.0)
-        out["tax_withheld_tncn"] = _safe_float(
-            data.get("pit_tax") or data.get("pit_amount"), 0.0
-        )
+        out["tax_withheld_tncn"] = _safe_float(data.get("pit_tax") or data.get("pit_amount"), 0.0)
         out["revenue_extracted"] = _safe_float(data.get("revenue") or data.get("subtotal"), 0.0)
-        out["total_amount"]      = _safe_float(data.get("total"), 0.0)
-        out["confidence"]        = data.get("confidence") if isinstance(data.get("confidence"), dict) else {}
-        out["vendor"]      = data.get("withholding_org_name") or data.get("vendor", "N/A")
+        out["total_amount"] = _safe_float(data.get("total"), 0.0)
+        out["confidence"] = data.get("confidence") if isinstance(data.get("confidence"), dict) else {}
+        out["vendor"] = data.get("withholding_org_name") or data.get("vendor", "N/A")
         out["document_no"] = data.get("document_no") or data.get("invoice_number", "N/A")
-        out["issue_date"]  = data.get("issue_date") or data.get("date", "N/A")
-        out["found"]       = True
+        out["issue_date"] = data.get("issue_date") or data.get("date", "N/A")
+        out["document_type"] = data.get("document_type") or "N/A"
+        out["withholding_org_tax_code"] = data.get("withholding_org_tax_code") or data.get("vendor_tax_code") or "N/A"
+        out["seller_tax_code"] = data.get("seller_tax_code") or "N/A"
+        out["doc_type"] = data.get("doc_type") or "N/A"
+        out["extraction_quality"] = data.get("extraction_quality") or "N/A"
+        out["found"] = True
         break
 
     return out
+
+
+def _vlm_needs_confirmation(ocr: dict[str, Any]) -> bool:
+    if not ocr.get("found"):
+        return False
+    if str(ocr.get("extraction_quality") or "").lower() == "review":
+        return True
+    conf = ocr.get("confidence") or {}
+    if not isinstance(conf, dict):
+        return False
+    for key in ("total_amount", "revenue", "subtotal"):
+        c = conf.get(key)
+        if c is None:
+            continue
+        try:
+            cv = float(c)
+        except (TypeError, ValueError):
+            continue
+        if 0.0 <= cv < 0.8:
+            return True
+    return False
+
+
+def _count_missing_required_fields(csv_inputs: dict[str, Any], ocr_inputs: dict[str, Any]) -> int:
+    """Theo spec compliance_score_spec_v1 §3.1 (CSV + VLM khi có OCR)."""
+    n = 0
+    if _is_missing_meta(csv_inputs.get("seller_id")):
+        n += 1
+    if _is_missing_meta(csv_inputs.get("period")):
+        n += 1
+    if not csv_inputs.get("industry_explicit", True):
+        n += 1
+    if _safe_float(csv_inputs.get("revenue_raw"), 0.0) <= 0:
+        n += 1
+    if ocr_inputs.get("found"):
+        if _is_missing_meta(ocr_inputs.get("document_type")):
+            n += 1
+        if _safe_float(ocr_inputs.get("total_amount"), 0.0) <= 0 and _safe_float(
+            ocr_inputs.get("revenue_extracted"), 0.0
+        ) <= 0:
+            n += 1
+    return n
+
+
+def _reconciliation_discrepancy_ratio(csv_inputs: dict[str, Any], ocr_inputs: dict[str, Any], net_revenue: float) -> float:
+    csv_amt = _safe_float(csv_inputs.get("revenue_raw"), 0.0)
+    vlm_amt = _safe_float(ocr_inputs.get("total_amount"), 0.0) or _safe_float(ocr_inputs.get("revenue_extracted"), 0.0)
+    if not ocr_inputs.get("found") or csv_amt <= 0 or vlm_amt <= 0:
+        return 0.0
+    abs_delta = abs(csv_amt - vlm_amt)
+    denom = max(float(net_revenue), 1.0)
+    return abs_delta / denom
 
 
 def _build_explain_tax(
@@ -225,36 +423,33 @@ def _build_explain_tax(
 ) -> list[dict[str, Any]]:
     """
     Chỉ sinh giải thích cho case có thể hành động được.
-    Nếu chưa vượt ngưỡng doanh thu năm, kết thúc luồng giải thích.
     """
-    if not tax.get("is_above_threshold"):
-        return []
-
     explain_items: list[dict[str, Any]] = []
 
     annualized = tax.get("annualized_revenue", 0.0)
     threshold = tax.get("threshold_annual", _THRESHOLD_ANNUAL)
-    explain_items.append({
-        "case": "ABOVE_THRESHOLD",
-        "conclusion": "Doanh thu quy đổi năm đã chạm hoặc vượt ngưỡng chịu thuế.",
-        "reason": (
-            f"annualized_revenue={annualized:,.0f} VND >= threshold_annual={threshold:,.0f} VND, "
-            "nên hệ thống kích hoạt cảnh báo nghĩa vụ thuế."
-        ),
-        "data_used": {
-            "revenue_raw": csv_inputs.get("revenue_raw", 0.0),
-            "platform_fees": csv_inputs.get("platform_fees", 0.0),
-            "refunds": csv_inputs.get("refunds", 0.0),
-            "net_revenue": tax.get("net_revenue", 0.0),
-            "period": csv_inputs.get("period", "N/A"),
-            "annualized_revenue": annualized,
-            "threshold_annual": threshold,
-        },
-        "recommended_action": (
-            "Kiểm tra và sửa dữ liệu gốc tại CSV settlement review "
-            "(revenue_raw/platform_fees/refunds/industry/period), sau đó bấm Tính lại."
-        ),
-    })
+    if tax.get("is_above_threshold"):
+        explain_items.append({
+            "case": "ABOVE_THRESHOLD",
+            "conclusion": "Doanh thu quy đổi năm đã chạm hoặc vượt ngưỡng chịu thuế.",
+            "reason": (
+                f"Doanh thu quy đổi năm hiện khoảng {annualized:,.0f} VND, "
+                f"đã đạt hoặc vượt mức tham chiếu {threshold:,.0f} VND nên hệ thống cần nhắc bạn kiểm tra nghĩa vụ thuế."
+            ),
+            "data_used": {
+                "revenue_raw": csv_inputs.get("revenue_raw", 0.0),
+                "platform_fees": csv_inputs.get("platform_fees", 0.0),
+                "refunds": csv_inputs.get("refunds", 0.0),
+                "net_revenue": tax.get("net_revenue", 0.0),
+                "period": csv_inputs.get("period", "N/A"),
+                "annualized_revenue": annualized,
+                "threshold_annual": threshold,
+            },
+            "recommended_action": (
+                "Kiểm tra lại doanh thu, phí, hoàn trả và kỳ dữ liệu; "
+                "nếu có sai khác thì cập nhật rồi bấm Tính lại."
+            ),
+        })
 
     # Case 2.2 - CSV và OCR/VLM lệch dữ liệu
     csv_revenue = _safe_float(csv_inputs.get("revenue_raw"), 0.0)
@@ -413,6 +608,7 @@ def calculate_tax(
 def _build_validation(
     csv_inputs: dict,
     tax: dict,
+    ocr_inputs: Optional[dict[str, Any]] = None,
 ) -> tuple[dict[str, Any], list[dict]]:
     """
     Sinh warnings / confirmations / alerts dựa trên kết quả tính thuế.
@@ -422,6 +618,7 @@ def _build_validation(
     warnings:      list[str]  = []
     confirmations: list[str]  = []
     alerts:        list[dict] = []
+    ocr_inputs = ocr_inputs or {}
 
     pct         = tax.get("pct_of_threshold", 0.0)
     is_above    = tax.get("is_above_threshold", False)
@@ -429,6 +626,44 @@ def _build_validation(
     revenue_raw = csv_inputs.get("revenue_raw", 0.0)
     refunds     = csv_inputs.get("refunds", 0.0)
     fees        = csv_inputs.get("platform_fees", 0.0)
+
+    if int(csv_inputs.get("bucket_count") or 1) > 1:
+        msg = (
+            "Một file CSV chứa nhiều cặp (seller_id, period) — đã gộp theo bucket; "
+            "tax preview đang dùng bucket có revenue_raw lớn nhất. Nên tách file hoặc lọc theo shop/kỳ."
+        )
+        confirmations.append(msg)
+        alerts.append({"level": "CONFIRM", "code": "MULTIPLE_PERIOD_OR_SHOP_BUCKETS", "message": msg})
+
+    if _is_missing_meta(csv_inputs.get("period")):
+        msg = "Thiếu period (YYYY-MM / quý / năm) — quy đổi năm mặc định 1 tháng, cần bổ sung để đúng kỳ kê khai."
+        warnings.append(msg)
+        alerts.append({"level": "WARNING", "code": "MISSING_PERIOD", "message": msg})
+
+    if ocr_inputs.get("found"):
+        raw_g = _safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0)
+        raw_t = _safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0)
+        if (raw_g > 0 or raw_t > 0) and not _withholding_offset_eligible(ocr_inputs):
+            msg = (
+                "OCR có số thuế khấu trừ nhưng chứng từ chưa đủ thông tin (số CT, ngày, MST tổ chức khấu trừ, số tiền) "
+                "— không áp dụng offset vào thuế preview."
+            )
+            warnings.append(msg)
+            alerts.append({"level": "WARNING", "code": "WITHHELD_NOT_APPLIED", "message": msg})
+
+        ocr_total = _safe_float(ocr_inputs.get("total_amount"), 0.0) or _safe_float(
+            ocr_inputs.get("revenue_extracted"), 0.0
+        )
+        if revenue_raw > 0 and ocr_total >= 0:
+            abs_delta = abs(revenue_raw - ocr_total)
+            ratio_delta = abs_delta / max(revenue_raw, 1.0)
+            if abs_delta >= 5_000_000 or ratio_delta >= 0.05:
+                msg = (
+                    f"Phát hiện chênh lệch giữa CSV và chứng từ: {abs_delta:,.0f} VND "
+                    f"({ratio_delta*100:.1f}%). Vui lòng kiểm tra lại dữ liệu."
+                )
+                warnings.append(msg)
+                alerts.append({"level": "WARNING", "code": "CSV_VLM_MISMATCH", "message": msg})
 
     # ── [1] Ngưỡng doanh thu 500 triệu (tax.md §6.1) ───────────────────────
     if is_above:
@@ -523,10 +758,16 @@ class TaxAgent:
         csv_inputs = _extract_csv_inputs(state)
         ocr_inputs = _extract_ocr_inputs(state)
 
-        # OCR tax withheld offset (tax.md §7 — luôn offset nếu có)
-        tax_withheld_gtgt = ocr_inputs["tax_withheld_gtgt"] or csv_inputs["tax_withheld_gtgt"]
-        tax_withheld_tncn = ocr_inputs["tax_withheld_tncn"] or csv_inputs["tax_withheld_tncn"]
-        period_months     = _parse_period_months(csv_inputs["period"])
+        raw_gtgt = _safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0)
+        raw_tncn = _safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0)
+        if _withholding_offset_eligible(ocr_inputs):
+            tax_withheld_gtgt = raw_gtgt or _safe_float(csv_inputs.get("tax_withheld_gtgt"), 0.0)
+            tax_withheld_tncn = raw_tncn or _safe_float(csv_inputs.get("tax_withheld_tncn"), 0.0)
+        else:
+            tax_withheld_gtgt = _safe_float(csv_inputs.get("tax_withheld_gtgt"), 0.0)
+            tax_withheld_tncn = _safe_float(csv_inputs.get("tax_withheld_tncn"), 0.0)
+
+        period_months = _parse_period_months(csv_inputs["period"])
 
         core = calculate_tax(
             revenue_raw       = csv_inputs["revenue_raw"],
@@ -538,19 +779,33 @@ class TaxAgent:
             tax_withheld_tncn = tax_withheld_tncn,
         )
 
-        validation, alerts = _build_validation(csv_inputs, core)
+        validation, alerts = _build_validation(csv_inputs, core, ocr_inputs)
         explain_tax = _build_explain_tax(state, csv_inputs, ocr_inputs, core)
+
+        missing_req = _count_missing_required_fields(csv_inputs, ocr_inputs)
+        vlm_confirm = _vlm_needs_confirmation(ocr_inputs)
+        disc_ratio = _reconciliation_discrepancy_ratio(csv_inputs, ocr_inputs, float(core.get("net_revenue") or 0))
+        compliance = compute_compliance_score(
+            missing_required_fields=missing_req,
+            vlm_needs_confirmation=vlm_confirm,
+            discrepancy_ratio=disc_ratio,
+            annualized_revenue=float(core.get("annualized_revenue") or 0),
+            correction_count_last_30d=0,
+            days_since_last_upload=0,
+        )
 
         result: dict[str, Any] = {
             "source":      "tax_agent",
             "seller_id":   csv_inputs["seller_id"],
             "period":      csv_inputs["period"],
             "row_count":   csv_inputs["row_count"],
+            "bucket_count": csv_inputs.get("bucket_count", 0),
             # OCR reference nếu có
             "ocr_ref": {
                 "vendor":      ocr_inputs["vendor"],
                 "document_no": ocr_inputs["document_no"],
                 "issue_date":  ocr_inputs["issue_date"],
+                "document_type": ocr_inputs.get("document_type"),
             } if ocr_inputs["found"] else None,
             # ── Kết quả tính thuế ──────────────────────────────────────────
             "tax_result":  core,
@@ -566,8 +821,15 @@ class TaxAgent:
                 "risk_level":       validation["risk_level"],
                 "net_revenue":      core["net_revenue"],
                 "total_tax_due":    core["total_tax_due"],
+                "compliance_score": compliance["score"],
+                "compliance_band": compliance["band"],
+                "compliance_label_vi": compliance["label_vi"],
+                "compliance_penalties": compliance["penalties"],
+                "compliance_inputs": compliance["inputs"],
             },
         }
+        if int(csv_inputs.get("bucket_count") or 1) > 1:
+            result["aggregation_note"] = "primary_bucket=max(revenue_raw) by (seller_id, period)"
 
         logger.info(
             "[TaxAgent] %s | period=%s | net=%s VND | GTGT=%s | TNCN=%s | risk=%s",
