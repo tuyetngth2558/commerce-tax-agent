@@ -4,6 +4,7 @@ import {
   FileText,
   Image as ImageIcon,
   FileCheck,
+  Download,
   Brain,
   Loader2,
   AlertTriangle,
@@ -12,6 +13,8 @@ import {
   Calendar,
   HardDrive,
   Trash2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -29,8 +32,10 @@ import {
   reportDownloadUrl,
   uploadSettlementFiles,
   waitForExtraction,
+  getAuditLogs,
 } from '../api/client';
-import type { AuthUser, StoreSummary } from '../api/types';
+import type { AuthUser, StoreSummary, AuditLogSummary, CorrectionResponse } from '../api/types';
+import { formatVnd } from '../lib/format';
 import {
   Table,
   TableBody,
@@ -60,6 +65,20 @@ function partitionFiles(list: FileList | null): { csvs: File[]; invoices: File[]
   return { csvs, invoices };
 }
 
+export function useAuditLogs(userId?: string | null) {
+  const [logs, setLogs] = useState<AuditLogSummary[]>([]);
+  const fetchLogs = useCallback(async () => {
+    try {
+      const res = await getAuditLogs(userId);
+      setLogs(res.audit_logs);
+    } catch (e) {
+      // ignore silently for now
+    }
+  }, [userId]);
+  useEffect(() => { void fetchLogs(); }, [fetchLogs]);
+  return { logs, refetchLogs: fetchLogs };
+}
+
 function appendUniqueFiles(current: File[], next: File[]): File[] {
   const seen = new Set(current.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
   const merged = [...current];
@@ -73,12 +92,36 @@ function appendUniqueFiles(current: File[], next: File[]): File[] {
   return merged;
 }
 
+function summaryAfterCorrection(r: CorrectionResponse): string {
+  const tr = r.tax_result;
+  const dash = (r.dashboard ?? {}) as Record<string, unknown>;
+  const net = Number(tr?.net_revenue ?? 0);
+  const totalTax = Number(tr?.total_tax_due ?? 0);
+  const n = r.alerts?.length ?? 0;
+  const statusText =
+    typeof dash.status_text === 'string' && dash.status_text.trim()
+      ? dash.status_text.trim()
+      : '';
+  const alertsLine =
+    n === 0 ? 'Không còn cảnh báo sau lần tính lại.' : `Còn ${n} cảnh báo — nên xem phần giải thích bên dưới.`;
+  return [
+    'Đã tính lại xong.',
+    `Doanh thu thuần ${formatVnd(net)}; thuế ước tính ${formatVnd(totalTax)}.`,
+    alertsLine,
+    statusText,
+  ]
+    .filter((s) => s.length > 0)
+    .join(' ');
+}
+
 type UploadDataProps = {
   currentUser?: AuthUser | null;
+  onNavigate?: (id: string) => void;
 };
 
-export default function UploadData({ currentUser }: UploadDataProps) {
+export default function UploadData({ currentUser, onNavigate }: UploadDataProps) {
   const { jobs, loading: jobsLoading, error: jobsError, refetch } = useJobs(8000, currentUser?.id);
+  const { logs, refetchLogs } = useAuditLogs(currentUser?.id);
   const { jobId, tax, refetchTax } = useLatestCompletedTax(jobs);
   const csvRef = useRef<HTMLInputElement>(null);
   const invoiceRef = useRef<HTMLInputElement>(null);
@@ -91,9 +134,11 @@ export default function UploadData({ currentUser }: UploadDataProps) {
   const [stagedCsvs, setStagedCsvs] = useState<File[]>([]);
   const [stagedInvoices, setStagedInvoices] = useState<File[]>([]);
   const [reviewFocusJobId, setReviewFocusJobId] = useState<string | null>(null);
+  const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [storesLoading, setStoresLoading] = useState(true);
   const [selectedStoreId, setSelectedStoreId] = useState('');
+  const [uploadZoneCollapsed, setUploadZoneCollapsed] = useState(false);
 
   const alertsCount = tax?.alerts?.length ?? 0;
   const panelJobId = reviewFocusJobId ?? jobId;
@@ -125,6 +170,12 @@ export default function UploadData({ currentUser }: UploadDataProps) {
       alive = false;
     };
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    if (stagedCsvs.length > 0 || stagedInvoices.length > 0) {
+      setUploadZoneCollapsed(false);
+    }
+  }, [stagedCsvs.length, stagedInvoices.length]);
 
   const buildUploadBatches = () => {
     if (stagedCsvs.length === 1 && stagedInvoices.length === 1) {
@@ -174,11 +225,40 @@ export default function UploadData({ currentUser }: UploadDataProps) {
       setStagedCsvs([]);
       setStagedInvoices([]);
       await refetch();
+      void refetchLogs();
+      if (failed === 0 && uploads.length > 0) {
+        setUploadZoneCollapsed(true);
+        setMessage('Đã xử lý xong. Đang chuyển sang Lịch sử để xem kết quả...');
+        setTimeout(() => onNavigate?.('history'), 1200);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Tải lên thất bại');
       setMessage(null);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDemoUpload = async () => {
+    if (!selectedStoreId) {
+      setError('Vui lòng chọn hoặc thêm cửa hàng trước.');
+      return;
+    }
+    const dummyCsv = new File(['mock_revenue,fee\n150000000,1000000'], 'demo_settlement.csv', { type: 'text/csv' });
+    const dummyImg = new File(['mock_image_data'], 'demo_invoice.jpg', { type: 'image/jpeg' });
+    
+    setBusy(true);
+    try {
+        const upload = await uploadSettlementFiles(dummyCsv, dummyImg, { userId: currentUser!.id, storeId: selectedStoreId });
+        setReviewFocusJobId(upload.job_id);
+        await waitForExtraction(upload.job_id);
+        setUploadZoneCollapsed(true);
+        await refetch();
+        void refetchLogs();
+    } catch(e) {
+        setError('Demo failed');
+    } finally {
+        setBusy(false);
     }
   };
 
@@ -237,9 +317,8 @@ export default function UploadData({ currentUser }: UploadDataProps) {
           Tải dữ liệu lên
         </h2>
         <p className="text-sm leading-relaxed text-outline sm:text-base">
-          Tải file CSV settlement và ảnh hóa đơn để hệ thống xử lý — trích xuất (VLM/OCR), đối soát với
-          CSV, rồi tax preview; có thể mở giải thích cảnh báo và chỉnh số (correction) ngay tại trang
-          này.
+          Tải file doanh thu và chứng từ để hệ thống xử lý tự động, sau đó xem cảnh báo và chỉnh sửa dữ
+          liệu ngay tại trang này khi cần.
         </p>
       </div>
 
@@ -303,127 +382,179 @@ export default function UploadData({ currentUser }: UploadDataProps) {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-8">
-          <div
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e: KeyboardEvent) => e.key === 'Enter' && pickCsv()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDrop}
-            className={`relative rounded-2xl border-2 border-dashed border-primary/20 bg-primary/5 p-5 text-center transition-all sm:p-7 ${
-              busy ? 'pointer-events-none opacity-70' : ''
-            }`}
-          >
-            <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-white shadow-lg sm:size-16">
-              {busy ? (
-                <Loader2 className="size-7 animate-spin text-primary" />
-              ) : (
-                <UploadCloud size={30} className="fill-primary/10 text-primary" />
-              )}
-            </div>
-            <h3 className="mb-1.5 font-display text-lg font-bold text-on-surface sm:text-xl">
-              Kéo thả file vào đây
-            </h3>
-            <p className="mx-auto mb-4 max-w-md text-xs leading-relaxed text-outline sm:text-sm">
-              Định dạng: <strong>CSV, JPG, PNG, PDF</strong>. Có thể chọn hoặc kéo thả nhiều file cùng lúc.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button type="button" variant="outline" disabled={busy} onClick={pickCsv}>
-                <FileText className="size-4" />
-                Chọn CSV
-              </Button>
-              <Button type="button" variant="outline" disabled={busy} onClick={pickInvoice}>
-                <ImageIcon className="size-4" />
-                Chọn hóa đơn / chứng từ
-              </Button>
-            </div>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {[
-                { label: 'CSV settlement', icon: FileText },
-                { label: 'Hình ảnh', icon: ImageIcon },
-                { label: 'PDF hóa đơn', icon: FileCheck },
-              ].map((tag) => (
-                <div
-                  key={tag.label}
-                  className="flex items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-2.5 py-1.5 text-[11px] font-bold tracking-wide text-primary shadow-sm"
-                >
-                  <tag.icon size={14} />
-                  {tag.label}
+          {uploadZoneCollapsed && stagedCsvs.length === 0 && stagedInvoices.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setUploadZoneCollapsed(false)}
+              className="flex w-full items-center justify-between gap-4 rounded-2xl border border-outline-variant bg-white p-4 text-left shadow-sm transition-colors hover:border-primary/40 sm:p-5"
+              aria-expanded={false}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                  <UploadCloud className="size-5 text-primary" />
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {(stagedCsvs.length > 0 || stagedInvoices.length > 0) && (
-            <div className="rounded-3xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6">
-              <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h3 className="font-display text-lg font-bold text-on-surface">File đã chọn</h3>
-                  <p className="text-sm text-outline">{summaryParts.join(' · ') || '—'}</p>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-on-surface sm:text-base">
+                    Khu vực tải file đã thu gọn
+                  </p>
+                  <p className="mt-0.5 text-xs text-outline sm:text-sm">
+                    Bấm để mở rộng — kéo thả hoặc chọn CSV và chứng từ.
+                  </p>
                 </div>
-                <StatusBadge
-                  status={selectionValid ? 'synced' : 'error'}
-                  label={selectionValid ? 'Sẵn sàng xử lý' : 'Thiếu file'}
-                />
               </div>
-              <ul className="mb-4 space-y-2 text-sm">
-                {stagedCsvs.map((file) => (
-                  <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container px-3 py-2">
-                    <span className="truncate font-medium">{file.name}</span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                        CSV
-                      </span>
-                      <button
-                        type="button"
-                        className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-colors hover:bg-red-50"
-                        onClick={() => removeStagedCsv(file)}
-                        disabled={busy}
-                        aria-label={`Xóa ${file.name}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-                {stagedInvoices.map((file) => (
-                  <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container px-3 py-2">
-                    <span className="truncate font-medium">{file.name}</span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="rounded bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">
-                        IMG
-                      </span>
-                      <button
-                        type="button"
-                        className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-colors hover:bg-red-50"
-                        onClick={() => removeStagedInvoice(file)}
-                        disabled={busy}
-                        aria-label={`Xóa ${file.name}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              <Button
-                type="button"
-                variant="primary"
-                block
-                className="gap-2"
-                disabled={busy || !selectionValid}
-                onClick={onSubmitStaged}
+              <ChevronDown className="size-5 shrink-0 text-outline" aria-hidden />
+            </button>
+          ) : (
+            <>
+              <div
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e: KeyboardEvent) => e.key === 'Enter' && pickCsv()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleDrop}
+                className={`relative rounded-2xl border-2 border-dashed border-primary/20 bg-primary/5 p-5 text-center transition-all sm:p-7 ${
+                  busy ? 'pointer-events-none opacity-70' : ''
+                }`}
               >
-                <Brain size={20} />
-                Xử lý
-              </Button>
-            </div>
+                <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-white shadow-lg sm:size-16">
+                  {busy ? (
+                    <Loader2 className="size-7 animate-spin text-primary" />
+                  ) : (
+                    <UploadCloud size={30} className="fill-primary/10 text-primary" />
+                  )}
+                </div>
+                <h3 className="mb-1.5 font-display text-lg font-bold text-on-surface sm:text-xl">
+                  Kéo thả file vào đây
+                </h3>
+                <p className="mx-auto mb-4 max-w-md text-xs leading-relaxed text-outline sm:text-sm">
+                  Định dạng: <strong>CSV, JPG, PNG, PDF</strong>. Có thể chọn hoặc kéo thả nhiều file cùng lúc.
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button type="button" variant="outline" disabled={busy} onClick={pickCsv}>
+                    <FileText className="size-4" />
+                    Chọn CSV
+                  </Button>
+                  <Button type="button" variant="outline" disabled={busy} onClick={pickInvoice}>
+                    <ImageIcon className="size-4" />
+                    Chọn ảnh hóa đơn
+                  </Button>
+                  <a
+                    href="/sample-settlement.csv"
+                    download
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-outline-variant bg-white px-4 text-sm font-semibold text-on-surface transition-colors hover:border-primary hover:text-primary"
+                  >
+                    <Download size={16} />
+                    Tải CSV mẫu
+                  </a>
+                </div>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {[
+                    { label: 'CSV settlement', icon: FileText },
+                    { label: 'Hình ảnh', icon: ImageIcon },
+                    { label: 'PDF hóa đơn', icon: FileCheck },
+                  ].map((tag) => (
+                    <div
+                      key={tag.label}
+                      className="flex items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-2.5 py-1.5 text-[11px] font-bold tracking-wide text-primary shadow-sm"
+                    >
+                      <tag.icon size={14} />
+                      {tag.label}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {(stagedCsvs.length > 0 || stagedInvoices.length > 0) && (
+                <div className="rounded-3xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6">
+                  <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-on-surface">File đã chọn</h3>
+                      <p className="text-sm text-outline">{summaryParts.join(' · ') || '—'}</p>
+                    </div>
+                    <StatusBadge
+                      status={selectionValid ? 'synced' : 'error'}
+                      label={selectionValid ? 'Sẵn sàng xử lý' : 'Thiếu file'}
+                    />
+                  </div>
+                  <ul className="mb-4 space-y-2 text-sm">
+                    {stagedCsvs.map((file) => (
+                      <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container px-3 py-2">
+                        <span className="truncate font-medium">{file.name}</span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="rounded bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                            CSV
+                          </span>
+                          <button
+                            type="button"
+                            className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-colors hover:bg-red-50"
+                            onClick={() => removeStagedCsv(file)}
+                            disabled={busy}
+                            aria-label={`Xóa ${file.name}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                    {stagedInvoices.map((file) => (
+                      <li key={`${file.name}:${file.size}:${file.lastModified}`} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container px-3 py-2">
+                        <span className="truncate font-medium">{file.name}</span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="rounded bg-secondary/15 px-2 py-0.5 text-[10px] font-bold text-secondary">
+                            IMG
+                          </span>
+                          <button
+                            type="button"
+                            className="flex size-7 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-colors hover:bg-red-50"
+                            onClick={() => removeStagedInvoice(file)}
+                            disabled={busy}
+                            aria-label={`Xóa ${file.name}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    block
+                    className="gap-2"
+                    disabled={busy || !selectionValid}
+                    onClick={onSubmitStaged}
+                  >
+                    <Brain size={20} />
+                    Xử lý
+                  </Button>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-outline transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={busy || stagedCsvs.length > 0 || stagedInvoices.length > 0}
+                  title={
+                    stagedCsvs.length > 0 || stagedInvoices.length > 0
+                      ? 'Xóa file đang chọn hoặc xử lý xong để thu gọn'
+                      : undefined
+                  }
+                  onClick={() => setUploadZoneCollapsed(true)}
+                >
+                  <ChevronUp className="size-4" />
+                  Thu gọn khu vực tải
+                </button>
+              </div>
+            </>
           )}
 
           {panelJobId && (
             <UploadReviewPanel
               jobId={panelJobId}
               busy={busy}
-              onExplain={() => openExplain(null)}
+              onExplain={(code) => openExplain(code ?? null)}
+              refreshKey={reviewRefreshKey}
             />
           )}
 
@@ -536,6 +667,24 @@ export default function UploadData({ currentUser }: UploadDataProps) {
                 <h4 className="font-display text-sm font-bold text-on-surface">
                   Explain Tax &amp; Correction
                 </h4>
+                <div className="mt-8 flex justify-center gap-4 text-[13px] items-center">
+                  <a href="#" className="font-bold text-primary hover:underline">
+                    Xem hướng dẫn
+                  </a>
+                  <span className="text-outline-variant">•</span>
+                  <a href="#" className="font-bold text-outline hover:text-primary">
+                    Tải CSV mẫu
+                  </a>
+                  <span className="text-outline-variant">•</span>
+                  <button 
+                    type="button" 
+                    onClick={handleDemoUpload} 
+                    disabled={busy}
+                    className="font-bold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1"
+                  >
+                    <Brain size={14} /> Thử nghiệm Demo
+                  </button>
+                </div>
                 <p className="mt-1 text-[11px] leading-snug text-outline">
                   Luồng: <strong>Cảnh báo → Giải thích → Sửa số → Tính lại</strong> — phiên hoàn tất gần
                   nhất{' '}
@@ -604,7 +753,12 @@ export default function UploadData({ currentUser }: UploadDataProps) {
         open={correctionOpen}
         onClose={() => setCorrectionOpen(false)}
         jobId={jobId}
-        onSuccess={() => void refetchTax()}
+        onSuccess={(result) => {
+          void refetchTax();
+          setReviewRefreshKey((k) => k + 1);
+          setError(null);
+          setMessage(summaryAfterCorrection(result));
+        }}
       />
     </motion.div>
   );
