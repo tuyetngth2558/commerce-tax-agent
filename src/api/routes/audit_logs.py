@@ -22,10 +22,11 @@ async def list_audit_logs(
 ):
     db = get_database()
     query: dict[str, Any] = {}
-    if user_id:
-        if not ObjectId.is_valid(user_id):
-            raise HTTPException(status_code=400, detail="user_id khong hop le.")
-        query["actor_id"] = ObjectId(user_id)
+    if not user_id:
+        return {"audit_logs": []}
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="user_id khong hop le.")
+    query["actor_id"] = ObjectId(user_id)
     try:
         docs = await db.audit_logs.find(query).sort("created_at", -1).limit(limit).to_list(length=limit)
     except Exception as exc:

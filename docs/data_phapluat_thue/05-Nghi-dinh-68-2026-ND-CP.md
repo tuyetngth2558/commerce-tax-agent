@@ -1,22 +1,7 @@
 ﻿## 5) Nghị định 68/2026/NĐ-CP
 - URL: https://thuvienphapluat.vn/van-ban/Doanh-nghiep/Nghi-dinh-68-2026-ND-CP-chinh-sach-thue-va-quan-ly-thue-doi-voi-ho-kinh-doanh-ca-nhan-kinh-doanh-685358.aspx
-- Nội dung:
 
-MỤC LỤC VĂN BẢN
-
-In mục lục
-
-CHÍNH PHỦ -------
-
-CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM Độc lập - Tự do - Hạnh phúc ---------------
-
-Số: 68/2026/NĐ-CP
-
-Hà Nội, ngày 05 tháng 3 năm 2026
-
-NGHỊ ĐỊNH
-
-QUY ĐỊNH VỀ CHÍNH SÁCH THUẾ VÀ QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
+# NGHỊ ĐỊNH QUY ĐỊNH VỀ CHÍNH SÁCH THUẾ VÀ QUẢN LÝ THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH - Số: 68/2026/NĐ-CP - Hà Nội, ngày 05 tháng 3 năm 2026
 
 Căn cứ Luật Tổ chức Chính phủ số 63/2025/QH15;
 
@@ -32,13 +17,13 @@ Theo đề nghị của Bộ trưởng Bộ Tài chính;
 
 Chính phủ ban hành Nghị định quy định về chính sách thuế và quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh.
 
-# Chương I. QUY ĐỊNH CHUNG
+## Chương I. QUY ĐỊNH CHUNG
 
-### Điều 1. Phạm vi điều chỉnh
+#### Điều 1. Phạm vi điều chỉnh
 
 Nghị định này quy định về chính sách thuế: thuế giá trị gia tăng, thuế thu nhập cá nhân và các loại thuế khác; khai thuế, tính thuế, nộp thuế, quyết toán thuế, xử lý tiền thuế, tiền chậm nộp, tiền phạt nộp thừa; phạm vi trách nhiệm, cách thức các chủ quản nền tảng thương mại điện tử, nền tảng số khác thực hiện khấu trừ, kê khai thay và nộp thay số thuế đã khấu trừ của hộ kinh doanh, cá nhân kinh doanh; trách nhiệm khai thay, nộp thuế thay của tổ chức trong các trường hợp: hợp tác kinh doanh với hộ kinh doanh, cá nhân kinh doanh, ký hợp đồng với hộ kinh doanh, cá nhân kinh doanh làm đại lý bán đúng giá đối với xổ số, bảo hiểm, bán hàng đa cấp; sử dụng hóa đơn điện tử; trách nhiệm của tổ chức, cá nhân có liên quan.
 
-### Điều 2. Đối tượng áp dụng
+#### Điều 2. Đối tượng áp dụng
 
 1. Người nộp thuế là hộ kinh doanh, cá nhân kinh doanh.
 
@@ -46,15 +31,15 @@ Nghị định này quy định về chính sách thuế: thuế giá trị gia 
 
 3. Các cơ quan, tổ chức, cá nhân khác có liên quan đến việc thực hiện nghĩa vụ thuế của hộ kinh doanh, cá nhân kinh doanh.
 
-# Chương II. CHÍNH SÁCH THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
+## Chương II. CHÍNH SÁCH THUẾ ĐỐI VỚI HỘ KINH DOANH, CÁ NHÂN KINH DOANH
 
-### Điều 3. Thuế giá trị gia tăng
+#### Điều 3. Thuế giá trị gia tăng
 
 1. Hộ kinh doanh, cá nhân kinh doanh có hoạt động sản xuất, kinh doanh có mức doanh thu năm từ 500 triệu đồng trở xuống thuộc đối tượng không chịu thuế giá trị gia tăng.
 
 2. Hộ kinh doanh, cá nhân kinh doanh có hoạt động sản xuất, kinh doanh có mức doanh thu năm trên 500 triệu đồng thuộc đối tượng chịu thuế giá trị gia tăng và áp dụng phương pháp tính trực tiếp theo doanh thu bằng tỷ lệ % nhân (x) doanh thu. Tỷ lệ % và doanh thu tính thuế thực hiện theo quy định của Luật Thuế giá trị gia tăng số 48/2024/QH15 và các văn bản hướng dẫn thi hành.
 
-### Điều 4. Thuế thu nhập cá nhân
+#### Điều 4. Thuế thu nhập cá nhân
 
 1. Cá nhân cư trú có hoạt động sản xuất, kinh doanh, bao gồm cả cá nhân đăng ký thành lập hộ kinh doanh hoặc người được các thành viên hộ gia đình ủy quyền làm người đại diện hộ kinh doanh (sau đây gọi là cá nhân kinh doanh) có mức doanh thu năm từ 500 triệu đồng trở xuống không phải nộp thuế thu nhập cá nhân.
 
@@ -80,7 +65,7 @@ c) Doanh thu, chi phí xác định theo quy định tại Điều 5, Điều 6 
 
 d) Trường hợp hộ kinh doanh, cá nhân kinh doanh có doanh thu trên 03 tỷ đồng hoặc có doanh thu năm trên 500 triệu đồng đến 03 tỷ đồng đang áp dụng phương pháp tính thuế thu nhập cá nhân theo thu nhập tính thuế nhân (x) thuế suất thì thực hiện ổn định phương pháp tính thuế trong 02 năm liên tục kể từ năm đầu tiên áp dụng. Trường hợp hộ kinh doanh, cá nhân kinh doanh có doanh thu năm trên 500 triệu đồng đến 03 tỷ đồng đang áp dụng phương pháp tính thuế thu nhập cá nhân theo thuế suất nhân (x) doanh thu tính thuế, nếu hết năm xác định doanh thu thực tế năm trên 03 tỷ đồng thì từ năm tiếp theo phải chuyển sang áp dụng phương pháp tính thuế thu nhập cá nhân theo thu nhập tính thuế nhân (x) thuế suất.
 
-### Điều 5. Doanh thu để xác định thuế thu nhập cá nhân
+#### Điều 5. Doanh thu để xác định thuế thu nhập cá nhân
 
 1. Doanh thu là toàn bộ tiền bán hàng, tiền gia công, tiền cung ứng dịch vụ kể cả trợ giá, phụ thu, phụ trội mà hộ kinh doanh, cá nhân kinh doanh được hưởng, không phân biệt đã thu được tiền hay chưa thu được tiền; bao gồm cả các khoản thưởng được nhận, khoản được nhận từ hỗ trợ đạt doanh số, khuyến mại, chiết khấu thanh toán, khoản hỗ trợ được nhận bằng tiền hoặc không bằng tiền, các khoản bồi thường vi phạm hợp đồng, bồi thường khác liên quan đến hoạt động kinh doanh, doanh thu khác mà cá nhân kinh doanh được nhận không phân biệt đã thu được tiền hay chưa thu được tiền, không bao gồm chiết khấu thương mại, giảm giá hàng bán và giá trị hàng bán bị trả lại.
 
@@ -108,7 +93,7 @@ a) Đối với hoạt động bán hàng hóa là thời điểm chuyển giao 
 
 b) Đối với hoạt động cung ứng dịch vụ là thời điểm hoàn thành việc cung ứng dịch vụ hoặc hoàn thành từng phần việc cung ứng dịch vụ cho người mua, trừ các hoạt động cung ứng dịch vụ nêu tại khoản 2 Điều này.
 
-### Điều 6. Các khoản chi được trừ và không được trừ khi xác định thuế thu nhập cá nhân
+#### Điều 6. Các khoản chi được trừ và không được trừ khi xác định thuế thu nhập cá nhân
 
 1. Các khoản chi được trừ là các khoản chi phí thực tế phát sinh liên quan đến hoạt động sản xuất, kinh doanh, có đủ hóa đơn, chứng từ theo quy định của pháp luật về hóa đơn, chứng từ, pháp luật về kế toán và chứng từ thanh toán không dùng tiền mặt đối với các khoản thanh toán từng lần có giá trị từ 05 triệu đồng trở lên theo pháp luật về thuế giá trị gia tăng, cụ thể như sau:
 
@@ -140,13 +125,13 @@ e) Đất ở và công trình phục vụ sinh hoạt trên đất, xe ô tô v
 
 g) Các khoản chi phí phục vụ nhu cầu cá nhân, gia đình. Cá nhân kinh doanh có trách nhiệm theo dõi riêng chi phí phục vụ hoạt động kinh doanh và chi phí phục vụ nhu cầu cá nhân, gia đình.
 
-### Điều 7. Các khoản thuế khác
+#### Điều 7. Các khoản thuế khác
 
 Trường hợp hộ kinh doanh, cá nhân kinh doanh có hoạt động sản xuất, kinh doanh hàng hóa, dịch vụ thuộc đối tượng chịu thuế tiêu thụ đặc biệt, thuế tài nguyên, thuế bảo vệ môi trường theo quy định của pháp luật thuế thì việc xác định nghĩa vụ thuế được thực hiện theo quy định của pháp luật về từng loại thuế tương ứng.
 
-# Chương III. KHAI THUẾ, TÍNH THUẾ, NỘP THUẾ, KHẤU TRỪ THUẾ, SỬ DỤNG HÓA ĐƠN ĐIỆN TỬ, XỬ LÝ TIỀN THUẾ, TIỀN CHẬM NỘP, TIỀN PHẠT NỘP THỪA
+## Chương III. KHAI THUẾ, TÍNH THUẾ, NỘP THUẾ, KHẤU TRỪ THUẾ, SỬ DỤNG HÓA ĐƠN ĐIỆN TỬ, XỬ LÝ TIỀN THUẾ, TIỀN CHẬM NỘP, TIỀN PHẠT NỘP THỪA
 
-### Điều 8. Nguyên tắc khai thuế, tính thuế và sử dụng hóa đơn
+#### Điều 8. Nguyên tắc khai thuế, tính thuế và sử dụng hóa đơn
 
 1. Khai thuế, tính thuế giá trị gia tăng, thuế thu nhập cá nhân
 
@@ -224,7 +209,7 @@ d) Trường hợp hộ kinh doanh, cá nhân kinh doanh chấm dứt hoạt đ�
 
 7. Tổ chức thuê bất động sản của cá nhân mà trong hợp đồng thuê bất động sản có thỏa thuận bên đi thuê là người khai thuế thay, nộp thuế thay; tổ chức hợp tác kinh doanh với hộ kinh doanh, cá nhân kinh doanh, tổ chức ký hợp đồng với hộ kinh doanh, cá nhân kinh doanh làm đại lý bán đúng giá đối với xổ số, bảo hiểm, bán hàng đa cấp có trách nhiệm khai thuế thay, nộp thuế thay cho cá nhân khi chi trả thu nhập cho cá nhân. Hồ sơ khai thuế thay, nộp thuế thay thực hiện theo quy định của Bộ trưởng Bộ Tài chính.
 
-### Điều 9. Khai thuế, nộp thuế giá trị gia tăng, thuế thu nhập cá nhân đối với hộ kinh doanh, cá nhân kinh doanh mới ra kinh doanh
+#### Điều 9. Khai thuế, nộp thuế giá trị gia tăng, thuế thu nhập cá nhân đối với hộ kinh doanh, cá nhân kinh doanh mới ra kinh doanh
 
 1. Hộ kinh doanh, cá nhân kinh doanh bắt đầu hoạt động sản xuất, kinh doanh trong 06 tháng đầu năm nếu có doanh thu thực tế từ 500 triệu đồng trở xuống thì thực hiện thông báo doanh thu thực tế phát sinh kể từ khi bắt đầu hoạt động sản xuất, kinh doanh đến hết ngày 30 tháng 6 với cơ quan thuế quản lý trực tiếp chậm nhất là ngày 31 tháng 7 và thông báo doanh thu thực tế phát sinh trong 06 tháng cuối năm chậm nhất là ngày 31 tháng 01 của năm dương lịch tiếp theo.
 
@@ -234,7 +219,7 @@ Trường hợp hộ kinh doanh, cá nhân kinh doanh bắt đầu hoạt độn
 
 3. Từ năm tiếp theo, hộ kinh doanh, cá nhân kinh doanh nếu có doanh thu thực tế phát sinh từ 500 triệu đồng trở xuống thực hiện thông báo doanh thu theo quy định tại Điều 8 Nghị định này; trường hợp có doanh thu thực tế phát sinh trên 500 triệu đồng thì thực hiện khai thuế theo quy định tại Điều 10 Nghị định này.
 
-### Điều 10. Khai thuế, nộp thuế giá trị gia tăng, thuế thu nhập cá nhân đối với hộ kinh doanh, cá nhân kinh doanh có doanh thu năm trên 500 triệu đồng
+#### Điều 10. Khai thuế, nộp thuế giá trị gia tăng, thuế thu nhập cá nhân đối với hộ kinh doanh, cá nhân kinh doanh có doanh thu năm trên 500 triệu đồng
 
 1. Khai thuế, nộp thuế giá trị gia tăng
 
@@ -248,7 +233,7 @@ a) Hộ kinh doanh, cá nhân kinh doanh lựa chọn nộp thuế thu nhập c�
 
 b) Hộ kinh doanh, cá nhân kinh doanh thuộc đối tượng nộp thuế thu nhập cá nhân theo phương pháp thu nhập tính thuế nhân (x) thuế suất thực hiện khai tạm nộp thuế thu nhập cá nhân theo tháng, quý trên cùng hồ sơ khai thuế giá trị gia tăng. Số thuế thu nhập cá nhân tạm nộp bằng thuế suất nhân (x) doanh thu tính thuế của tháng, quý và khai quyết toán thuế thu nhập cá nhân theo năm. Trường hợp số thuế thu nhập cá nhân đã tạm nộp ít hơn số thuế đã khai tạm nộp, số thuế tạm nộp ít hơn số thuế phải nộp khi quyết toán thì hộ kinh doanh, cá nhân kinh doanh thực hiện nộp bổ sung và không phải tính tiền chậm nộp. Trường hợp số thuế thu nhập cá nhân tạm nộp nhiều hơn số thuế phải nộp khi quyết toán thì thực hiện thủ tục xử lý tiền thuế nộp thừa theo quy định tại Điều 12 Nghị định này.
 
-### Điều 11. Khai thuế, khấu trừ thuế đối với hoạt động kinh doanh trên nền tảng thương mại điện tử, nền tảng số của hộ kinh doanh, cá nhân kinh doanh
+#### Điều 11. Khai thuế, khấu trừ thuế đối với hoạt động kinh doanh trên nền tảng thương mại điện tử, nền tảng số của hộ kinh doanh, cá nhân kinh doanh
 
 1. Chủ quản nền tảng thương mại điện tử, nền tảng số khác trong nước hoặc nước ngoài có chức năng đặt hàng trực tuyến và chức năng thanh toán có trách nhiệm thực hiện khấu trừ, khai thay và nộp thay số thuế đã khấu trừ đối với mỗi giao dịch cung cấp hàng hóa, dịch vụ của hộ kinh doanh, cá nhân kinh doanh theo quy định tại Nghị định số 117/2025/NĐ-CP ngày 09 tháng 6 năm 2025 của Chính phủ quy định quản lý thuế đối với hoạt động kinh doanh trên nền tảng thương mại điện tử, nền tảng số của hộ, cá nhân.
 
@@ -260,7 +245,7 @@ b) Hộ kinh doanh, cá nhân kinh doanh thuộc đối tượng nộp thuế th
 
 5. Hồ sơ khai thuế đối với hộ kinh doanh, cá nhân kinh doanh tại khoản 2, khoản 3 Điều này thực hiện theo quy định của Bộ trưởng Bộ Tài chính.
 
-### Điều 12. Xử lý tiền thuế, tiền chậm nộp, tiền phạt nộp thừa
+#### Điều 12. Xử lý tiền thuế, tiền chậm nộp, tiền phạt nộp thừa
 
 1. Trường hợp hộ kinh doanh, cá nhân kinh doanh đã được tổ chức quy định tại khoản 1 Điều 11 Nghị định này hoặc tổ chức, cá nhân khác thực hiện khấu trừ và nộp thuế thay số thuế giá trị gia tăng và thuế thu nhập cá nhân đối với các giao dịch phát sinh trong năm nhưng có doanh thu thực tế phát sinh của năm từ 500 triệu đồng trở xuống thì thực hiện thủ tục bù trừ, hoàn trả, hoàn trả kiêm bù trừ thu ngân sách theo quy định của pháp luật quản lý thuế đối với số thuế nộp thừa.
 
@@ -272,9 +257,9 @@ b) Hộ kinh doanh, cá nhân kinh doanh thuộc đối tượng nộp thuế th
 
 5. Nơi nộp hồ sơ hoàn thuế là cơ quan thuế nơi nộp hồ sơ khai thuế. Trường hợp hộ kinh doanh, cá nhân kinh doanh chỉ có hoạt động kinh doanh trên nền tảng thương mại điện tử, nền tảng số đã được chủ quản nền tảng thương mại điện tử, nền tảng số thực hiện khấu trừ, nộp thuế thay hoặc chỉ có hoạt động kinh doanh khác đã được tổ chức khác khấu trừ, khai thay, nộp thuế thay thì cơ quan tiếp nhận và giải quyết hồ sơ hoàn thuế là cơ quan thuế quản lý nơi chủ hộ kinh doanh, cá nhân kinh doanh cư trú.
 
-# Chương IV. TRÁCH NHIỆM VÀ TỔ CHỨC THI HÀNH
+## Chương IV. TRÁCH NHIỆM VÀ TỔ CHỨC THI HÀNH
 
-### Điều 13. Quyền và trách nhiệm của hộ kinh doanh, cá nhân kinh doanh
+#### Điều 13. Quyền và trách nhiệm của hộ kinh doanh, cá nhân kinh doanh
 
 1. Hộ kinh doanh, cá nhân kinh doanh có quyền yêu cầu cơ quan thuế hướng dẫn, giải đáp thắc mắc, hỗ trợ về khai thuế, tính thuế và nộp thuế.
 
@@ -292,7 +277,7 @@ b) Hộ kinh doanh, cá nhân kinh doanh thuộc đối tượng nộp thuế th
 
 8. Hộ kinh doanh, cá nhân kinh doanh có hoạt động kinh doanh trên nền tảng thương mại điện tử có trách nhiệm cung cấp đầy đủ, chính xác cho chủ quản nền tảng thương mại điện tử thông tin mã số thuế hoặc số định danh cá nhân đối với công dân Việt Nam; số hộ chiếu hoặc thông tin định danh do cơ quan có thẩm quyền nước ngoài cấp đối với công dân nước ngoài và thông tin, tài liệu liên quan đến việc xác định nghĩa vụ thuế phải nộp, các thông tin bắt buộc đối với người bán theo quy định của pháp luật về thương mại điện tử.
 
-### Điều 14. Trách nhiệm của tổ chức, cá nhân khai thay, nộp thay, khấu trừ thuế
+#### Điều 14. Trách nhiệm của tổ chức, cá nhân khai thay, nộp thay, khấu trừ thuế
 
 1. Kê khai đầy đủ, chính xác, đúng thời hạn doanh thu và số thuế phải nộp; nộp thuế vào ngân sách nhà nước theo quy định.
 
@@ -300,7 +285,7 @@ b) Hộ kinh doanh, cá nhân kinh doanh thuộc đối tượng nộp thuế th
 
 3. Trường hợp tổ chức, cá nhân khai thuế thay, nộp thuế thay cho cá nhân không thực hiện hoặc thực hiện không đúng quy định của pháp luật thuế và pháp luật khác có liên quan thì bị xử lý theo quy định của Luật Quản lý thuế.
 
-### Điều 15. Trách nhiệm của Ủy ban nhân dân các cấp
+#### Điều 15. Trách nhiệm của Ủy ban nhân dân các cấp
 
 1. Trách nhiệm của Ủy ban nhân dân cấp tỉnh
 
@@ -330,7 +315,7 @@ e) Định kỳ báo cáo Ủy ban nhân dân cấp tỉnh thông qua đầu m�
 
 g) Thực hiện các nhiệm vụ khác theo chỉ đạo của Ủy ban nhân dân cấp tỉnh và theo quy định của pháp luật để hỗ trợ công tác quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh.
 
-### Điều 16. Trách nhiệm của cơ quan thuế trong quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh
+#### Điều 16. Trách nhiệm của cơ quan thuế trong quản lý thuế đối với hộ kinh doanh, cá nhân kinh doanh
 
 1. Cơ quan thuế có trách nhiệm hỗ trợ và tạo điều kiện thuận lợi cho hộ kinh doanh, cá nhân kinh doanh
 
@@ -350,7 +335,7 @@ e) Trường hợp kiểm tra, làm việc trực tiếp, cơ quan thuế phải
 
 3. Cơ quan thuế có trách nhiệm kiểm tra, giám sát việc thực hiện nhiệm vụ hỗ trợ người nộp thuế trong nội bộ ngành; kịp thời chấn chỉnh, xử lý trường hợp cán bộ gây phiền hà, sách nhiễu hoặc thực hiện không đúng quy định, không được yêu cầu hộ kinh doanh, cá nhân kinh doanh cung cấp lại thông tin, hồ sơ đã có trong hệ thống hoặc đã được cơ quan khác xác nhận.
 
-### Điều 17. Trách nhiệm thi hành
+#### Điều 17. Trách nhiệm thi hành
 
 1. Bộ trưởng, Thủ trưởng cơ quan ngang bộ căn cứ chức năng, nhiệm vụ được giao có trách nhiệm triển khai thực hiện Nghị định này.
 
@@ -366,9 +351,9 @@ b) Hộ kinh doanh, cá nhân kinh doanh đã nộp thuế theo phương pháp k
 
 5. Đối với hộ kinh doanh, cá nhân kinh doanh nộp thuế theo phương pháp khoán từ năm 2025 trở về trước và đã được xác định mức thuế khoán (bao gồm cả trường hợp hộ kinh doanh, cá nhân kinh doanh có thay đổi về quy mô sản xuất kinh doanh dẫn đến doanh thu khoán thuế thay đổi từ 50% trở lên) theo quy định của Luật Quản lý thuế số 38/2019/QH14 và các văn bản hướng dẫn thi hành, khi chuyển sang thực hiện kê khai thuế kể từ ngày 01 tháng 01 năm 2026, cơ quan thuế không sử dụng doanh thu khai thuế năm 2026 để xác định lại nghĩa vụ thuế các năm trước, không xử phạt vi phạm hành chính đối với các nghĩa vụ thuế đã thực hiện theo phương pháp khoán, trừ trường hợp cơ quan thuế, cơ quan nhà nước có thẩm quyền phát hiện hộ kinh doanh, cá nhân kinh doanh có hành vi che giấu doanh thu dẫn đến thiếu số thuế phải nộp.
 
-# Chương V. ĐIỀU KHOẢN THI HÀNH
+## Chương V. ĐIỀU KHOẢN THI HÀNH
 
-### Điều 18. Điều khoản chuyển tiếp
+#### Điều 18. Điều khoản chuyển tiếp
 
 1. Trường hợp khai thuế theo tháng thì hồ sơ khai thuế tháng 1, tháng 2, tháng 3 năm 2026 gửi cho cơ quan thuế quản lý trực tiếp chậm nhất là ngày 20 tháng 4 năm 2026; các quy định về khai bổ sung hồ sơ khai thuế, gia hạn nộp hồ sơ khai thuế, gia hạn nộp thuế, trường hợp tổ chức, cá nhân khai thuế thay, nộp thuế thay cho cá nhân và các nội dung quản lý thuế khác tiếp tục thực hiện theo quy định tại Luật Quản lý thuế số 38/2019/QH14, Nghị định số 126/2020/NĐ-CP ngày 19 tháng 10 năm 2020 của Chính phủ quy định chi tiết một số điều của Luật Quản lý thuế và các văn bản hướng dẫn thực hiện cho đến khi có văn bản thay thế.
 
@@ -378,7 +363,7 @@ b) Hộ kinh doanh, cá nhân kinh doanh đã nộp thuế theo phương pháp k
 
 4. Đối với hộ kinh doanh, cá nhân kinh doanh trong năm 2025 nộp thuế theo phương pháp khoán hoặc phương pháp kê khai, có mức doanh thu từ 03 tỷ đồng trở lên hoặc từ năm 2026 lựa chọn nộp thuế thu nhập cá nhân theo phương pháp thu nhập tính thuế nhân (x) thuế suất thì hộ kinh doanh, cá nhân kinh doanh thực hiện xác định, ghi nhận giá trị hàng tồn kho, máy móc, thiết bị đang phục vụ hoạt động sản xuất, kinh doanh tại thời điểm ngày 31 tháng 12 năm 2025 để làm căn cứ xác định chi phí được trừ khi tính thuế thu nhập cá nhân cho kỳ tính thuế năm 2026. Hộ kinh doanh, cá nhân kinh doanh lập Bảng kê hàng tồn kho, máy móc, thiết bị theo mẫu do Bộ trưởng Bộ Tài chính quy định, lưu giữ tại hộ kinh doanh, cá nhân kinh doanh và gửi 01 bản cho cơ quan thuế quản lý trực tiếp bằng phương thức điện tử cùng hồ sơ khai thuế quý I năm 2026 đối với trường hợp khai thuế theo quý hoặc chậm nhất là ngày 20 tháng 4 năm 2026 đối với trường hợp khai thuế theo tháng. Cơ quan thuế tiếp nhận thông tin để phục vụ công tác quản lý thuế. Việc tiếp nhận bảng kê của cơ quan thuế không có giá trị pháp lý trong việc xác nhận hoặc hợp thức hóa nguồn gốc, xuất xứ hàng hóa. Hộ kinh doanh, cá nhân kinh doanh chịu trách nhiệm trước pháp luật về tính trung thực, chính xác và đầy đủ của thông tin tại Bảng kê, trường hợp phát hiện vi phạm pháp luật thì xử lý theo quy định của pháp luật có liên quan.
 
-### Điều 19. Hiệu lực thi hành
+#### Điều 19. Hiệu lực thi hành
 
 Nghị định này có hiệu lực thi hành kể từ ngày ký ban hành.
 
@@ -386,14 +371,4 @@ Nơi nhận: - Ban Bí thư Trung ương Đảng; - Thủ tướng, các Phó Th
 
 TM. CHÍNH PHỦ KT. THỦ TƯỚNG PHÓ THỦ TƯỚNG Hồ Đức Phớc
 
-- Lưu trữ
-- Ghi chú
-- Ý kiến
-- [Facebook](http://www.facebook.com/sharer.php?u=https://thuvienphapluat.vn/van-ban/Doanh-nghiep/Nghi-dinh-68-2026-ND-CP-chinh-sach-thue-va-quan-ly-thue-doi-voi-ho-kinh-doanh-ca-nhan-kinh-doanh-685358.aspx)
-- Email
-- In
-
-- Bài liên quan:
-
----
 

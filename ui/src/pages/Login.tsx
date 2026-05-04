@@ -1,27 +1,27 @@
-import { Mail, Lock, Eye, EyeOff, ArrowRight, Phone } from 'lucide-react';
+import { Lock, Eye, EyeOff, ArrowRight, Phone, Store, LineChart, ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import Logo from '../components/Logo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { loginUser } from '../api/client';
 import type { AuthUser } from '../api/types';
+import { Link, useNavigate } from 'react-router-dom';
 
 export default function Login({
   onLogin,
-  onRegisterClick,
 }: {
   onLogin: (user: AuthUser) => void;
-  onRegisterClick: () => void;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   return (
     <main className="flex min-h-screen">
-      <section className="relative hidden w-[40%] flex-col justify-between overflow-hidden bg-primary p-12 lg:flex">
+      <section className="relative hidden min-h-screen w-[40%] flex-col overflow-hidden bg-primary lg:flex">
         <div className="absolute inset-0 z-0">
           <img
             src="https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=800&q=80"
@@ -31,32 +31,57 @@ export default function Login({
           <div className="absolute inset-0 bg-gradient-to-br from-primary via-primary/80 to-secondary/40" />
         </div>
 
-        <div className="relative z-10 flex flex-col items-center text-center h-full justify-between py-12">
-          
-          <div className="flex flex-col items-center gap-4">
-            <Logo className="h-20 w-auto max-w-[min(100%,240px)] drop-shadow-md lg:h-24" />
-            <div>
-              <h1 className="text-3xl font-display font-black tracking-tighter text-white lg:text-4xl">
-                Scaify
-              </h1>
-              <p className="mt-2 text-xs font-display uppercase tracking-[0.22em] text-white/75">
-                Trợ lý thuế AI
-              </p>
+        <div className="relative z-10 flex min-h-screen flex-col px-12 pb-8 pt-12">
+          <div className="shrink-0 text-center">
+            <div className="flex flex-col items-center gap-4">
+              <Logo className="h-20 w-auto max-w-[min(100%,240px)] drop-shadow-md lg:h-24" />
+              <div>
+                <h1 className="text-3xl font-display font-black tracking-tighter text-white lg:text-4xl">
+                  Scaify
+                </h1>
+                <p className="mt-2 text-xs font-display uppercase tracking-[0.22em] text-white/75">
+                  Trợ lý thuế AI
+                </p>
+              </div>
             </div>
           </div>
 
-          
-          <div className="flex flex-col items-center max-w-sm">
-            <div className="h-1 w-12 bg-white mb-8"></div>
-            <h2 className="text-3xl font-display font-bold text-white mb-4 leading-tight">
-              Nâng tầm quản trị thuế TMĐT với AI
-            </h2>
-            <p className="text-white/60 text-sm leading-relaxed">
-              Đơn giản hóa việc đối soát dữ liệu và báo cáo tuân thủ hàng tháng cho shop TMĐT của bạn
-            </p>
+          <div className="flex flex-1 flex-col items-center justify-center py-10">
+            <div className="flex w-full max-w-sm flex-col items-center">
+              <div className="mb-8 h-1 w-12 bg-white" />
+              <h2 className="mb-4 text-center text-3xl font-display font-bold leading-tight text-white">
+                Nâng tầm quản trị thuế TMĐT với AI
+              </h2>
+              <p className="text-center text-sm leading-relaxed text-white/60">
+                Đơn giản hóa việc đối soát dữ liệu và báo cáo tuân thủ hàng tháng cho shop TMĐT của bạn
+              </p>
+              <ul className="mt-8 w-full space-y-4 text-left text-sm text-white/85">
+                <li className="flex gap-3">
+                  <Store className="mt-0.5 size-5 shrink-0 text-white/70" aria-hidden />
+                  <span>
+                    <strong className="text-white">Shop đang quản lý</strong>
+                    <span className="block text-white/65">Ngay sau đăng nhập bạn thấy shop nào đang gắn với tài khoản.</span>
+                  </span>
+                </li>
+                <li className="flex gap-3">
+                  <LineChart className="mt-0.5 size-5 shrink-0 text-white/70" aria-hidden />
+                  <span>
+                    <strong className="text-white">Trạng thái dữ liệu</strong>
+                    <span className="block text-white/65">Doanh thu, thuế ước tính, điểm tuân thủ và cảnh báo trên trang chủ.</span>
+                  </span>
+                </li>
+                <li className="flex gap-3">
+                  <ListChecks className="mt-0.5 size-5 shrink-0 text-white/70" aria-hidden />
+                  <span>
+                    <strong className="text-white">Việc cần làm tiếp theo</strong>
+                    <span className="block text-white/65">Gợi ý rõ: tải dữ liệu, đối soát, xử lý cảnh báo, lưu báo cáo tháng.</span>
+                  </span>
+                </li>
+              </ul>
+            </div>
           </div>
 
-          <div className="text-[10px] font-display tracking-widest text-white/40">
+          <div className="mt-auto shrink-0 pt-6 text-center text-[10px] font-display tracking-widest text-white/40">
             © 2026 Scaify AI Intelligence
           </div>
         </div>
@@ -64,6 +89,14 @@ export default function Login({
 
       <section className="flex flex-1 flex-col items-center justify-center bg-surface px-6 py-12 lg:px-24">
         <div className="w-full max-w-[400px]">
+            <div className="mb-6">
+              <Link
+                to="/"
+                className="font-display text-xs font-bold tracking-widest text-outline transition-colors hover:text-primary"
+              >
+                ← Về trang giới thiệu
+              </Link>
+            </div>
           <header className="mb-10 text-center lg:text-left">
             <div className="mb-8 flex flex-col items-center justify-center gap-3 lg:hidden">
               <Logo className="mx-auto h-16 w-auto max-w-[200px]" />
@@ -89,6 +122,7 @@ export default function Login({
               try {
                 const user = await loginUser({ identifier, password });
                 onLogin(user);
+                navigate('/app/Home');
               } catch (err) {
                 setError(err instanceof Error ? err.message : 'Không thể đăng nhập.');
               } finally {
@@ -201,13 +235,12 @@ export default function Login({
           <footer className="mt-12 text-center">
             <p className="text-sm text-outline">
               Chưa có tài khoản?{' '}
-              <button
-                type="button"
-                onClick={onRegisterClick}
+              <Link
+                to="/register"
                 className="font-bold text-primary hover:underline"
               >
                 Đăng ký ngay
-              </button>
+              </Link>
             </p>
           </footer>
         </div>

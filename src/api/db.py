@@ -3,12 +3,17 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 from bson import ObjectId
 from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
+# Luôn đọc `.env` ở thư mục gốc repo, kể cả khi chạy uvicorn từ thư mục khác (ví dụ `ui/`).
+# Trước đây `load_dotenv()` chỉ tìm theo CWD nên dễ thiếu MONGO_URI → 500 ở /api/auth/*.
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(_PROJECT_ROOT / ".env")
 load_dotenv()
 
 

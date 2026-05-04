@@ -1,9 +1,9 @@
 import { motion } from 'motion/react';
-import { useEffect, useState } from 'react';
-import { Calendar, Download, Filter, Layers, Printer, ShieldAlert, User } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Calendar, ChevronDown, Download, Filter, Layers, Printer, ShieldAlert, User } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { getAuditLogs } from '../api/client';
-import type { AuditLogSummary } from '../api/types';
+import type { AuditLogSummary, AuthUser } from '../api/types';
 import {
   Table,
   TableBody,
@@ -13,14 +13,32 @@ import {
   TableRow,
 } from '../components/ui/Table';
 
-export default function AuditLog() {
+type AuditLogProps = {
+  currentUser?: AuthUser | null;
+};
+
+export default function AuditLog({ currentUser }: AuditLogProps) {
   const [logs, setLogs] = useState<AuditLogSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [userFilter, setUserFilter] = useState('all');
+  const [actionFilter, setActionFilter] = useState('all');
+  const [timeFilter, setTimeFilter] = useState('all');
 
   useEffect(() => {
     let alive = true;
-    void getAuditLogs()
+    setLoading(true);
+    setError(null);
+    if (!currentUser?.id) {
+      setLogs([]);
+      setLoading(false);
+      return () => {
+        alive = false;
+      };
+    }
+
+    void getAuditLogs(currentUser.id)
       .then((data) => {
         if (alive) setLogs(data.audit_logs);
       })
@@ -33,7 +51,7 @@ export default function AuditLog() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [currentUser?.id]);
 
   const entries = logs.map((log) => ({
     id: log.id,
@@ -42,7 +60,34 @@ export default function AuditLog() {
     action: log.action ?? 'UNKNOWN_ACTION',
     target: [log.entity_type, log.entity_id].filter(Boolean).join(': ') || 'Không rõ',
     time: log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : 'Không rõ thời gian',
+    createdAt: log.created_at ? new Date(log.created_at) : null,
   }));
+
+  const userOptions = useMemo(
+    () => Array.from(new Set(entries.map((entry) => entry.user))).sort(),
+    [entries]
+  );
+  const actionOptions = useMemo(
+    () => Array.from(new Set(entries.map((entry) => entry.action))).sort(),
+    [entries]
+  );
+
+  const filteredEntries = useMemo(() => {
+    const now = Date.now();
+    const days = timeFilter === '7d' ? 7 : timeFilter === '30d' ? 30 : timeFilter === '90d' ? 90 : null;
+    return entries.filter((entry) => {
+      if (userFilter !== 'all' && entry.user !== userFilter) return false;
+      if (actionFilter !== 'all' && entry.action !== actionFilter) return false;
+      if (days) {
+        if (!entry.createdAt || Number.isNaN(entry.createdAt.getTime())) return false;
+        const minTime = now - days * 24 * 60 * 60 * 1000;
+        if (entry.createdAt.getTime() < minTime) return false;
+      }
+      return true;
+    });
+  }, [actionFilter, entries, timeFilter, userFilter]);
+
+  const hasActiveFilters = userFilter !== 'all' || actionFilter !== 'all' || timeFilter !== 'all';
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
@@ -57,6 +102,94 @@ export default function AuditLog() {
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+          <div className="relative">
+            <Button
+              type="button"
+              variant={hasActiveFilters ? 'secondary' : 'outline'}
+              size="md"
+              className="gap-2 text-xs uppercase tracking-widest"
+              onClick={() => setFilterOpen((value) => !value)}
+            >
+              <Filter size={16} />
+              Bộ lọc
+              <ChevronDown size={14} className={`transition-transform ${filterOpen ? 'rotate-180' : ''}`} />
+            </Button>
+            {filterOpen && (
+              <div className="absolute right-0 z-20 mt-2 w-[min(88vw,360px)] rounded-2xl border border-outline-variant bg-white p-4 text-left shadow-xl">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-display text-sm font-bold text-on-surface">Bộ lọc</p>
+                    <p className="text-[11px] text-outline">
+                      {filteredEntries.length}/{entries.length} bản ghi
+                    </p>
+                  </div>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="text-[11px] font-bold text-primary hover:underline"
+                      onClick={() => {
+                        setUserFilter('all');
+                        setActionFilter('all');
+                        setTimeFilter('all');
+                      }}
+                    >
+                      Xóa lọc
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <label className="block">
+                    <span className="mb-1 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-outline">
+                      <User size={13} /> Người dùng
+                    </span>
+                    <select
+                      value={userFilter}
+                      onChange={(e) => setUserFilter(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-outline-variant bg-surface px-3 text-xs font-bold outline-none focus:ring-4 focus:ring-primary/5"
+                    >
+                      <option value="all">Tất cả</option>
+                      {userOptions.map((user) => (
+                        <option key={user} value={user}>{user}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-outline">
+                      <Layers size={13} /> Loại hành động
+                    </span>
+                    <select
+                      value={actionFilter}
+                      onChange={(e) => setActionFilter(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-outline-variant bg-surface px-3 text-xs font-bold outline-none focus:ring-4 focus:ring-primary/5"
+                    >
+                      <option value="all">Tất cả</option>
+                      {actionOptions.map((action) => (
+                        <option key={action} value={action}>{action}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-outline">
+                      <Calendar size={13} /> Thời gian
+                    </span>
+                    <select
+                      value={timeFilter}
+                      onChange={(e) => setTimeFilter(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-outline-variant bg-surface px-3 text-xs font-bold outline-none focus:ring-4 focus:ring-primary/5"
+                    >
+                      <option value="all">Tất cả</option>
+                      <option value="7d">7 ngày qua</option>
+                      <option value="30d">30 ngày qua</option>
+                      <option value="90d">90 ngày qua</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            )}
+          </div>
           <Button variant="outline" size="md" className="gap-2 text-xs uppercase tracking-widest">
             <Download size={16} /> Xuất CSV
           </Button>
@@ -65,32 +198,6 @@ export default function AuditLog() {
           </Button>
         </div>
       </header>
-
-      <div className="flex flex-wrap items-center gap-6 rounded-3xl border border-outline-variant bg-white/80 p-6 shadow-sm backdrop-blur-md">
-        <div className="mr-4 flex items-center gap-2 text-outline">
-          <Filter size={18} />
-          <span className="text-[10px] font-black uppercase tracking-widest">Bộ lọc</span>
-        </div>
-
-        {[
-          { label: 'Người dùng', icon: User, options: ['Tất cả', 'Người dùng nội bộ', 'Hệ thống AI'] },
-          { label: 'Loại hành động', icon: Layers, options: ['Tất cả', 'Cập nhật đối soát', 'Xuất dữ liệu'] },
-          { label: 'Thời gian', icon: Calendar, options: ['30 ngày qua', 'Quý 3/2023', 'Tùy chỉnh'] },
-        ].map((f) => (
-          <div key={f.label} className="group relative min-w-[200px]">
-            <f.icon size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-outline transition-colors group-focus-within:text-primary" />
-            <select className="h-11 w-full cursor-pointer appearance-none rounded-xl border border-outline-variant bg-surface pl-11 pr-8 text-xs font-bold shadow-sm outline-none transition-all focus:ring-4 focus:ring-primary/5">
-              {f.options.map((option) => (
-                <option key={option}>{option}</option>
-              ))}
-            </select>
-          </div>
-        ))}
-
-        <div className="ml-auto text-[10px] font-bold uppercase tracking-widest text-outline">
-          {loading ? 'Đang tải nhật ký' : `${entries.length} bản ghi`}
-        </div>
-      </div>
 
       <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
         {error && (
@@ -103,7 +210,12 @@ export default function AuditLog() {
             Chưa có audit log trong database.
           </div>
         )}
-        {entries.length > 0 && (
+        {!loading && !error && entries.length > 0 && filteredEntries.length === 0 && (
+          <div className="p-8 text-center text-sm text-outline">
+            Không có bản ghi phù hợp với bộ lọc hiện tại.
+          </div>
+        )}
+        {filteredEntries.length > 0 && (
           <Table bare className="min-w-[760px]">
             <TableHead>
               <TableRow className="border-b border-outline-variant bg-surface/50 hover:bg-surface/50">
@@ -114,7 +226,7 @@ export default function AuditLog() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {entries.map((entry) => (
+              {filteredEntries.map((entry) => (
                 <TableRow key={entry.id}>
                   <TableCell>
                     <div className="min-w-0">
