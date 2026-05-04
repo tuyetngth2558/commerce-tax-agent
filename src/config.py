@@ -26,7 +26,7 @@ EMBEDDING_DIM: int = 1024
 
 # --- Pinecone ---
 PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
-PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "taxt-law")
+PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "tax-law")
 
 # --- Search ---
 BM25_TOP_K: int = 20
