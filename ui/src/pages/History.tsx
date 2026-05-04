@@ -1,9 +1,9 @@
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { Filter, Eye, ChevronLeft, ChevronRight, Brain, ArrowRight } from 'lucide-react';
+import { ArrowRight, Brain, ChevronLeft, ChevronRight, Eye, Filter } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
-import { getAuditLogs } from '../api/client';
+import { auditLogFileUrl, getAuditLogs } from '../api/client';
 import type { AuditLogSummary, AuthUser } from '../api/types';
 import {
   Table,
@@ -24,6 +24,30 @@ function auditStatus(action?: string | null) {
   return 'processing';
 }
 
+function stringValue(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+function fileKindForLog(doc: AuditLogSummary): 'csv' | 'invoice' | null {
+  const value = doc.new_value ?? {};
+  if (stringValue(value.invoice_url)) return 'invoice';
+  if (stringValue(value.csv_url)) return 'csv';
+  return null;
+}
+
+function fileLabelForLog(doc: AuditLogSummary): string {
+  const value = doc.new_value ?? {};
+  const invoiceUrl = stringValue(value.invoice_url);
+  if (invoiceUrl) return invoiceUrl.toLowerCase().endsWith('.pdf') ? 'PDF' : 'Ảnh';
+  if (stringValue(value.csv_url)) return 'CSV';
+  return '-';
+}
+
+function jobIdForLog(doc: AuditLogSummary): string {
+  const value = doc.new_value ?? {};
+  return stringValue(value.job_id) ?? doc.id;
+}
+
 export default function History({ currentUser }: HistoryProps) {
   const [logs, setLogs] = useState<AuditLogSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,10 +60,19 @@ export default function History({ currentUser }: HistoryProps) {
       const data = await getAuditLogs(currentUser?.id);
       setLogs(data.audit_logs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Khong tai duoc du lieu tu database.');
+      setError(err instanceof Error ? err.message : 'Không tải được dữ liệu từ database.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const viewFile = (doc: AuditLogSummary) => {
+    const kind = fileKindForLog(doc);
+    if (!kind) {
+      setError('Phiên này chưa có file CSV/PDF/ảnh để xem.');
+      return;
+    }
+    window.open(auditLogFileUrl(doc.id, kind, currentUser?.id), '_blank', 'noopener,noreferrer');
   };
 
   useEffect(() => {
@@ -62,12 +95,12 @@ export default function History({ currentUser }: HistoryProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button size="md" variant="outline" className="gap-2" onClick={() => void refetch()}>
-              <Filter size={16} />
-              Làm mới
-            </Button>
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="md" variant="outline" className="gap-2" onClick={() => void refetch()}>
+            <Filter size={16} />
+            Làm mới
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -78,7 +111,7 @@ export default function History({ currentUser }: HistoryProps) {
 
       <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl">
         {loading && logs.length === 0 ? (
-          <p className="p-8 text-center text-outline">Đang tải…</p>
+          <p className="p-8 text-center text-outline">Đang tải...</p>
         ) : logs.length === 0 ? (
           <p className="p-8 text-center text-outline">Chưa có phiên nào. Vào Tải dữ liệu để gửi file.</p>
         ) : (
@@ -96,22 +129,27 @@ export default function History({ currentUser }: HistoryProps) {
               {logs.map((doc) => (
                 <TableRow key={doc.id}>
                   <TableCell className="font-mono text-xs text-outline">
-                    {doc.id}
+                    {jobIdForLog(doc).slice(0, 8)}...
                   </TableCell>
                   <TableCell className="max-w-[240px] truncate font-medium">
                     {doc.action ?? 'audit_log'}
                   </TableCell>
                   <TableCell className="text-sm text-outline">
-                    {doc.entity_type ?? '—'}
+                    {fileLabelForLog(doc)}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={auditStatus(doc.action)} />
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex flex-wrap justify-end gap-3">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary">
-                        <Eye size={14} /> DB record
-                      </span>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary transition-colors hover:text-primary/75 disabled:text-outline"
+                        onClick={() => viewFile(doc)}
+                        disabled={!fileKindForLog(doc)}
+                      >
+                        <Eye size={14} /> Xem
+                      </button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -159,8 +197,7 @@ export default function History({ currentUser }: HistoryProps) {
             Gợi ý
           </h4>
           <p className="mb-3 max-w-2xl text-xs leading-relaxed text-outline sm:text-sm">
-            Sau mỗi lần tải lên thành công, mở <strong className="text-on-surface">Điểm Tuân thủ</strong> hoặc{' '}
-            <strong className="text-on-surface">Báo cáo Tháng</strong> để xem thuế và cảnh báo từ phiên mới nhất.
+            Sau mỗi lần tải lên thành công, mở Điểm Tuân thủ hoặc Báo cáo Tháng để xem thuế và cảnh báo từ phiên mới nhất.
           </p>
           <button
             type="button"

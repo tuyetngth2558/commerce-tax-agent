@@ -1,8 +1,8 @@
 ﻿## 3) Luật Thuế TNCN 109/2025/QH15
 - URL: https://thuvienphapluat.vn/van-ban/Thue-Phi-Le-Phi/Luat-Thue-thu-nhap-ca-nhan-2025-so-109-2025-QH15-665870.aspx
-
-# LUẬT THUẾ THU NHẬP CÁ NHÂN - Luật số: 109/2025/QH15 - Hà Nội, ngày 10 tháng 12 năm 2025
-
+Luật số: 109/2025/QH15
+Hà Nội, ngày 10 tháng 12 năm 2025
+# LUẬT THUẾ THU NHẬP CÁ NHÂN
 
 Căn cứ [Hiến pháp nước Cộng hòa xã hội chủ nghĩa Việt Nam](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Hien-phap-nam-2013-215627.aspx)đã được sửa đổi, bổ sung một số điều theo Nghị quyết số [203/2025/QH15](https://thuvienphapluat.vn/van-ban/Bo-may-hanh-chinh/Nghi-quyet-203-2025-QH15-sua-doi-Hien-phap-nuoc-Cong-hoa-xa-hoi-chu-nghia-Viet-Nam-655275.aspx);
 
