@@ -9,20 +9,20 @@ import { getComplianceSummary, reportDownloadUrl } from '../api/client';
 import type { AuthUser, ComplianceSummaryResponse } from '../api/types';
 
 function scoreLabel(score: number): string {
-  if (score >= 80) return 'An toàn';
-  if (score >= 50) return 'Cảnh báo';
-  return 'Rủi ro';
+  if (score >= 85) return 'Tốt';
+  if (score >= 70) return 'Nên xem lại';
+  return 'Cần chỉnh ngay';
 }
 
 function scoreTone(score: number) {
-  if (score < 50) {
+  if (score < 70) {
     return {
       stroke: 'stroke-red-500',
       text: 'text-red-600',
       badge: 'bg-red-100 text-red-700',
     };
   }
-  if (score < 80) {
+  if (score < 85) {
     return {
       stroke: 'stroke-amber-500',
       text: 'text-amber-600',
@@ -38,9 +38,10 @@ function scoreTone(score: number) {
 
 type ComplianceScoreProps = {
   currentUser?: AuthUser | null;
+  onNavigate?: (id: string) => void;
 };
 
-export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
+export default function ComplianceScore({ currentUser, onNavigate }: ComplianceScoreProps) {
   const { jobs, refetch } = useJobs(12000, currentUser?.id);
   const { tax, loading: taxLoading } = useLatestCompletedTax(jobs);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
@@ -73,6 +74,7 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
     risk === 'WARNING' ? 42 : risk === 'CONFIRM' ? 65 : 88;
   const score = hasTaxSession ? scoreFromRisk : summary?.score ?? 0;
   const tone = scoreTone(score);
+  const badgeText = hasData ? summary?.label ?? scoreLabel(score) : 'Chưa có dữ liệu';
 
   const pct = Number(dash.pct_of_threshold ?? 0) || 0;
   const alerts = Number(dash.alerts_count ?? tax?.alerts?.length ?? 0) || 0;
@@ -82,19 +84,19 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
   const metrics = hasTaxSession
     ? [
         {
-          label: 'Theo dõi ngưỡng 500 triệu (%)',
+          label: 'Mức hiện tại so với ngưỡng 500 triệu',
           value: Math.min(100, Math.max(0, Math.round(pct))),
         },
         {
-          label: 'Mức cảnh báo (chuẩn hóa)',
+          label: 'Mức nhắc nhở tổng hợp (%)',
           value: Math.min(100, Math.round(alerts * 14)),
         },
         {
-          label: 'Ổn định tính thuế',
+          label: 'Độ ổn định ước lượng (%)',
           value: Math.max(35, Math.min(100, 95 - alerts * 6)),
         },
         {
-          label: 'Hoàn tất phiên gần nhất',
+          label: 'Tiến độ hoàn tất phiên gần nhất (%)',
           value: jobs.some((j) => j.status === 'done') ? 100 : 0,
         },
       ]
@@ -102,31 +104,63 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
 
   const insightCards = [
     {
-      title: 'Phân tích kiểm toán AI',
-      lead: 'Theo dõi cảnh báo từ phiên xử lý mới nhất',
+      title: 'Gợi ý từ hệ thống',
+      lead: 'Những điểm đang được nhắc nhở',
       body: hasData
-        ? `Hệ thống ghi nhận ${alerts} cảnh báo; mức rủi ro: ${risk}. Doanh thu quy đổi năm ${formatVnd(revenueVal)}.`
-        : 'Chưa có dữ liệu tax_estimations trong database để tính điểm.',
-      btn: 'Xem lại hồ sơ',
+        ? `Hiện có ${alerts} nhắc nhở. Mức độ ưu tiên: ${risk === 'OK' ? 'bình thường' : risk === 'CONFIRM' ? 'nên kiểm tra' : 'cần xem xét'}. Doanh thu quy đổi cả năm (ước tính): ${formatVnd(revenueVal)}.`
+        : 'Khi bạn tải dữ liệu và xử lý xong, phần này sẽ tóm tắt nhanh tình trạng hồ sơ.',
+      btn: 'Xem hồ sơ',
       accent: 'border-l-primary',
     },
     {
-      title: 'Ngưỡng 500 triệu',
-      lead: 'Tiến độ theo dõi',
+      title: 'Mức doanh thu cần lưu ý',
+      lead: 'So với mức tham chiếu 500 triệu/năm',
       body: hasData
-        ? `Ước đạt khoảng ${Math.round(pct)}% so với ngưỡng quy định (tham chiếu nội bộ).`
-        : 'Chưa có dữ liệu doanh thu trong database để tính tỷ lệ.',
-      btn: 'Thiết lập cảnh báo',
+        ? `Khoảng ${Math.round(pct)}% so với mức tham chiếu (chỉ mang tính minh họa, không thay thế tư vấn chuyên môn).`
+        : 'Chưa có số liệu để hiển thị.',
+      btn: 'Tìm hiểu thêm',
       accent: 'border-l-secondary',
     },
     {
-      title: 'Tài liệu & báo cáo',
-      lead: 'Xuất CSV tổng hợp',
-      body: 'Từ trang Lịch sử hoặc Tải dữ liệu, tải file báo cáo cho kế toán sau khi phiên ở trạng thái đã xong.',
-      btn: 'Tải xuống gói tài liệu',
+      title: 'Tải về',
+      lead: 'Báo cáo tổng hợp',
+      body: 'Trong mục Lịch sử hoặc Tải dữ liệu, bạn có thể tải file sau khi xử lý xong.',
+      btn: 'Hướng dẫn tải',
       accent: 'border-l-primary-container',
     },
   ];
+
+  function isPercentMetricRow(label: string): boolean {
+    const L = label.toLowerCase();
+    return (
+      L.includes('tiến độ') ||
+      L.includes('theo dõi ngưỡng') ||
+      L.includes('mức lệch') ||
+      L.includes('mức chênh lệch') ||
+      L.includes('tỷ lệ') ||
+      L.includes('(%)') ||
+      L.includes('so với ngưỡng 500 triệu') ||
+      (L.includes('%') && !L.includes('điểm'))
+    );
+  }
+
+  function targetPageForMetricReason(label: string): string {
+    const L = label.toLowerCase();
+    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng 500 triệu')) return 'reports';
+    if (L.includes('chưa cập nhật') || L.includes('dữ liệu thiếu')) return 'upload';
+    if (L.includes('dữ liệu lệch') || L.includes('chênh lệch')) return 'audit';
+    if (L.includes('sửa nhiều lần')) return 'history';
+    return 'history';
+  }
+
+  function targetPageForMetricImprove(label: string): string {
+    const L = label.toLowerCase();
+    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng 500 triệu')) return 'yearend';
+    if (L.includes('chưa cập nhật') || L.includes('dữ liệu thiếu')) return 'upload';
+    if (L.includes('dữ liệu lệch') || L.includes('chênh lệch')) return 'history';
+    if (L.includes('sửa nhiều lần')) return 'history';
+    return 'upload';
+  }
 
   return (
     <motion.div
@@ -140,26 +174,25 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
             Sức khỏe tuân thủ
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-outline">
-            Đánh giá dựa trên phiên xử lý gần nhất trên máy chủ (thuế GTGT/TNCN, cảnh báo, ngưỡng
-            doanh thu). Dữ liệu minh họa dưới đây chỉ hiển thị khi chưa có phiên hoàn tất.
+            Điểm phản ánh mức độ &quot;ổn định&quot; của hồ sơ shop: hồ sơ đầy đủ, số liệu khớp nhau, cập nhật đều
+            đặn và các yếu tố cần lưu ý khác. Điểm càng cao càng tốt; đây chỉ là công cụ hỗ trợ, không thay thế tư
+            vấn kế toán hay thuế.
           </p>
           {taxLoading && (
             <p className="mt-2 text-xs text-outline">Đang tải kết quả thuế…</p>
           )}
           {summaryLoading && (
-            <p className="mt-2 text-xs text-outline">Đang tải dữ liệu MongoDB…</p>
+            <p className="mt-2 text-xs text-outline">Đang tải dữ liệu…</p>
           )}
           {summaryError && (
             <p className="mt-2 text-xs text-red-600">{summaryError}</p>
           )}
           {!summaryLoading && !hasData && !summaryError && (
-            <p className="mt-2 text-xs text-outline">
-              Chưa có dữ liệu tax_estimations trong database.
-            </p>
+            <p className="mt-2 text-xs text-outline">Chưa có đủ dữ liệu để tính điểm. Hãy tải và xử lý dữ liệu trước.</p>
           )}
           {hasData && (
             <p className="mt-2 text-sm text-on-surface">
-              Thuế ước tính còn phải nộp:{' '}
+              Số thuế dự kiến (tham khảo):{' '}
               <strong className="text-primary">{formatVnd(taxVal)}</strong>
             </p>
           )}
@@ -223,16 +256,16 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
                   {hasData ? score : '--'}
                 </p>
                 <div className={`mt-3 inline-block rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] ${tone.badge}`}>
-                  {hasData ? scoreLabel(score) : 'Chưa có dữ liệu'}
+                  {badgeText}
                 </div>
               </div>
             </div>
 
             <div className="mt-6 flex flex-wrap justify-center gap-4 lg:mt-8 lg:gap-6">
               {[
-                { label: 'Rủi ro &lt; 50', color: 'bg-red-500' },
-                { label: 'Cảnh báo 50–79', color: 'bg-amber-500' },
-                { label: 'An toàn &gt; 79', color: 'bg-emerald-500' },
+                { label: 'Cần chỉnh ngay 0–69', color: 'bg-red-500' },
+                { label: 'Nên xem lại 70–84', color: 'bg-amber-500' },
+                { label: 'Tốt 85–100', color: 'bg-emerald-500' },
               ].map((l) => (
                 <div key={l.label} className="flex items-center gap-2">
                   <div className={`size-3 rounded-full ${l.color}`} />
@@ -256,19 +289,24 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
           <div className="flex-grow space-y-6">
             {metrics.length === 0 && (
               <div className="rounded-2xl border border-dashed border-outline-variant p-6 text-sm text-outline">
-                Chưa có chỉ số compliance từ database.
+                Chưa có chi tiết điểm để hiển thị.
               </div>
             )}
-            {metrics.map((m, i) => (
-              <div key={m.label} className="space-y-3">
-                <div className="flex items-end justify-between">
+            {metrics.map((m, i) => {
+              const isPercent = isPercentMetricRow(m.label);
+              const barW = isPercent ? Math.min(100, m.value) : Math.min(100, m.value * 8);
+              return (
+              <div key={`${m.label}-${i}`} className="space-y-3">
+                <div className="flex items-end justify-between gap-2">
                   <label className="text-xs font-bold text-on-surface/80">{m.label}</label>
-                  <span className="font-mono text-base font-bold text-primary">{m.value}%</span>
+                  <span className="shrink-0 font-mono text-base font-bold text-primary">
+                    {isPercent ? `${m.value}%` : `${m.value} điểm`}
+                  </span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container">
                   <motion.div
                     initial={{ width: 0 }}
-                    animate={{ width: `${m.value}%` }}
+                    animate={{ width: `${barW}%` }}
                     transition={{ duration: 1.5, delay: i * 0.15 }}
                     className="relative h-full rounded-full bg-primary-container"
                   >
@@ -278,29 +316,43 @@ export default function ComplianceScore({ currentUser }: ComplianceScoreProps) {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    className="text-[10px] font-black uppercase tracking-widest text-on-surface/60 transition-colors hover:text-primary hover:underline"
+                    className="text-[10px] font-semibold tracking-wide text-on-surface/60 transition-colors hover:text-primary hover:underline"
+                    onClick={() => onNavigate?.(targetPageForMetricReason(m.label))}
                   >
                     Xem lý do
                   </button>
                   <button
                     type="button"
-                    className="text-[10px] font-black uppercase tracking-widest text-on-surface/60 transition-colors hover:text-primary hover:underline"
+                    className="text-[10px] font-semibold tracking-wide text-on-surface/60 transition-colors hover:text-primary hover:underline"
+                    onClick={() => onNavigate?.(targetPageForMetricImprove(m.label))}
                   >
-                    Cách cải thiện
+                    Gợi ý cải thiện
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="mt-7 rounded-xl border-l-4 border-primary bg-primary/5 p-4">
             <div className="flex gap-3">
               <Lightbulb size={20} className="shrink-0 text-primary" />
-              <p className="text-xs leading-relaxed text-on-surface">
-                {hasData
-                  ? `Mức rủi ro hệ thống: ${risk}. Theo dõi ngưỡng doanh thu và xử lý cảnh báo trước khi chốt số liệu.`
-                  : 'Chưa có phiên hoàn tất: hãy tải file tại mục Tải dữ liệu và đợi trạng thái “đã đồng bộ” trên Lịch sử.'}
-              </p>
+              <div className="space-y-2">
+                <p className="text-xs leading-relaxed text-on-surface">
+                  {hasData
+                    ? `Trạng thái hồ sơ: ${risk === 'OK' ? 'ổn định' : risk === 'CONFIRM' ? 'nên xem lại vài hạng mục' : 'có hạng mức cần quan tâm'}. Bạn có thể làm mới sau khi cập nhật dữ liệu.`
+                    : 'Hãy tải dữ liệu ở mục Tải dữ liệu, chờ xử lý xong rồi quay lại đây.'}
+                </p>
+                {hasData && alerts > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.('upload')}
+                    className="text-[11px] font-semibold text-primary hover:underline"
+                  >
+                    Mở giải thích cảnh báo
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
