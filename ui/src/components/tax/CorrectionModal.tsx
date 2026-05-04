@@ -4,14 +4,14 @@ import { RefreshCcw, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { getExtraction, getTax, postCorrection } from '../../api/client';
-import type { CorrectionPayload } from '../../api/types';
+import type { CorrectionPayload, CorrectionResponse } from '../../api/types';
 import { formatVnd } from '../../lib/format';
 
 type CorrectionModalProps = {
   open: boolean;
   onClose: () => void;
   jobId: string | null;
-  onSuccess: () => void;
+  onSuccess: (result: CorrectionResponse) => void;
 };
 
 type FormState = {
@@ -114,10 +114,20 @@ export default function CorrectionModal({
         const ocr = ex.ocr_result as Record<string, unknown> | undefined;
         const tr = tx.tax_result as Record<string, unknown> | undefined;
 
+        const csvData = csv?.data as Record<string, unknown> | undefined;
+        const csvSummary = csvData?.summary as Record<string, any> | undefined;
+        const ocrData = ocr?.data as Record<string, unknown> | undefined;
+
+        const rev = csvSummary?.revenue_raw?.sum ?? csv?.revenue_raw;
+        const fees = csvSummary?.platform_fees?.sum ?? csv?.platform_fees;
+        const ref = csvSummary?.refunds?.sum ?? csv?.refunds;
+        const ocrTotal = ocrData?.total ?? ocr?.total;
+        const ocrDate = ocrData?.issue_date ?? ocr?.issue_date;
+
         const next: FormState = {
-          revenue_raw: csv?.revenue_raw != null ? String(csv.revenue_raw) : '',
-          platform_fees: csv?.platform_fees != null ? String(csv.platform_fees) : '',
-          refunds: csv?.refunds != null ? String(csv.refunds) : '',
+          revenue_raw: rev != null ? String(rev) : '',
+          platform_fees: fees != null ? String(fees) : '',
+          refunds: ref != null ? String(ref) : '',
           industry:
             typeof csv?.industry === 'string' && csv.industry !== 'N/A'
               ? csv.industry
@@ -127,10 +137,10 @@ export default function CorrectionModal({
             tr?.tax_withheld_gtgt != null ? String(tr.tax_withheld_gtgt) : '',
           tax_withheld_tncn:
             tr?.tax_withheld_tncn != null ? String(tr.tax_withheld_tncn) : '',
-          total_amount: ocr?.total != null ? String(ocr.total) : '',
+          total_amount: ocrTotal != null ? String(ocrTotal) : '',
           issue_date:
-            typeof ocr?.issue_date === 'string' && ocr.issue_date !== 'N/A'
-              ? ocr.issue_date
+            typeof ocrDate === 'string' && ocrDate !== 'N/A'
+              ? ocrDate
               : '',
         };
         setForm(next);
@@ -173,9 +183,9 @@ export default function CorrectionModal({
     setErr(null);
     setOkMsg(null);
     try {
-      await postCorrection(jobId, payload);
+      const result = await postCorrection(jobId, payload);
       setOkMsg('Đã cập nhật dữ liệu và tính lại kết quả thành công.');
-      onSuccess();
+      onSuccess(result);
       const snap = { ...form };
       setInitial(snap);
     } catch (e2) {
@@ -204,7 +214,7 @@ export default function CorrectionModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="correction-title"
-            className="relative z-10 flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-outline-variant bg-white shadow-2xl"
+            className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-outline-variant bg-white shadow-2xl"
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -246,109 +256,115 @@ export default function CorrectionModal({
 
                 {!loadingData && (
                   <>
-                    <div className="rounded-2xl border border-outline-variant bg-primary/5 p-4">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-                        Giá trị OCR / VLM hiện tại
-                      </p>
-                      <p className="mt-1 font-display text-xl font-bold text-primary">
-                        {formatVnd(parseNum(initial.total_amount) ?? 0)}
-                      </p>
-                      <p className="mt-2 text-xs text-outline">
-                        Kiểm tra với chứng từ gốc; sửa ô bên dưới nếu sai hoặc độ tin cậy thấp.
-                      </p>
+                    <div className="grid gap-6 md:grid-cols-2">
+                      {/* Cột OCR / VLM */}
+                      <div className="space-y-4">
+                        <div className="rounded-2xl border border-outline-variant bg-primary/5 p-4">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
+                            Giá trị OCR / VLM hiện tại
+                          </p>
+                          <p className="mt-1 font-display text-xl font-bold text-primary">
+                            {formatVnd(parseNum(initial.total_amount) ?? 0)}
+                          </p>
+                          <p className="mt-2 text-[11px] text-outline">
+                            Kiểm tra với chứng từ gốc; sửa ô bên dưới nếu VLM trích sai.
+                          </p>
+                        </div>
+                        
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-outline border-b border-outline-variant pb-1">
+                          Chứng từ (VLM)
+                        </p>
+                        <Input
+                          label="Tổng tiền (VND)"
+                          name="total_amount"
+                          inputMode="decimal"
+                          value={form.total_amount}
+                          onChange={(e) => update('total_amount', e.target.value)}
+                        />
+                        <Input
+                          label="Ngày chứng từ (YYYY-MM-DD)"
+                          name="issue_date"
+                          value={form.issue_date}
+                          onChange={(e) => update('issue_date', e.target.value)}
+                        />
+                        
+                        <p className="pt-4 text-[11px] font-bold uppercase tracking-wider text-outline border-b border-outline-variant pb-1">
+                          Thuế khấu trừ (Nếu có)
+                        </p>
+                        <Input
+                          label="GTGT đã khấu trừ"
+                          name="tax_withheld_gtgt"
+                          inputMode="decimal"
+                          value={form.tax_withheld_gtgt}
+                          onChange={(e) => update('tax_withheld_gtgt', e.target.value)}
+                        />
+                        <Input
+                          label="TNCN đã khấu trừ"
+                          name="tax_withheld_tncn"
+                          inputMode="decimal"
+                          value={form.tax_withheld_tncn}
+                          onChange={(e) => update('tax_withheld_tncn', e.target.value)}
+                        />
+                      </div>
+
+                      {/* Cột CSV */}
+                      <div className="space-y-4">
+                        <div className="rounded-2xl border border-primary/20 bg-surface-container-low/90 p-4 text-sm">
+                          <p className="font-bold text-primary">⚡ Tự động tính lại</p>
+                          <p className="mt-1 leading-relaxed text-[11px] text-outline">
+                            Sau khi Lưu, hệ thống sẽ tính lại Doanh thu, Thuế GTGT/TNCN và cập nhật bảng Tax Preview phía sau lập tức.
+                          </p>
+                        </div>
+                        
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-outline border-b border-outline-variant pb-1">
+                          Settlement (CSV)
+                        </p>
+                        <Input
+                          label="Doanh thu gộp (VND)"
+                          name="revenue_raw"
+                          inputMode="decimal"
+                          value={form.revenue_raw}
+                          onChange={(e) => update('revenue_raw', e.target.value)}
+                        />
+                        <Input
+                          label="Phí sàn (VND)"
+                          name="platform_fees"
+                          inputMode="decimal"
+                          value={form.platform_fees}
+                          onChange={(e) => update('platform_fees', e.target.value)}
+                        />
+                        <Input
+                          label="Hoàn trả (VND)"
+                          name="refunds"
+                          inputMode="decimal"
+                          value={form.refunds}
+                          onChange={(e) => update('refunds', e.target.value)}
+                        />
+
+                        <div className="space-y-1.5">
+                          <label className="ml-1 text-[10px] font-display font-bold uppercase tracking-widest text-outline">
+                            Nhóm Ngành
+                          </label>
+                          <select
+                            className="w-full rounded-xl border border-outline-variant bg-white px-4 py-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/5"
+                            value={form.industry}
+                            onChange={(e) => update('industry', e.target.value)}
+                          >
+                            <option value="goods">Phân phối, cung cấp hàng hóa</option>
+                            <option value="services">Dịch vụ, xây dựng (không bao thầu NVL)</option>
+                            <option value="manufacturing">Sản xuất, vận tải, dịch vụ gắn hàng hóa</option>
+                            <option value="other">Hoạt động kinh doanh khác</option>
+                          </select>
+                        </div>
+
+                        <Input
+                          label="Kỳ (VD: 2026-03)"
+                          name="period"
+                          value={form.period}
+                          onChange={(e) => update('period', e.target.value)}
+                        />
+                      </div>
                     </div>
-                    <div className="rounded-2xl border border-primary/20 bg-surface-container-low/90 p-4 text-sm">
-                      <p className="font-bold text-primary">Ảnh hưởng sau khi cập nhật</p>
-                      <p className="mt-1 leading-relaxed text-outline">
-                        Sau khi bấm Tính lại, hệ thống cập nhật doanh thu, thuế GTGT/TNCN,
-                        đối soát CSV–chứng từ và danh sách cảnh báo (tax preview).
-                      </p>
-                    </div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-outline">
-                      Chứng từ / VLM
-                    </p>
-                    <Input
-                      label="Tổng tiền (VND)"
-                      name="total_amount"
-                      inputMode="decimal"
-                      value={form.total_amount}
-                      onChange={(e) => update('total_amount', e.target.value)}
-                      hint="Sửa khi VLM trích sai tổng tiền"
-                    />
-                    <Input
-                      label="Ngày chứng từ (YYYY-MM-DD)"
-                      name="issue_date"
-                      value={form.issue_date}
-                      onChange={(e) => update('issue_date', e.target.value)}
-                    />
-
-                    <p className="pt-2 text-[11px] font-bold uppercase tracking-wider text-outline">
-                      Tổng hợp CSV
-                    </p>
-                    <Input
-                      label="Doanh thu gộp (revenue_raw)"
-                      name="revenue_raw"
-                      inputMode="decimal"
-                      value={form.revenue_raw}
-                      onChange={(e) => update('revenue_raw', e.target.value)}
-                    />
-                    <Input
-                      label="Phí sàn"
-                      name="platform_fees"
-                      inputMode="decimal"
-                      value={form.platform_fees}
-                      onChange={(e) => update('platform_fees', e.target.value)}
-                    />
-                    <Input
-                      label="Hoàn trả"
-                      name="refunds"
-                      inputMode="decimal"
-                      value={form.refunds}
-                      onChange={(e) => update('refunds', e.target.value)}
-                    />
-
-                    <div className="space-y-1.5">
-                      <label className="ml-1 text-[10px] font-display font-bold uppercase tracking-widest text-outline">
-                        Ngành (industry)
-                      </label>
-                      <select
-                        className="w-full rounded-xl border border-outline-variant bg-white px-4 py-3 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/5"
-                        value={form.industry}
-                        onChange={(e) => update('industry', e.target.value)}
-                      >
-                        <option value="goods">goods</option>
-                        <option value="services">services</option>
-                        <option value="manufacturing">manufacturing</option>
-                        <option value="transport">transport</option>
-                        <option value="other">other</option>
-                      </select>
-                    </div>
-
-                    <Input
-                      label="Kỳ (period)"
-                      name="period"
-                      value={form.period}
-                      onChange={(e) => update('period', e.target.value)}
-                      hint="VD: 2024-03 hoặc 2024-Q1"
-                    />
-
-                    <p className="pt-2 text-[11px] font-bold uppercase tracking-wider text-outline">
-                      Thuế khấu trừ
-                    </p>
-                    <Input
-                      label="GTGT đã khấu trừ"
-                      name="tax_withheld_gtgt"
-                      inputMode="decimal"
-                      value={form.tax_withheld_gtgt}
-                      onChange={(e) => update('tax_withheld_gtgt', e.target.value)}
-                    />
-                    <Input
-                      label="TNCN đã khấu trừ"
-                      name="tax_withheld_tncn"
-                      inputMode="decimal"
-                      value={form.tax_withheld_tncn}
-                      onChange={(e) => update('tax_withheld_tncn', e.target.value)}
-                    />
                   </>
                 )}
               </div>
