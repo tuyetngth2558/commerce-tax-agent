@@ -1,4 +1,5 @@
-﻿import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import FloatingActions from '../features/FloatingActions';
@@ -43,6 +44,7 @@ export default function DashboardLayout({
         activeId={activeId}
         onNavigate={handleNav}
         onLogout={onLogout}
+        currentUser={currentUser}
         mobileOpen={mobileNavOpen}
         collapsed={sidebarCollapsed}
       />
@@ -59,11 +61,23 @@ export default function DashboardLayout({
           onSidebarToggle={() => setSidebarCollapsed((value) => !value)}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">{children}</div>
+          <div className="mx-auto max-w-7xl">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeId}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </main>
       </div>
 
-      <FloatingActions />
+      {currentUser?.role !== 'admin' && <FloatingActions currentUser={currentUser} />}
 
       <div className="pointer-events-none fixed bottom-0 right-0 -z-10 h-1/3 w-1/3 rounded-full bg-primary/5 blur-[120px]" />
       <div className="pointer-events-none fixed left-0 top-20 -z-10 h-1/4 w-1/4 rounded-full bg-primary/5 blur-[100px] lg:left-64" />
