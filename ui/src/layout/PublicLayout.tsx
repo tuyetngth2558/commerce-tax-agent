@@ -10,7 +10,7 @@ export default function PublicLayout() {
   const location = useLocation();
 
   const navLinks = [
-    { label: 'Trang chủ', href: '/' },
+    { label: 'Trang chủ', href: '/intro' },
     { label: 'Tin tức', href: '/news' },
     { label: 'Về chúng tôi', href: '/about' },
   ];
@@ -36,7 +36,7 @@ export default function PublicLayout() {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-outline-variant/25 bg-white/90 shadow-sm backdrop-blur-xl">
         <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <Link to="/" className="flex items-center gap-2.5" onClick={() => setMobileOpen(false)}>
+          <Link to="/intro" className="flex items-center gap-2.5" onClick={() => setMobileOpen(false)}>
             <Logo className="h-9 w-auto max-w-[140px]" />
             <div className="hidden leading-tight sm:block">
               <span className="font-display text-base font-black tracking-tight text-primary">Scaify</span>
@@ -181,7 +181,7 @@ export default function PublicLayout() {
             <div>
               <p className="font-display text-xs font-bold uppercase tracking-wider text-white/45">Điều hướng</p>
               <ul className="mt-3 space-y-2 text-sm text-white/75">
-                <li><Link to="/" className="hover:text-white">Trang chủ</Link></li>
+                <li><Link to="/intro" className="hover:text-white">Trang chủ</Link></li>
                 <li><Link to="/news" className="hover:text-white">Tin tức</Link></li>
                 <li><Link to="/about" className="hover:text-white">Về chúng tôi</Link></li>
               </ul>
