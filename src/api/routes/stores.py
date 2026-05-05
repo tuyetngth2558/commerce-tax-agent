@@ -101,6 +101,34 @@ async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _store_response_from_maps(
+    store: dict[str, Any],
+    platforms_by_id: dict[ObjectId, dict[str, Any]],
+    latest_reports_by_store_id: dict[ObjectId, dict[str, Any]],
+) -> dict[str, Any]:
+    platform_id = store.get("platform_id")
+    platform = platforms_by_id.get(platform_id) if isinstance(platform_id, ObjectId) else None
+    latest_report = latest_reports_by_store_id.get(store["_id"])
+
+    return {
+        "id": str(store["_id"]),
+        "store_name": store.get("store_name"),
+        "store_code": store.get("store_code"),
+        "user_id": str(store["user_id"]) if isinstance(store.get("user_id"), ObjectId) else None,
+        "tax_code": store.get("tax_code"),
+        "business_type": store.get("business_type"),
+        "platform": {
+            "id": str(platform["_id"]) if platform else None,
+            "name": _platform_name(store, platform),
+            "code": _platform_code(store, platform),
+        },
+        "latest_period": _period(latest_report),
+        "latest_report": serialize_mongo(latest_report) if latest_report else None,
+        "created_at": serialize_mongo(store.get("created_at")),
+        "updated_at": serialize_mongo(store.get("updated_at")),
+    }
+
+
 @router.get("/stores", response_model=StoresResponse)
 async def list_stores(
     limit: int = Query(50, ge=1, le=200),
@@ -115,7 +143,36 @@ async def list_stores(
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
-    stores = [await _store_response(store) for store in docs]
+    store_ids = [store["_id"] for store in docs]
+    platform_ids = [
+        store["platform_id"]
+        for store in docs
+        if isinstance(store.get("platform_id"), ObjectId)
+    ]
+
+    platforms_by_id: dict[ObjectId, dict[str, Any]] = {}
+    latest_reports_by_store_id: dict[ObjectId, dict[str, Any]] = {}
+    if docs:
+        platforms = await db.platforms.find({"_id": {"$in": platform_ids}}).to_list(length=len(platform_ids))
+        platforms_by_id = {platform["_id"]: platform for platform in platforms}
+
+        latest_reports = await db.revenue_reports.aggregate(
+            [
+                {"$match": {"store_id": {"$in": store_ids}}},
+                {"$sort": {"year": -1, "month": -1, "created_at": -1}},
+                {"$group": {"_id": "$store_id", "doc": {"$first": "$$ROOT"}}},
+            ]
+        ).to_list(length=len(store_ids))
+        latest_reports_by_store_id = {
+            item["_id"]: item["doc"]
+            for item in latest_reports
+            if isinstance(item.get("_id"), ObjectId) and isinstance(item.get("doc"), dict)
+        }
+
+    stores = [
+        _store_response_from_maps(store, platforms_by_id, latest_reports_by_store_id)
+        for store in docs
+    ]
 
     return {"stores": stores}
 
