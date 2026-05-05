@@ -131,6 +131,92 @@ export type RegisterResponse = {
 
 export type AuthUser = RegisterResponse;
 
+export type RagDocument = {
+  id: string;
+  title: string;
+  document_type: string;
+  document_number?: string | null;
+  issued_date?: string | null;
+  effective_date?: string | null;
+  expired_date?: string | null;
+  file_url?: string | null;
+  created_by?: string | null;
+  status: 'active' | 'expired' | 'draft' | string;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type RagDocumentPayload = {
+  title: string;
+  document_type: string;
+  document_number?: string | null;
+  issued_date?: string | null;
+  effective_date?: string | null;
+  expired_date?: string | null;
+  file_url?: string | null;
+  status: 'active' | 'expired' | 'draft';
+};
+
+export type RagDocumentsResponse = {
+  documents: RagDocument[];
+};
+
+export type RagDocumentResponse = {
+  document: RagDocument;
+};
+
+export type UserFeedback = {
+  id: string;
+  user_id?: string | null;
+  user_name?: string | null;
+  user_email?: string | null;
+  message_id?: string | null;
+  rating?: number | null;
+  feedback_type?: string | null;
+  comment?: string | null;
+  status: 'new' | 'reviewed' | 'resolved' | 'archived' | string;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type UserFeedbackResponse = {
+  feedback: UserFeedback[];
+};
+
+export type CreateUserFeedbackPayload = {
+  user_id?: string | null;
+  message_id?: string | null;
+  rating?: number | null;
+  feedback_type: string;
+  comment: string;
+};
+
+export type CreateUserFeedbackResponse = {
+  feedback: UserFeedback;
+};
+
+export type UserStatsResponse = {
+  totals: {
+    total_users: number;
+    active_users: number;
+    admin_users: number;
+    stores: number;
+    rag_documents: number;
+    feedback: number;
+  };
+  role_counts: Record<string, number>;
+  status_counts: Record<string, number>;
+  recent_users: Array<{
+    _id: string;
+    email?: string | null;
+    full_name?: string | null;
+    phone?: string | null;
+    role?: string | null;
+    status?: string | null;
+    created_at?: string | null;
+  }>;
+};
+
 export type LoginPayload = {
   identifier: string;
   password: string;
