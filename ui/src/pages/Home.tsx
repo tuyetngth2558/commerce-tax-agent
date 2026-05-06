@@ -84,25 +84,62 @@ function EmptyChart({ message }: { message: string }) {
   );
 }
 
+// ── Mock data (demo preview) ─────────────────────────────────────────────
+
+const MOCK_TREND = [
+  { period: 'T10/25', revenue: 180_000_000, tax: 7_200_000 },
+  { period: 'T11/25', revenue: 240_000_000, tax: 9_600_000 },
+  { period: 'T12/25', revenue: 310_000_000, tax: 12_400_000 },
+  { period: 'T01/26', revenue: 275_000_000, tax: 11_000_000 },
+  { period: 'T02/26', revenue: 330_000_000, tax: 13_200_000 },
+  { period: 'T03/26', revenue: 420_000_000, tax: 16_800_000 },
+];
+
+const MOCK_TAX = {
+  gtgt: 14_700_000,
+  tncn: 4_200_000,
+  withheldGtgt: 5_000_000,
+  withheldTncn: 0,
+};
+
+const MOCK_MULTI_REVENUE = [
+  { name: 'Shopee', revenue: 420_000_000, tax: 16_800_000 },
+  { name: 'TikTok Shop', revenue: 310_000_000, tax: 12_400_000 },
+  { name: 'Lazada', revenue: 190_000_000, tax: 7_600_000 },
+];
+
+const MOCK_SCORES = [
+  { name: 'Shopee', score: 85, alertCount: 0 },
+  { name: 'TikTok Shop', score: 63, alertCount: 2 },
+  { name: 'Lazada', score: 42, alertCount: 4 },
+];
+
+const MOCK_ALERTS = [
+  { code: 'ABOVE_THRESHOLD', level: 'WARNING', message: 'Doanh thu quy đổi năm vượt ngưỡng 500 triệu VND. Cần kê khai thuế.' },
+  { code: 'HIGH_REFUND_RATIO', level: 'INFO', message: 'Tỷ lệ hoàn trả cao bất thường (>15%). Kiểm tra lại dữ liệu sàn.' },
+];
+
 // ── Home ─────────────────────────────────────────────────────────────────────
 
 export default function Home({ onNavigate, currentUser }: HomeProps) {
   const go = (id: string) => onNavigate?.(id);
 
+  const [useMock, setUseMock] = useState(false);
+  const [mockMode, setMockMode] = useState<'A' | 'B'>('A');
   const [apiOk, setApiOk] = useState<boolean | null>(null);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     void getHealth()
       .then(() => setApiOk(true))
       .catch(() => setApiOk(false));
-    void getStores(currentUser?.id)
-      .then((d) => setStores(d.stores))
-      .catch(() => setStores([]));
-    void getComplianceSummary(currentUser?.id)
-      .then((d) => setSummary(d))
-      .catch(() => setSummary(null));
+    Promise.allSettled([
+      getStores(currentUser?.id).then((d) => setStores(d.stores)),
+      getComplianceSummary(currentUser?.id).then((d) => setSummary(d)),
+    ]).finally(() => setLoading(false));
   }, [currentUser?.id]);
 
   // ── Derived data ────────────────────────────────────────────────────────
@@ -112,28 +149,56 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     latest.calculation_detail && typeof latest.calculation_detail === 'object'
       ? (latest.calculation_detail as Record<string, unknown>)
       : {};
-  const alerts = Array.isArray(detail.alerts)
+  const rawAlerts = Array.isArray(detail.alerts)
     ? (detail.alerts as Array<{ code?: string; level?: string; message?: string }>)
     : [];
 
-  const totalRevenue = Number(summary?.total_revenue ?? latest.total_revenue ?? 0) || 0;
-  const payableTax = Number(summary?.payable_tax ?? latest.payable_tax ?? 0) || 0;
-  const hasDbTax = Boolean(summary?.has_data);
-  const complianceScore = summary?.score ?? null;
-  const scoreLabel = summary?.label ?? '';
+  const hasRealData = Boolean(summary?.has_data) || stores.length > 0;
+  // showMock is always allowed — demo can overlay even when real data exists
+  const showMock = useMock;
+  const isMultiShop = showMock ? mockMode === 'B' : stores.length >= 2;
+
+  const mockRevenue = mockMode === 'B'
+    ? MOCK_MULTI_REVENUE.reduce((sum, row) => sum + row.revenue, 0)
+    : MOCK_TREND[MOCK_TREND.length - 1].revenue;
+  const mockPayableTax = mockMode === 'B'
+    ? MOCK_MULTI_REVENUE.reduce((sum, row) => sum + row.tax, 0)
+    : MOCK_TAX.gtgt + MOCK_TAX.tncn;
+  const mockComplianceScore = mockMode === 'B'
+    ? Math.round(MOCK_SCORES.reduce((sum, row) => sum + row.score, 0) / Math.max(MOCK_SCORES.length, 1))
+    : 72;
+  const mockAlertsCount = mockMode === 'B'
+    ? MOCK_SCORES.reduce((sum, row) => sum + row.alertCount, 0)
+    : MOCK_ALERTS.length;
+
+  const totalRevenue = showMock
+    ? mockRevenue
+    : Number(summary?.total_revenue ?? latest.total_revenue ?? 0) || 0;
+  const payableTax = showMock
+    ? mockPayableTax
+    : Number(summary?.payable_tax ?? latest.payable_tax ?? 0) || 0;
+  const hasDbTax = showMock || Boolean(summary?.has_data);
+  const complianceScore = showMock ? mockComplianceScore : (summary?.score ?? null);
+  const scoreLabel = showMock
+    ? (mockMode === 'B' ? 'Điểm trung bình các shop (Demo)' : 'Cần theo dõi (Demo)')
+    : (summary?.label ?? '');
+  const alerts = showMock ? MOCK_ALERTS : rawAlerts;
+  const alertsCount = showMock ? mockAlertsCount : (summary?.alerts_count ?? 0);
 
   // Trend data for Mode A
   const trendData = useMemo(() => {
+    if (showMock && mockMode === 'A') return MOCK_TREND;
     if (!summary?.trend || summary.trend.length < 2) return null;
     return summary.trend.map((t) => ({
       period: t.period ?? '',
       revenue: Number(t.total_revenue ?? 0),
       tax: Number(t.payable_tax ?? 0),
     }));
-  }, [summary]);
+  }, [summary, showMock, mockMode]);
 
   // Tax detail for Mode A
   const taxDetail = useMemo(() => {
+    if (showMock && mockMode === 'A') return MOCK_TAX;
     const tr = (detail.tax_result ?? detail) as Record<string, unknown>;
     const gtgt = Number(tr.gtgt_due ?? 0);
     const tncn = Number(tr.tncn_due ?? 0);
@@ -144,10 +209,11 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       withheldGtgt: Number(tr.tax_withheld_gtgt ?? 0),
       withheldTncn: Number(tr.tax_withheld_tncn ?? 0),
     };
-  }, [detail]);
+  }, [detail, showMock, mockMode]);
 
   // Mode B shop comparison data
   const shopCompareData = useMemo(() => {
+    if (showMock && mockMode === 'B') return MOCK_MULTI_REVENUE;
     if (stores.length < 2) return null;
     const rows = stores.map((s) => {
       const report = s.latest_report as Record<string, unknown> | null | undefined;
@@ -157,11 +223,11 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
         tax: Number(report?.payable_tax ?? 0),
       };
     });
-    // Only show if at least one shop has data
     return rows.some((r) => r.revenue > 0) ? rows : null;
-  }, [stores]);
+  }, [stores, showMock, mockMode]);
 
   const shopScoreData = useMemo(() => {
+    if (showMock && mockMode === 'B') return MOCK_SCORES;
     if (stores.length < 2) return null;
     const rows = stores.map((s) => ({
       name: s.store_name?.trim() || s.store_code || 'Shop',
@@ -169,13 +235,13 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       alertCount: Number((s as unknown as Record<string, unknown>).alerts_count ?? 0),
     }));
     return rows.some((r) => r.score > 0) ? rows : null;
-  }, [stores]);
+  }, [stores, showMock, mockMode]);
 
-  const latestPeriod = summary?.trend?.length
-    ? summary.trend[summary.trend.length - 1]?.period
-    : null;
-
-  const isMultiShop = stores.length >= 2;
+  const latestPeriod = showMock
+    ? 'T03/26'
+    : summary?.trend?.length
+      ? summary.trend[summary.trend.length - 1]?.period
+      : null;
 
   // ── KPI cards ──────────────────────────────────────────────────────────
 
@@ -183,31 +249,51 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     {
       label: 'Doanh thu hiện tại',
       value: hasDbTax ? formatVnd(totalRevenue) : '—',
-      note: hasDbTax ? (latestPeriod ? `Kỳ ${latestPeriod}` : '') : 'Chưa có dữ liệu',
+      note: hasDbTax
+        ? isMultiShop
+          ? 'Tổng của các shop đang theo dõi'
+          : (latestPeriod ? `Kỳ ${latestPeriod}` : '')
+        : 'Chưa có dữ liệu',
       accent: false,
     },
     {
       label: 'Thuế ước tính',
       value: hasDbTax ? formatVnd(payableTax) : '—',
-      note: 'GTGT + TNCN preview',
+      note: isMultiShop ? 'Tổng GTGT + TNCN của các shop' : 'GTGT + TNCN preview',
       accent: false,
     },
     {
-      label: 'Điểm tuân thủ',
-      value: complianceScore != null ? `${complianceScore}/100` : '—',
-      note: scoreLabel,
-      accent: false,
+      label: isMultiShop ? 'Shop rủi ro nhất' : 'Điểm tuân thủ',
+      value: isMultiShop
+        ? (shopScoreData
+            ? shopScoreData.sort((a, b) => a.score - b.score)[0].score < 80
+              ? shopScoreData.sort((a, b) => a.score - b.score)[0].name
+              : 'Tất cả an toàn'
+            : '—')
+        : complianceScore != null ? `${complianceScore}/100` : '—',
+      note: isMultiShop
+        ? (shopScoreData
+            ? shopScoreData.sort((a, b) => a.score - b.score)[0].score < 80
+              ? `${shopScoreData.sort((a, b) => a.score - b.score)[0].score}/100 điểm`
+              : 'Các shop đều ≥ 80đ'
+            : '')
+        : scoreLabel,
+      accent: isMultiShop
+        ? (shopScoreData
+            ? shopScoreData.sort((a, b) => a.score - b.score)[0].score < 60
+            : false)
+        : false,
     },
     {
       label: 'Cảnh báo',
-      value: hasDbTax ? String(summary?.alerts_count ?? 0) : '—',
+      value: hasDbTax ? String(alertsCount) : '—',
       note:
-        (summary?.alerts_count ?? 0) > 0
+        alertsCount > 0
           ? 'Cần xem xét'
           : hasDbTax
             ? 'Không có vấn đề'
             : '',
-      accent: (summary?.alerts_count ?? 0) > 0,
+      accent: alertsCount > 0,
     },
   ];
 
@@ -221,6 +307,68 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     >
       {/* ── Main content ── */}
       <div className="min-w-0 flex-1 space-y-8">
+
+        {/* Demo banner — always available, hidden while loading */}
+        {!loading && (
+          <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-colors ${
+            showMock
+              ? 'border-amber-300 bg-amber-50'
+              : 'border-outline-variant/60 bg-surface'
+          }`}>
+            <div className="flex items-center gap-2">
+              <span className="text-base">{showMock ? '🧪' : '📊'}</span>
+              <div>
+                <p className="text-xs font-bold text-on-surface">
+                  {showMock
+                    ? 'Đang xem dữ liệu demo — không phải số liệu thực của bạn'
+                    : hasRealData
+                      ? 'Đang hiển thị dữ liệu thực từ hệ thống'
+                      : 'Chưa có dữ liệu — thêm shop và tải CSV để bắt đầu'}
+                </p>
+                <p className="text-[11px] text-outline">
+                  {showMock ? 'Tắt demo để xem trạng thái thực' : 'Bật demo để xem trước giao diện khi có dữ liệu'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {showMock && (
+                <>
+                  <span className="text-[11px] font-bold text-amber-700">Chế độ:</span>
+                  <button
+                    type="button"
+                    onClick={() => setMockMode('A')}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      mockMode === 'A' ? 'bg-primary text-white' : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
+                    }`}
+                  >
+                    1 Shop
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMockMode('B')}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      mockMode === 'B' ? 'bg-primary text-white' : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
+                    }`}
+                  >
+                    Đa Shop
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setUseMock((v) => !v)}
+                className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                  showMock
+                    ? 'bg-amber-200 text-amber-800 hover:bg-amber-300'
+                    : 'bg-surface-container border border-outline-variant text-outline hover:border-primary hover:text-primary'
+                }`}
+              >
+                {showMock ? 'Tắt Demo' : 'Xem Demo'}
+              </button>
+            </div>
+          </div>
+        )}
+
 
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -429,22 +577,44 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
         )}
 
         {/* ── Add shop CTA (no shops) ── */}
-        {stores.length === 0 && apiOk && (
-          <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-outline-variant py-12 text-center">
-            <Store size={36} className="text-outline/40" />
-            <p className="font-display font-bold text-on-surface">Chưa có cửa hàng</p>
-            <p className="max-w-xs text-sm text-outline">
-              Thêm cửa hàng để bắt đầu tải dữ liệu, đối soát và theo dõi tuân thủ.
-            </p>
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              className="mt-2 gap-2"
-              onClick={() => go('shops')}
-            >
-              <PlusCircle size={16} /> Thêm cửa hàng đầu tiên
-            </Button>
+        {stores.length === 0 && !loading && (
+          <div className="space-y-5 rounded-2xl border-2 border-dashed border-outline-variant p-6 text-center">
+            <div className="flex flex-col items-center gap-3">
+              <Store size={36} className="text-outline/40" />
+              <p className="font-display font-bold text-on-surface">Bắt đầu với 3 bước đơn giản</p>
+              <p className="max-w-xl text-sm text-outline">
+                Thêm cửa hàng, tải dữ liệu và xem kết quả để theo dõi tình trạng hồ sơ ngay trên hệ thống.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                { step: 'Bước 1', title: 'Thêm cửa hàng', sub: 'Khai báo shop bạn muốn theo dõi', target: 'shops' },
+                { step: 'Bước 2', title: 'Tải dữ liệu', sub: 'Tải CSV và chứng từ', target: 'upload' },
+                { step: 'Bước 3', title: 'Xem kết quả', sub: 'Mở Lịch sử hoặc Tuân thủ', target: 'history' },
+              ].map((item) => (
+                <button
+                  key={item.step}
+                  type="button"
+                  onClick={() => go(item.target)}
+                  className="rounded-xl border border-outline-variant bg-white p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{item.step}</p>
+                  <p className="mt-1 text-sm font-semibold text-on-surface">{item.title}</p>
+                  <p className="mt-1 text-xs text-outline">{item.sub}</p>
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                className="mt-1 gap-2"
+                onClick={() => go('shops')}
+              >
+                <PlusCircle size={16} /> Thêm cửa hàng đầu tiên
+              </Button>
+            </div>
           </div>
         )}
       </div>

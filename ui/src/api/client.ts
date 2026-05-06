@@ -3,18 +3,26 @@ import type {
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
+  CreateUserFeedbackPayload,
+  CreateUserFeedbackResponse,
   CreateStorePayload,
   DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
   JobsListResponse,
   LoginPayload,
+  RagDocumentPayload,
+  RagDocumentResponse,
+  RagDocumentsResponse,
   RegisterPayload,
   RegisterResponse,
   StoreResponse,
   StoresResponse,
   TaxResponse,
   UploadResponse,
+  UserFeedback,
+  UserFeedbackResponse,
+  UserStatsResponse,
   YearEndSummaryResponse,
 } from './types';
 
@@ -25,7 +33,8 @@ function baseUrl(): string {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = `${baseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
+  const p = path.startsWith('/') ? path : `/${path}`;
+  const url = `${baseUrl()}${p}`;
   const res = await fetch(url, {
     ...init,
     headers: {
@@ -83,6 +92,17 @@ export async function getAuditLogs(userId?: string | null): Promise<AuditLogsRes
   return apiFetch(`/api/audit-logs${query}`);
 }
 
+export function auditLogFileUrl(
+  auditId: string,
+  kind: 'csv' | 'invoice',
+  userId?: string | null
+): string {
+  const b = baseUrl();
+  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  const p = `/api/audit-logs/${encodeURIComponent(auditId)}/file/${kind}${query}`;
+  return b ? `${b}${p}` : p;
+}
+
 export async function getComplianceSummary(userId?: string | null): Promise<ComplianceSummaryResponse> {
   const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
   return apiFetch(`/api/compliance/summary${query}`);
@@ -115,6 +135,77 @@ export async function loginUser(body: LoginPayload): Promise<RegisterResponse> {
   });
 }
 
+function adminQuery(adminUserId: string): string {
+  return `admin_user_id=${encodeURIComponent(adminUserId)}`;
+}
+
+export async function getAdminRagDocuments(adminUserId: string): Promise<RagDocumentsResponse> {
+  return apiFetch(`/api/admin/rag-documents?${adminQuery(adminUserId)}`);
+}
+
+export async function createAdminRagDocument(
+  adminUserId: string,
+  body: RagDocumentPayload
+): Promise<RagDocumentResponse> {
+  return apiFetch(`/api/admin/rag-documents?${adminQuery(adminUserId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateAdminRagDocument(
+  adminUserId: string,
+  documentId: string,
+  body: RagDocumentPayload
+): Promise<RagDocumentResponse> {
+  return apiFetch(`/api/admin/rag-documents/${encodeURIComponent(documentId)}?${adminQuery(adminUserId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteAdminRagDocument(adminUserId: string, documentId: string): Promise<void> {
+  await apiFetch(`/api/admin/rag-documents/${encodeURIComponent(documentId)}?${adminQuery(adminUserId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getAdminUserFeedback(
+  adminUserId: string,
+  status = 'all'
+): Promise<UserFeedbackResponse> {
+  const params = `${adminQuery(adminUserId)}&status=${encodeURIComponent(status)}`;
+  return apiFetch(`/api/admin/user-feedback?${params}`);
+}
+
+export async function updateAdminUserFeedbackStatus(
+  adminUserId: string,
+  feedbackId: string,
+  status: 'new' | 'reviewed' | 'resolved' | 'archived'
+): Promise<{ feedback: UserFeedback }> {
+  return apiFetch(`/api/admin/user-feedback/${encodeURIComponent(feedbackId)}?${adminQuery(adminUserId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function getAdminUserStats(adminUserId: string): Promise<UserStatsResponse> {
+  return apiFetch(`/api/admin/user-stats?${adminQuery(adminUserId)}`);
+}
+
+export async function createUserFeedback(
+  body: CreateUserFeedbackPayload
+): Promise<CreateUserFeedbackResponse> {
+  return apiFetch('/api/user-feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function uploadFile(
   file: File,
   meta: { userId?: string | null; storeId?: string | null } = {}
@@ -126,14 +217,14 @@ export async function uploadFile(
   return apiFetch('/api/upload', { method: 'POST', body: fd });
 }
 
-/** CSV settlement + chứng từ (đúng luồng V1); ít nhất một file. */
+/** CSV settlement + chung tu; it nhat mot file. */
 export async function uploadSettlementFiles(
   csv: File | null,
   invoice: File | null,
   meta: { userId?: string | null; storeId?: string | null } = {}
 ): Promise<UploadResponse> {
   if (!csv && !invoice) {
-    throw new Error('Cần ít nhất file CSV hoặc chứng từ (ảnh/PDF).');
+    throw new Error('Can it nhat file CSV hoac chung tu (anh/PDF).');
   }
   const fd = new FormData();
   if (csv) fd.append('csv_file', csv);
@@ -176,7 +267,7 @@ export async function deleteJob(jobId: string): Promise<void> {
   await apiFetch(`/api/upload/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
 }
 
-/** Chờ trích xuất xong (hoặc lỗi pipeline). */
+/** Cho trich xuat xong hoac loi pipeline. */
 export async function waitForExtraction(
   jobId: string,
   options?: { intervalMs?: number; maxAttempts?: number }
@@ -188,5 +279,5 @@ export async function waitForExtraction(
     if (ex.status !== 'processing') return ex;
     await new Promise((r) => setTimeout(r, intervalMs));
   }
-  throw new Error('Hết thời gian chờ xử lý trích xuất.');
+  throw new Error('Het thoi gian cho xu ly trich xuat.');
 }

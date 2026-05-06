@@ -1,18 +1,55 @@
 from __future__ import annotations
 
+import mimetypes
+from pathlib import Path
 from typing import Any
 
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from ..db import get_database, serialize_mongo
 
 router = APIRouter()
 
+_UPLOAD_DIR = Path(__file__).parent.parent.parent.parent / "tmp" / "uploads"
+
 
 class AuditLogsResponse(BaseModel):
     audit_logs: list[dict[str, Any]]
+
+
+def _local_upload_path(job_id: str, kind: str) -> Path | None:
+    prefix = "csv" if kind == "csv" else "document"
+    upload_dir = _UPLOAD_DIR / job_id
+    if not upload_dir.exists():
+        return None
+    matches = sorted(upload_dir.glob(f"{prefix}.*"))
+    return matches[0] if matches else None
+
+
+def _parse_gs_url(value: str | None) -> tuple[str, str] | None:
+    if not value or not value.startswith("gs://"):
+        return None
+    rest = value[5:]
+    bucket, _, blob_name = rest.partition("/")
+    if not bucket or not blob_name:
+        return None
+    return bucket, blob_name
+
+
+def _media_type(filename: str) -> str:
+    guessed, _ = mimetypes.guess_type(filename)
+    return guessed or "application/octet-stream"
+
+
+def _inline_response(content: bytes, filename: str) -> Response:
+    return Response(
+        content=content,
+        media_type=_media_type(filename),
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
 
 
 @router.get("/audit-logs", response_model=AuditLogsResponse)
@@ -32,18 +69,22 @@ async def list_audit_logs(
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
+    actor = None
+    actor_id = ObjectId(user_id)
+    try:
+        actor = await db.users.find_one({"_id": actor_id})
+    except Exception:
+        actor = None
+
     logs: list[dict[str, Any]] = []
     for log in docs:
-        actor = None
-        actor_id = log.get("actor_id")
-        if isinstance(actor_id, ObjectId):
-            actor = await db.users.find_one({"_id": actor_id})
+        log_actor_id = log.get("actor_id")
 
         logs.append(
             {
                 "id": str(log["_id"]),
                 "actor": serialize_mongo(actor) if actor else None,
-                "actor_id": serialize_mongo(actor_id),
+                "actor_id": serialize_mongo(log_actor_id),
                 "actor_name": actor.get("full_name") if actor else None,
                 "actor_email": actor.get("email") if actor else None,
                 "action": log.get("action"),
@@ -56,3 +97,50 @@ async def list_audit_logs(
         )
 
     return {"audit_logs": logs}
+
+
+@router.get("/audit-logs/{audit_id}/file/{kind}")
+async def view_audit_file(
+    audit_id: str,
+    kind: str,
+    user_id: str | None = Query(None),
+):
+    if kind not in {"csv", "invoice"}:
+        raise HTTPException(status_code=400, detail="kind phai la 'csv' hoac 'invoice'.")
+    if not ObjectId.is_valid(audit_id):
+        raise HTTPException(status_code=400, detail="audit_id khong hop le.")
+
+    query: dict[str, Any] = {"_id": ObjectId(audit_id)}
+    if user_id:
+        if not ObjectId.is_valid(user_id):
+            raise HTTPException(status_code=400, detail="user_id khong hop le.")
+        query["actor_id"] = ObjectId(user_id)
+
+    db = get_database()
+    log = await db.audit_logs.find_one(query)
+    if not log:
+        raise HTTPException(status_code=404, detail="Khong tim thay audit log.")
+
+    new_value = log.get("new_value") if isinstance(log.get("new_value"), dict) else {}
+    job_id = str(new_value.get("job_id") or "")
+    if not job_id:
+        raise HTTPException(status_code=404, detail="Audit log khong co job_id.")
+
+    local_path = _local_upload_path(job_id, kind)
+    if local_path and local_path.is_file():
+        return _inline_response(local_path.read_bytes(), local_path.name)
+
+    url_field = "csv_url" if kind == "csv" else "invoice_url"
+    gs_ref = _parse_gs_url(str(new_value.get(url_field) or ""))
+    if gs_ref:
+        try:
+            from google.cloud import storage
+
+            bucket_name, blob_name = gs_ref
+            blob = storage.Client().bucket(bucket_name).blob(blob_name)
+            content = blob.download_as_bytes()
+            return _inline_response(content, Path(blob_name).name)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Khong doc duoc file tu storage: {exc}") from exc
+
+    raise HTTPException(status_code=404, detail="Khong tim thay file tuong ung cho phien nay.")

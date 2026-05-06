@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import logging
 from functools import lru_cache
 from datetime import date, datetime
 from pathlib import Path
@@ -15,6 +16,8 @@ from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(_PROJECT_ROOT / ".env")
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 def _mongo_uri() -> str:
@@ -44,6 +47,26 @@ async def ping_database() -> dict[str, str]:
     db = get_database()
     await db.command("ping")
     return {"status": "ok", "database": db.name}
+
+
+async def warm_database() -> None:
+    """Open the Mongo connection and create common query indexes in the background."""
+    db = get_database()
+    try:
+        await db.command("ping")
+        await db.audit_logs.create_index([("actor_id", 1), ("created_at", -1)])
+        await db.revenue_reports.create_index([("store_id", 1), ("year", -1), ("month", -1), ("created_at", -1)])
+        await db.stores.create_index([("user_id", 1), ("created_at", -1)])
+        await db.stores.create_index([("user_id", 1), ("store_code", 1)])
+        await db.tax_deduction_documents.create_index([("store_id", 1), ("tax_year", -1), ("created_at", -1)])
+        await db.tax_estimations.create_index([("store_id", 1), ("created_at", -1)])
+        await db.tax_estimations.create_index([("store_id", 1), ("year", -1), ("month", -1), ("created_at", -1)])
+        await db.users.create_index("email")
+        await db.rag_documents.create_index([("status", 1), ("created_at", -1)])
+        await db.user_feedback.create_index([("status", 1), ("created_at", -1)])
+        await db.user_feedback.create_index([("user_id", 1), ("created_at", -1)])
+    except Exception as exc:
+        logger.warning("MongoDB warm-up/index setup failed: %s", exc)
 
 
 def close_mongo_client() -> None:

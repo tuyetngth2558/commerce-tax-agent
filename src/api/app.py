@@ -7,13 +7,14 @@ Chạy:
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from ..io_encoding import ensure_stdio_utf8
-from .db import close_mongo_client
+from .db import close_mongo_client, warm_database
 from .routes import (
     upload,
     extraction,
@@ -27,6 +28,8 @@ from .routes import (
     audit_logs,
     summaries,
     auth,
+    admin,
+    feedback,
 )
 
 # Trước mọi request / BackgroundTask — tránh UnicodeEncodeError (emoji, tiếng Việt) trên Windows.
@@ -36,9 +39,12 @@ ensure_stdio_utf8()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_stdio_utf8()
+    warmup_task = asyncio.create_task(warm_database())
     try:
         yield
     finally:
+        if not warmup_task.done():
+            warmup_task.cancel()
         close_mongo_client()
 
 
@@ -82,6 +88,8 @@ app.include_router(stores.router,     prefix="/api", tags=["8. Stores"])
 app.include_router(audit_logs.router, prefix="/api", tags=["9. Audit Logs"])
 app.include_router(summaries.router,  prefix="/api", tags=["10. Summaries"])
 app.include_router(auth.router,       prefix="/api", tags=["11. Auth"])
+app.include_router(admin.router,      prefix="/api", tags=["12. Admin"])
+app.include_router(feedback.router,   prefix="/api", tags=["13. Feedback"])
 
 
 @app.get("/", tags=["Health"])

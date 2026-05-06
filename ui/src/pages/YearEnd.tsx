@@ -67,12 +67,12 @@ export default function YearEnd({ currentUser }: YearEndProps) {
             Tổng quan thuế cuối năm
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-outline">
-            Tổng hợp doanh thu, thuế đã khấu trừ và mức sẵn sàng kiểm toán theo dữ liệu MongoDB.
+            Tổng hợp doanh thu, thuế đã khấu trừ và mức độ sẵn sàng hồ sơ cuối năm.
           </p>
         </div>
         <Badge>{summary?.year ? `Năm Tài chính ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
       </header>
-      {loading && <p className="text-sm text-outline">Đang tải dữ liệu MongoDB…</p>}
+      {loading && <p className="text-sm text-outline">Đang tải dữ liệu…</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
@@ -86,7 +86,7 @@ export default function YearEnd({ currentUser }: YearEndProps) {
             </p>
             <p className="mt-2 flex items-center gap-1 text-xs text-emerald-600">
               <TrendingUp className="size-3.5 shrink-0" />
-              Dựa trên revenue_reports
+              Tổng hợp từ các kỳ đã có dữ liệu
             </p>
           </div>
           <div className="mt-4 flex justify-end">
@@ -104,7 +104,7 @@ export default function YearEnd({ currentUser }: YearEndProps) {
             <p className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
               {formatVnd(summary?.deducted_tax_amount ?? 0)}
             </p>
-            <p className="mt-2 text-xs text-outline">Dựa trên tax_deduction_documents</p>
+            <p className="mt-2 text-xs text-outline">Tổng thuế đã được khấu trừ</p>
           </div>
           <div className="mt-4 flex justify-end">
             <div className="rounded-lg bg-sky-100 p-3 text-sky-800">
@@ -155,7 +155,7 @@ export default function YearEnd({ currentUser }: YearEndProps) {
             <ul className="divide-y divide-outline-variant/40">
               {checklist.length === 0 && (
                 <li className="p-5 text-sm text-outline">
-                  Chưa có dữ liệu hồ sơ cuối năm trong database.
+                  Chưa có dữ liệu hồ sơ cuối năm để hiển thị.
                 </li>
               )}
               {checklist.map((row) => (
@@ -201,8 +201,8 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                 </h3>
                 <p className="text-sm leading-relaxed text-outline">
                   {summary?.has_data
-                    ? `Hệ thống đã tổng hợp ${summary.completed_reports}/${summary.total_reports} hạng mục từ MongoDB cho năm ${summary.year}.`
-                    : 'Chưa có dữ liệu revenue_reports, tax_estimations hoặc tax_deduction_documents để tổng hợp hồ sơ cuối năm.'}
+                    ? `Hiện đã hoàn thành ${summary.completed_reports}/${summary.total_reports} hạng mục cho năm ${summary.year}.`
+                    : 'Chưa có đủ dữ liệu để tổng hợp hồ sơ cuối năm.'}
                 </p>
               </div>
             </div>
@@ -292,7 +292,7 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                     {latestDocumentName}
                   </p>
                   <p className="text-[10px] text-outline">
-                    {latestDocument ? 'Dữ liệu từ tax_deduction_documents' : 'Chưa có chứng từ trong database'}
+                    {latestDocument ? 'Chứng từ mới nhất đã ghi nhận' : 'Chưa có chứng từ gần đây'}
                   </p>
                 </div>
               </div>

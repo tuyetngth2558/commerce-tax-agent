@@ -212,12 +212,25 @@ def _vlm_extract_node(state: OCRAgentState) -> dict:
     if not pages:
         return {"errors": ["_vlm_extract_node: không có ảnh để xử lý."]}
 
-    api_key  = os.getenv("OCR_API_KEY")
-    base_url = os.getenv("OCR_BASE_URL")
-    model    = os.getenv("OCR_MODEL_ID")
+    api_key = (
+        os.getenv("OCR_API_KEY")
+        or os.getenv("DEFAULT_API_KEY")
+        or os.getenv("OPENAI_API_KEY")
+    )
+    base_url = (
+        os.getenv("OCR_BASE_URL")
+        or os.getenv("DEFAULT_BASE_URL")
+        or os.getenv("OPENAI_BASE_URL")
+    )
+    model = (
+        os.getenv("OCR_MODEL_ID")
+        or os.getenv("DEFAULT_MODEL_ID")
+        or os.getenv("OPENAI_MODEL")
+        or "gpt-4o-mini"
+    )
 
     if not api_key:
-        return {"errors": ["Thiếu OCR_API_KEY (hoặc DEFAULT_API_KEY) trong .env"]}
+        return {"errors": ["Thiếu API key cho OCR (OCR_API_KEY/DEFAULT_API_KEY/OPENAI_API_KEY)."]}
 
     llm = ChatOpenAI(
         model=model,
