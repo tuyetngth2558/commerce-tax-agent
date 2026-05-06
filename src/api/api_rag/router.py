@@ -13,6 +13,7 @@ import asyncio
 import json
 import sys
 import os
+import re
 from functools import lru_cache
 from typing import AsyncIterator
 
