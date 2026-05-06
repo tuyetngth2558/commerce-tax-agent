@@ -3,8 +3,7 @@ router.py — FastAPI router cho RAG pipeline.
 
 Endpoints:
     GET  /rag/health        — kiểm tra trạng thái pipeline
-    POST /rag/ask           — hỏi đáp pháp lý (đồng bộ)
-    POST /rag/stream        — hỏi đáp pháp lý (streaming SSE)
+    POST /rag/stream-rich   — hỏi đáp pháp lý (stream + metadata đầy đủ)
     POST /rag/ingest        — nạp / cập nhật văn bản pháp luật vào Pinecone
 """
 
@@ -31,13 +30,12 @@ from config import (  # noqa: E402
     RERANK_TOP_K,
     DATA_DIR,
 )
-from rag.generation import AnswerGenerator, Citation, GenerationResult  # noqa: E402
+from rag.generation import AnswerGenerator, Citation  # noqa: E402
 from rag.generation import _build_reference_block, _check_hallucination, _extract_citations  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
 
 from .schemas import (  # noqa: E402
     AskRequest,
-    AskResponse,
     CitationOut,
     ContextOut,
     HealthResponse,
@@ -75,27 +73,6 @@ def _serialize_citation(c: Citation) -> CitationOut:
     )
 
 
-def _serialize_result(result: GenerationResult) -> AskResponse:
-    return AskResponse(
-        query=result.query,
-        answer=result.answer,
-        citations=[_serialize_citation(c) for c in result.citations],
-        contexts_used=[
-            ContextOut(
-                text=ctx.text,
-                rerank_score=ctx.rerank_score,
-                metadata=ctx.metadata or {},
-            )
-            for ctx in result.contexts_used
-        ],
-        is_hallucination_risk=result.is_hallucination_risk,
-        hallucination_reason=result.hallucination_reason,
-        latency_ms=round(result.latency_ms, 1),
-        model=result.model,
-        tokens_used=result.tokens_used,
-    )
-
-
 # ─── Routes ───────────────────────────────────────────────────────────────────
 
 
@@ -111,82 +88,6 @@ def rag_health(gen: AnswerGenerator = Depends(get_generator)) -> HealthResponse:
         pinecone_index=PINECONE_INDEX_NAME,
         dense_ready=searcher._dense_ready,
         model=gen.model or LLM_MODEL,
-    )
-
-
-@router.post(
-    "/ask",
-    response_model=AskResponse,
-    summary="Hỏi đáp pháp lý / thuế (đồng bộ)",
-    description=(
-        "Chạy toàn bộ RAG pipeline:\n"
-        "1. Hybrid search (BM25 + Pinecone Dense + RRF)\n"
-        "2. Cross-encoder rerank\n"
-        "3. LLM sinh câu trả lời có trích dẫn\n"
-        "4. Hallucination guard\n\n"
-        "Trả về câu trả lời kèm citations và diagnostics."
-    ),
-)
-def ask(
-    req: AskRequest,
-    gen: AnswerGenerator = Depends(get_generator),
-) -> AskResponse:
-    # Override rerank_top_k nếu caller chỉ định
-    original_top_k = gen.rerank_top_k
-    gen.rerank_top_k = req.rerank_top_k
-    try:
-        result = gen.answer(
-            query=req.query,
-            retrieve_top_k=req.retrieve_top_k,
-            metadata_filter=req.metadata_filter,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"RAG pipeline lỗi: {exc}",
-        ) from exc
-    finally:
-        gen.rerank_top_k = original_top_k
-
-    return _serialize_result(result)
-
-
-@router.post(
-    "/stream",
-    summary="Hỏi đáp pháp lý / thuế (Server-Sent Events streaming)",
-    description=(
-        "Giống /ask nhưng trả về từng token LLM qua SSE.\n\n"
-        "Content-Type: `text/event-stream`.\n\n"
-        "Mỗi event có dạng: `data: <token>\\n\\n`\n\n"
-        "Kết thúc bằng event: `data: [DONE]\\n\\n`"
-    ),
-    response_class=StreamingResponse,
-)
-def stream(
-    req: AskRequest,
-    gen: AnswerGenerator = Depends(get_generator),
-) -> StreamingResponse:
-    def _token_generator():
-        try:
-            for token in gen.stream(
-                query=req.query,
-                retrieve_top_k=req.retrieve_top_k,
-                metadata_filter=req.metadata_filter,
-            ):
-                # SSE format
-                yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
-        except Exception as exc:
-            yield f"data: {json.dumps({'error': str(exc)}, ensure_ascii=False)}\n\n"
-        finally:
-            yield "data: [DONE]\n\n"
-
-    return StreamingResponse(
-        _token_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-        },
     )
 
 

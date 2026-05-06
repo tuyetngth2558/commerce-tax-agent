@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowUp, Bot, ExternalLink, Loader2, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { createUserFeedback, ragAsk } from '../api/client';
+import { createUserFeedback, ragStreamRich } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
 
 type Role = 'assistant' | 'user';
@@ -107,34 +107,45 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     const aiPlaceholder: ChatMessage = { id: aiId, role: 'assistant', text: '', isStreaming: true };
     setMessages((prev) => [...prev, userMsg, aiPlaceholder]);
 
-    void ragAsk({ query: question, retrieve_top_k: 20, rerank_top_k: 3 })
-      .then((resp) => {
-        const urls = (resp.citations || [])
-          .map((c) => c.url?.trim())
-          .filter((u): u is string => Boolean(u));
-        const uniqUrls = [...new Set(urls)];
-        const answerWithRefs =
-          uniqUrls.length > 0
-            ? `${resp.answer}\n\nNguồn tham khảo:\n${uniqUrls.map((u) => `- ${u}`).join('\n')}`
-            : resp.answer;
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === aiId
-              ? { ...m, text: answerWithRefs, citations: resp.citations, isStreaming: false }
-              : m
-          )
-        );
-      })
-      .catch((err: Error) => {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === aiId
-              ? { ...m, text: `⚠️ Không thể kết nối RAG backend: ${err.message}`, isStreaming: false }
-              : m
-          )
-        );
-      })
-      .finally(() => setIsLoading(false));
+    abortRef.current?.abort();
+    abortRef.current = ragStreamRich(
+      { query: question, retrieve_top_k: 20, rerank_top_k: 3 },
+      {
+        onToken: (token) => {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === aiId ? { ...m, text: m.text + token } : m))
+          );
+        },
+        onFinal: (resp) => {
+          const urls = (resp.citations || [])
+            .map((c) => c.url?.trim())
+            .filter((u): u is string => Boolean(u));
+          const uniqUrls = [...new Set(urls)];
+          const answerWithRefs =
+            uniqUrls.length > 0
+              ? `${resp.answer}\n\nNguồn tham khảo:\n${uniqUrls.map((u) => `- ${u}`).join('\n')}`
+              : resp.answer;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === aiId
+                ? { ...m, text: answerWithRefs, citations: resp.citations, isStreaming: false }
+                : m
+            )
+          );
+        },
+        onDone: () => setIsLoading(false),
+        onError: (err) => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === aiId
+                ? { ...m, text: `⚠️ Không thể kết nối RAG backend: ${err}`, isStreaming: false }
+                : m
+            )
+          );
+          setIsLoading(false);
+        },
+      }
+    );
   };
 
   const setMessageFeedback = (id: string, value: 'up' | 'down') => {
