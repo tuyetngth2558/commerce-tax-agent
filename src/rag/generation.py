@@ -286,21 +286,6 @@ def _extract_citations(
             url=meta.get("url", ""),
         ))
 
-    # Nếu không tìm được Điều nào nhưng contexts không rỗng → gắn citation cho context[0]
-    if not citations and contexts:
-        ctx = contexts[0]
-        meta = ctx.metadata or {}
-        dieu = meta.get("dieu", "N/A")
-        if dieu not in seen:
-            citations.append(Citation(
-                dieu=dieu,
-                law_id=meta.get("law_id", ""),
-                law_name=meta.get("law_name", "")[:60],
-                text_snippet=ctx.text[:120].replace("\n", " ") + "…",
-                source=meta.get("source", ""),
-                url=meta.get("url", ""),
-            ))
-
     return citations
 
 
