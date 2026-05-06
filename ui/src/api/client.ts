@@ -293,41 +293,29 @@ export async function ragHealth(): Promise<RagHealthResponse> {
 }
 
 /**
- * Hỏi đáp pháp lý — đồng bộ.
- * Trả về toàn bộ câu trả lời + citations + diagnostics sau khi LLM hoàn tất.
- */
-export async function ragAsk(payload: RagAskPayload): Promise<RagAskResponse> {
-  return apiFetch<RagAskResponse>('/rag/ask', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-}
-
-/**
- * Hỏi đáp pháp lý — streaming (Server-Sent Events).
+ * Hỏi đáp pháp lý — stream rich (token realtime + final metadata đầy đủ).
  *
- * Gọi callback `onToken` cho mỗi token LLM trả về.
- * Gọi `onDone` khi kết thúc (nhận `[DONE]`).
- * Gọi `onError` nếu stream báo lỗi.
- *
- * Trả về `AbortController` để caller có thể huỷ stream bất cứ lúc nào.
+ * Event từ backend:
+ * - { type: "token", token: "..." }
+ * - { type: "final", ...RagAskResponse }
+ * - [DONE]
  */
-export function ragStream(
+export function ragStreamRich(
   payload: RagAskPayload,
   callbacks: {
     onToken: (token: string) => void;
+    onFinal: (result: RagAskResponse) => void;
     onDone: () => void;
     onError: (err: string) => void;
   },
 ): AbortController {
   const controller = new AbortController();
-  const { onToken, onDone, onError } = callbacks;
+  const { onToken, onFinal, onDone, onError } = callbacks;
 
   const run = async () => {
     let res: Response;
     try {
-      res = await fetch('/rag/stream', {
+      res = await fetch('/rag/stream-rich', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -365,10 +353,13 @@ export function ragStream(
         const data = trimmed.slice(5).trim();
         if (data === '[DONE]') { onDone(); return; }
         try {
-          const parsed = JSON.parse(data) as { token?: string; error?: string };
+          const parsed = JSON.parse(data) as { type?: string; token?: string; error?: string } & Partial<RagAskResponse>;
           if (parsed.error) { onError(parsed.error); return; }
-          if (parsed.token) {
+          if (parsed.type === 'token' && parsed.token) {
             onToken(parsed.token);
+          }
+          if (parsed.type === 'final') {
+            onFinal(parsed as RagAskResponse);
           }
         } catch {
           // bỏ qua dòng không parse được
