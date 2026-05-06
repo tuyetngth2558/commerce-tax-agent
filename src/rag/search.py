@@ -339,8 +339,15 @@ class HybridSearch:
 
         try:
             self.dense = DenseSearch()
+            # Auto-probe Pinecone: nếu index đã có data (qua ingest.py),
+            # set _dense_ready = True ngay để search-only pipeline hoạt động
+            # mà không cần gọi .index() trước.
+            self.dense._get_index()
+            self._dense_ready = True
+            print(f"[HybridSearch] Pinecone index '{PINECONE_INDEX_NAME}' connected — dense search ready.")
         except Exception as exc:
             print(f"[HybridSearch] Dense search unavailable, BM25-only mode: {exc}")
+
 
     def index(self, chunks: list[dict]) -> None:
         """Index chunks vào BM25 (in-memory) và Pinecone (nếu có)."""
