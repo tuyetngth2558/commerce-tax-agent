@@ -70,6 +70,7 @@ def _serialize_citation(c: Citation) -> CitationOut:
         law_name=c.law_name,
         text_snippet=c.text_snippet,
         source=c.source,
+        url=c.url,
     )
 
 

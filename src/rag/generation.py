@@ -68,6 +68,7 @@ class Citation:
     law_name: str       # tên văn bản (ngắn)
     text_snippet: str   # đoạn trích dẫn trong context
     source: str         # tên file nguồn
+    url: str = ""       # URL nguồn văn bản (nếu có)
 
 
 @dataclass
@@ -282,6 +283,7 @@ def _extract_citations(
             law_name=meta.get("law_name", "")[:60],
             text_snippet=snippet,
             source=meta.get("source", ""),
+            url=meta.get("url", ""),
         ))
 
     # Nếu không tìm được Điều nào nhưng contexts không rỗng → gắn citation cho context[0]
@@ -296,9 +298,48 @@ def _extract_citations(
                 law_name=meta.get("law_name", "")[:60],
                 text_snippet=ctx.text[:120].replace("\n", " ") + "…",
                 source=meta.get("source", ""),
+                url=meta.get("url", ""),
             ))
 
     return citations
+
+
+# ─── Reference links builder ─────────────────────────────────────────────────
+
+
+def _build_reference_block(citations: list[Citation]) -> str:
+    """
+    Tạo block **Tài liệu tham khảo** gắn cuối câu trả lời.
+
+    Chỉ hiển thị các citation có URL. Mỗi dòng có dạng:
+        - [Tên văn bản — Điều X](URL)
+
+    Trả về chuỗi rỗng nếu không có citation nào có URL.
+    """
+    lines: list[str] = []
+    seen_urls: set[str] = set()
+
+    for c in citations:
+        url = (c.url or "").strip()
+        if not url or url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        label_parts: list[str] = []
+        if c.law_id:
+            label_parts.append(c.law_id)
+        elif c.law_name:
+            label_parts.append(c.law_name)
+        if c.dieu and c.dieu not in ("N/A", ""):
+            label_parts.append(f"Điều {c.dieu}")
+        label = " — ".join(label_parts) if label_parts else url
+
+        lines.append(f"- [{label}]({url})")
+
+    if not lines:
+        return ""
+
+    return "\n\n---\n**📚 Tài liệu tham khảo:**\n" + "\n".join(lines)
 
 
 # ─── LLM client ───────────────────────────────────────────────────────────────
@@ -498,6 +539,11 @@ class AnswerGenerator:
         # ── 6. Extract citations ──────────────────────────────────────────────
         citations = _extract_citations(raw_answer, contexts)
 
+        # ── 7. Append reference links ─────────────────────────────────────────
+        ref_block = _build_reference_block(citations)
+        if ref_block:
+            answer = answer + ref_block
+
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
         return GenerationResult(
@@ -623,7 +669,8 @@ if __name__ == "__main__":
         print(f"\n{result.answer}")
         print("\n── Citations ──")
         for c in result.citations:
-            print(f"  Điều {c.dieu} | {c.law_id} | {c.source}")
+            url_str = f"\n    🔗 {c.url}" if c.url else ""
+            print(f"  Điều {c.dieu} | {c.law_id} | {c.source}{url_str}")
             print(f"    {c.text_snippet}")
         print("\n── Diagnostics ──")
         print(f"  Hallucination risk : {result.is_hallucination_risk}")
