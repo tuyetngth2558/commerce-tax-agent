@@ -31,7 +31,7 @@ from config import (  # noqa: E402
     DATA_DIR,
 )
 from rag.generation import AnswerGenerator, Citation  # noqa: E402
-from rag.generation import _build_reference_block, _check_hallucination, _extract_citations  # noqa: E402
+from rag.generation import _check_hallucination, _extract_citations  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
 
 from .schemas import (  # noqa: E402
@@ -164,10 +164,6 @@ def stream_rich(
                     + "từ văn bản pháp luật trong cơ sở dữ liệu. "
                     + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý.*"
                 )
-
-            ref_block = _build_reference_block(citations)
-            if ref_block:
-                answer += ref_block
 
             final_payload = {
                 "type": "final",

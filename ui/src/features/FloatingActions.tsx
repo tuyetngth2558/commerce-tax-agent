@@ -19,13 +19,6 @@ type FloatingActionsProps = {
   currentUser?: AuthUser | null;
 };
 
-function extractUrls(text: string): string[] {
-  const matches = text.match(/https?:\/\/[^\s)\]]+/g) ?? [];
-  const uniq = new Set<string>();
-  for (const m of matches) uniq.add(m);
-  return [...uniq];
-}
-
 const STARTER: ChatMessage = {
   id: 'starter',
   role: 'assistant',
@@ -117,18 +110,10 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
           );
         },
         onFinal: (resp) => {
-          const urls = (resp.citations || [])
-            .map((c) => c.url?.trim())
-            .filter((u): u is string => Boolean(u));
-          const uniqUrls = [...new Set(urls)];
-          const answerWithRefs =
-            uniqUrls.length > 0
-              ? `${resp.answer}\n\nNguồn tham khảo:\n${uniqUrls.map((u) => `- ${u}`).join('\n')}`
-              : resp.answer;
           setMessages((prev) =>
             prev.map((m) =>
               m.id === aiId
-                ? { ...m, text: answerWithRefs, citations: resp.citations, isStreaming: false }
+                ? { ...m, text: resp.answer, citations: resp.citations, isStreaming: false }
                 : m
             )
           );
@@ -297,41 +282,31 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                     {/* Citations với URL + fallback URL parse từ answer text */}
                     {m.role === 'assistant' && !m.isStreaming && (
                       <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
-                        {(m.citations && m.citations.length > 0
-                          ? m.citations
-                              .filter((c) => Boolean(c.url))
-                              .map((c, i) => (
-                                <div key={`cite-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
-                                  <span className="mt-0.5 shrink-0 font-semibold text-primary">§</span>
-                                  <span>
-                                    {c.law_id && <span className="font-medium">{c.law_id}</span>}
-                                    {c.dieu && c.dieu !== 'N/A' && <span> — Điều {c.dieu}</span>}
-                                    <a
-                                      href={c.url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline"
-                                    >
-                                      <ExternalLink className="h-3 w-3" />
-                                      Xem văn bản
-                                    </a>
-                                  </span>
-                                </div>
-                              ))
-                          : extractUrls(m.text).map((url, i) => (
-                              <div key={`url-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
-                                <span className="mt-0.5 shrink-0 font-semibold text-primary">🔗</span>
+                        {(m.citations || []).some((c) => Boolean(c.url)) && (
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            Tài liệu tham khảo
+                          </p>
+                        )}
+                        {(m.citations || [])
+                          .filter((c) => Boolean(c.url))
+                          .map((c, i) => (
+                            <div key={`cite-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                              <span className="mt-0.5 shrink-0 font-semibold text-primary">§</span>
+                              <span>
+                                {c.law_id && <span className="font-medium">{c.law_id}</span>}
+                                {c.dieu && c.dieu !== 'N/A' && <span> — Điều {c.dieu}</span>}
                                 <a
-                                  href={url}
+                                  href={c.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-0.5 text-primary hover:underline"
+                                  className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline"
                                 >
                                   <ExternalLink className="h-3 w-3" />
                                   Xem văn bản
                                 </a>
-                              </div>
-                            )))}
+                              </span>
+                            </div>
+                          ))}
                       </div>
                     )}
 
