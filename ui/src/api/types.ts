@@ -300,3 +300,47 @@ export type CorrectionResponse = {
     review_value: number;
   };
 };
+
+// ─── RAG Pipeline types ────────────────────────────────────────────────────
+
+export type RagCitation = {
+  dieu: string;
+  law_id: string;
+  law_name: string;
+  text_snippet: string;
+  source: string;
+  url: string;
+};
+
+export type RagContext = {
+  text: string;
+  rerank_score: number;
+  metadata: Record<string, unknown>;
+};
+
+export type RagAskPayload = {
+  query: string;
+  retrieve_top_k?: number;
+  rerank_top_k?: number;
+  metadata_filter?: Record<string, unknown> | null;
+};
+
+export type RagAskResponse = {
+  query: string;
+  answer: string;
+  citations: RagCitation[];
+  contexts_used: RagContext[];
+  is_hallucination_risk: boolean;
+  hallucination_reason: string;
+  latency_ms: number;
+  model: string;
+  tokens_used: number;
+};
+
+export type RagHealthResponse = {
+  status: string;
+  pinecone_index: string;
+  dense_ready: boolean;
+  model: string;
+  version: string;
+};
