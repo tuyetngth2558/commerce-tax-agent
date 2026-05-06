@@ -32,6 +32,7 @@ from config import (  # noqa: E402
     DATA_DIR,
 )
 from rag.generation import AnswerGenerator, Citation, GenerationResult  # noqa: E402
+from rag.generation import _build_reference_block, _check_hallucination, _extract_citations  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
 
 from .schemas import (  # noqa: E402
@@ -181,6 +182,119 @@ def stream(
 
     return StreamingResponse(
         _token_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post(
+    "/stream-rich",
+    summary="Streaming + metadata đầy đủ (token + citations + diagnostics)",
+    description=(
+        "Kết hợp ưu điểm của `/rag/stream` và `/rag/ask`:\n\n"
+        "- Stream token realtime để UI phản hồi nhanh\n"
+        "- Cuối stream trả event `final` chứa answer hoàn chỉnh, citations, "
+        "hallucination flag và contexts_used\n\n"
+        "SSE event format:\n"
+        "- `data: {\"type\":\"token\",\"token\":\"...\"}`\n"
+        "- `data: {\"type\":\"final\", ...}`\n"
+        "- `data: [DONE]`"
+    ),
+    response_class=StreamingResponse,
+)
+def stream_rich(
+    req: AskRequest,
+    gen: AnswerGenerator = Depends(get_generator),
+) -> StreamingResponse:
+    def _rich_generator():
+        from langchain_core.messages import HumanMessage, SystemMessage  # type: ignore[import-untyped]
+
+        original_top_k = gen.rerank_top_k
+        gen.rerank_top_k = req.rerank_top_k
+
+        try:
+            # 1) Retrieve + rerank (giống ask)
+            searcher = gen._get_searcher()
+            search_results = searcher.search(
+                req.query,
+                top_k=req.retrieve_top_k,
+                filter=req.metadata_filter,
+            )
+            contexts = gen._rerank(req.query, search_results) if search_results else []
+
+            # 2) Build prompt
+            from rag.generation import _build_user_message, _format_context_block  # noqa: E402
+
+            context_block = _format_context_block(contexts)
+            user_message = _build_user_message(req.query, context_block)
+            messages = [
+                SystemMessage(content=gen._system_prompt),
+                HumanMessage(content=user_message),
+            ]
+
+            # 3) Stream token realtime
+            answer_parts: list[str] = []
+            tokens_used = 0
+            for chunk in gen._llm.stream(messages):
+                token = str(getattr(chunk, "content", "") or "")
+                if token:
+                    answer_parts.append(token)
+                    yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
+
+                # Một số provider có usage metadata ở chunk cuối
+                usage = getattr(chunk, "usage_metadata", None)
+                if usage and isinstance(usage, dict):
+                    tokens_used = int(usage.get("total_tokens", tokens_used) or tokens_used)
+
+            # 4) Finalize (giống ask)
+            raw_answer = "".join(answer_parts).strip()
+            is_risk, risk_reason = _check_hallucination(raw_answer, contexts)
+            citations = _extract_citations(raw_answer, contexts)
+
+            answer = raw_answer
+            if is_risk:
+                answer = (
+                    raw_answer
+                    + "\n\n---\n"
+                    + "⚠️ *Lưu ý: Một phần câu trả lời có thể không có căn cứ "
+                    + "từ văn bản pháp luật trong cơ sở dữ liệu. "
+                    + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý.*"
+                )
+
+            ref_block = _build_reference_block(citations)
+            if ref_block:
+                answer += ref_block
+
+            final_payload = {
+                "type": "final",
+                "query": req.query,
+                "answer": answer,
+                "citations": [_serialize_citation(c).model_dump() for c in citations],
+                "contexts_used": [
+                    ContextOut(
+                        text=ctx.text,
+                        rerank_score=ctx.rerank_score,
+                        metadata=ctx.metadata or {},
+                    ).model_dump()
+                    for ctx in contexts
+                ],
+                "is_hallucination_risk": is_risk,
+                "hallucination_reason": risk_reason,
+                "model": gen.model,
+                "tokens_used": tokens_used,
+            }
+            yield f"data: {json.dumps(final_payload, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'error': str(exc)}, ensure_ascii=False)}\n\n"
+        finally:
+            gen.rerank_top_k = original_top_k
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        _rich_generator(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

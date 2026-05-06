@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowUp, Bot, ExternalLink, Loader2, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { createUserFeedback, ragStream } from '../api/client';
+import { createUserFeedback, ragAsk } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
 
 type Role = 'assistant' | 'user';
@@ -18,6 +18,13 @@ type ChatMessage = {
 type FloatingActionsProps = {
   currentUser?: AuthUser | null;
 };
+
+function extractUrls(text: string): string[] {
+  const matches = text.match(/https?:\/\/[^\s)\]]+/g) ?? [];
+  const uniq = new Set<string>();
+  for (const m of matches) uniq.add(m);
+  return [...uniq];
+}
 
 const STARTER: ChatMessage = {
   id: 'starter',
@@ -60,7 +67,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Huỷ stream khi đóng chat
+  // Giữ lại cleanup controller cho tương thích code cũ
   useEffect(() => {
     if (!showChat) abortRef.current?.abort();
   }, [showChat]);
@@ -100,35 +107,34 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     const aiPlaceholder: ChatMessage = { id: aiId, role: 'assistant', text: '', isStreaming: true };
     setMessages((prev) => [...prev, userMsg, aiPlaceholder]);
 
-    // Huỷ stream cũ nếu còn
-    abortRef.current?.abort();
-
-    abortRef.current = ragStream(
-      { query: question, retrieve_top_k: 20, rerank_top_k: 3 },
-      {
-        onToken: (token) => {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === aiId ? { ...m, text: m.text + token } : m))
-          );
-        },
-        onDone: () => {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === aiId ? { ...m, isStreaming: false } : m))
-          );
-          setIsLoading(false);
-        },
-        onError: (err) => {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === aiId
-                ? { ...m, text: `⚠️ Không thể kết nối RAG backend: ${err}`, isStreaming: false }
-                : m
-            )
-          );
-          setIsLoading(false);
-        },
-      }
-    );
+    void ragAsk({ query: question, retrieve_top_k: 20, rerank_top_k: 3 })
+      .then((resp) => {
+        const urls = (resp.citations || [])
+          .map((c) => c.url?.trim())
+          .filter((u): u is string => Boolean(u));
+        const uniqUrls = [...new Set(urls)];
+        const answerWithRefs =
+          uniqUrls.length > 0
+            ? `${resp.answer}\n\nNguồn tham khảo:\n${uniqUrls.map((u) => `- ${u}`).join('\n')}`
+            : resp.answer;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === aiId
+              ? { ...m, text: answerWithRefs, citations: resp.citations, isStreaming: false }
+              : m
+          )
+        );
+      })
+      .catch((err: Error) => {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === aiId
+              ? { ...m, text: `⚠️ Không thể kết nối RAG backend: ${err.message}`, isStreaming: false }
+              : m
+          )
+        );
+      })
+      .finally(() => setIsLoading(false));
   };
 
   const setMessageFeedback = (id: string, value: 'up' | 'down') => {
@@ -277,29 +283,44 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                       <span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-primary" />
                     )}
 
-                    {/* Citations với URL */}
-                    {m.role === 'assistant' && !m.isStreaming && m.citations && m.citations.length > 0 && (
+                    {/* Citations với URL + fallback URL parse từ answer text */}
+                    {m.role === 'assistant' && !m.isStreaming && (
                       <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
-                        {m.citations.map((c, i) => (
-                          <div key={i} className="flex items-start gap-1.5 text-[11px] text-slate-500">
-                            <span className="mt-0.5 shrink-0 font-semibold text-primary">§</span>
-                            <span>
-                              {c.law_id && <span className="font-medium">{c.law_id}</span>}
-                              {c.dieu && c.dieu !== 'N/A' && <span> — Điều {c.dieu}</span>}
-                              {c.url && (
+                        {(m.citations && m.citations.length > 0
+                          ? m.citations
+                              .filter((c) => Boolean(c.url))
+                              .map((c, i) => (
+                                <div key={`cite-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                                  <span className="mt-0.5 shrink-0 font-semibold text-primary">§</span>
+                                  <span>
+                                    {c.law_id && <span className="font-medium">{c.law_id}</span>}
+                                    {c.dieu && c.dieu !== 'N/A' && <span> — Điều {c.dieu}</span>}
+                                    <a
+                                      href={c.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      Xem văn bản
+                                    </a>
+                                  </span>
+                                </div>
+                              ))
+                          : extractUrls(m.text).map((url, i) => (
+                              <div key={`url-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                                <span className="mt-0.5 shrink-0 font-semibold text-primary">🔗</span>
                                 <a
-                                  href={c.url}
+                                  href={url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline"
+                                  className="inline-flex items-center gap-0.5 text-primary hover:underline"
                                 >
                                   <ExternalLink className="h-3 w-3" />
                                   Xem văn bản
                                 </a>
-                              )}
-                            </span>
-                          </div>
-                        ))}
+                              </div>
+                            )))}
                       </div>
                     )}
 
