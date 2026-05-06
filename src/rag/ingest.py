@@ -283,17 +283,23 @@ def run_ingest(
     namespace: str = "",
     dry_run: bool = False,
     clear: bool = False,
-) -> None:
+    data_dir: str | None = None,
+) -> dict:
     """
     Chạy toàn bộ pipeline: load → chunk → (save parents) → upsert.
 
     Args:
-        strategy:  "hierarchical" hoặc "structure".
+        strategy:  "hierarchical" hoặc "structure_aware".
         namespace: Pinecone namespace.
         dry_run:   Nếu True → chỉ chunk + in thống kê, không upsert.
         clear:     Nếu True → xóa namespace trước khi upsert.
+        data_dir:  Thư mục chứa tài liệu (mặc định DATA_DIR từ config).
+
+    Returns:
+        dict với keys: chunks_total, chunks_upserted, message.
     """
     t_total = time.time()
+    effective_data_dir = data_dir or DATA_DIR
 
     ns_label = repr(namespace) if namespace else "(default)"
     key_label = "set ✓" if PINECONE_API_KEY else "MISSING ✗"
@@ -305,7 +311,7 @@ def run_ingest(
     print(f"  clear     : {clear}")
     print(f"  index     : {PINECONE_INDEX_NAME}")
     print(f"  api_key   : {key_label}")
-    print(f"  data_dir  : {DATA_DIR}")
+    print(f"  data_dir  : {effective_data_dir}")
     print("=" * 68)
 
     if not PINECONE_API_KEY and not dry_run:
@@ -315,7 +321,7 @@ def run_ingest(
     # ── Step 1: Load ──────────────────────────────────────────────────────────
     print("\n[1/3] Loading documents ...")
     t = time.time()
-    docs = load_documents(DATA_DIR)
+    docs = load_documents(effective_data_dir)
     if not docs:
         print(f"[ERROR] Không tìm thấy file .md trong {DATA_DIR}")
         sys.exit(1)
@@ -360,7 +366,11 @@ def run_ingest(
     if dry_run:
         print("\n[DRY RUN] Bỏ qua upsert. Pipeline hoàn tất.")
         _print_sample(index_chunks)
-        return
+        return {
+            "chunks_total": n,
+            "chunks_upserted": 0,
+            "message": f"[DRY RUN] {n:,} chunks đã tính, không upsert.",
+        }
 
     # ── Step 3: Upsert ────────────────────────────────────────────────────────
     print(f"\n[3/3] Upsert → Pinecone '{PINECONE_INDEX_NAME}' ...")
@@ -374,6 +384,12 @@ def run_ingest(
     if strategy == "hierarchical":
         print(f"  Parents   : {_PARENT_STORE_PATH}")
     print("=" * 68)
+
+    return {
+        "chunks_total": n,
+        "chunks_upserted": n,
+        "message": f"{n:,} vectors indexed vào '{PINECONE_INDEX_NAME}' trong {total_elapsed:.1f}s.",
+    }
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
