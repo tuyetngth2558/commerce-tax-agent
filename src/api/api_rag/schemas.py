@@ -56,6 +56,7 @@ class CitationOut(BaseModel):
     law_name: str
     text_snippet: str
     source: str
+    url: str = ""
 
 
 class ContextOut(BaseModel):
