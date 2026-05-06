@@ -14,6 +14,9 @@ import type {
   RagDocumentPayload,
   RagDocumentResponse,
   RagDocumentsResponse,
+  RagAskPayload,
+  RagAskResponse,
+  RagHealthResponse,
   RegisterPayload,
   RegisterResponse,
   StoreResponse,
@@ -280,4 +283,99 @@ export async function waitForExtraction(
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error('Het thoi gian cho xu ly trich xuat.');
+}
+
+// ─── RAG Pipeline API ──────────────────────────────────────────────────────
+
+/** Kiểm tra trạng thái RAG backend (Pinecone + model). */
+export async function ragHealth(): Promise<RagHealthResponse> {
+  return apiFetch<RagHealthResponse>('/rag/health');
+}
+
+/**
+ * Hỏi đáp pháp lý — đồng bộ.
+ * Trả về toàn bộ câu trả lời + citations + diagnostics sau khi LLM hoàn tất.
+ */
+export async function ragAsk(payload: RagAskPayload): Promise<RagAskResponse> {
+  return apiFetch<RagAskResponse>('/rag/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Hỏi đáp pháp lý — streaming (Server-Sent Events).
+ *
+ * Gọi callback `onToken` cho mỗi token LLM trả về.
+ * Gọi `onDone` khi kết thúc (nhận `[DONE]`).
+ * Gọi `onError` nếu stream báo lỗi.
+ *
+ * Trả về `AbortController` để caller có thể huỷ stream bất cứ lúc nào.
+ */
+export function ragStream(
+  payload: RagAskPayload,
+  callbacks: {
+    onToken: (token: string) => void;
+    onDone: () => void;
+    onError: (err: string) => void;
+  },
+): AbortController {
+  const controller = new AbortController();
+  const { onToken, onDone, onError } = callbacks;
+
+  const run = async () => {
+    let res: Response;
+    try {
+      res = await fetch('/rag/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        onError((err as Error).message ?? 'Lỗi kết nối RAG backend.');
+      }
+      return;
+    }
+
+    if (!res.ok) {
+      onError(`RAG backend lỗi: HTTP ${res.status}`);
+      return;
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) { onError('Không đọc được stream.'); return; }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (data === '[DONE]') { onDone(); return; }
+        try {
+          const parsed = JSON.parse(data) as { token?: string; error?: string };
+          if (parsed.error) { onError(parsed.error); return; }
+          if (parsed.token) onToken(parsed.token);
+        } catch {
+          // bỏ qua dòng không parse được
+        }
+      }
+    }
+    onDone();
+  };
+
+  void run();
+  return controller;
 }
