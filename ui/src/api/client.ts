@@ -367,7 +367,9 @@ export function ragStream(
         try {
           const parsed = JSON.parse(data) as { token?: string; error?: string };
           if (parsed.error) { onError(parsed.error); return; }
-          if (parsed.token) onToken(parsed.token);
+          if (parsed.token) {
+            onToken(parsed.token);
+          }
         } catch {
           // bỏ qua dòng không parse được
         }
