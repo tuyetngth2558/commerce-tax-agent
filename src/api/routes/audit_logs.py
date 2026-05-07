@@ -69,18 +69,22 @@ async def list_audit_logs(
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
 
+    actor = None
+    actor_id = ObjectId(user_id)
+    try:
+        actor = await db.users.find_one({"_id": actor_id})
+    except Exception:
+        actor = None
+
     logs: list[dict[str, Any]] = []
     for log in docs:
-        actor = None
-        actor_id = log.get("actor_id")
-        if isinstance(actor_id, ObjectId):
-            actor = await db.users.find_one({"_id": actor_id})
+        log_actor_id = log.get("actor_id")
 
         logs.append(
             {
                 "id": str(log["_id"]),
                 "actor": serialize_mongo(actor) if actor else None,
-                "actor_id": serialize_mongo(actor_id),
+                "actor_id": serialize_mongo(log_actor_id),
                 "actor_name": actor.get("full_name") if actor else None,
                 "actor_email": actor.get("email") if actor else None,
                 "action": log.get("action"),

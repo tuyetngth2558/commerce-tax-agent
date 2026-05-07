@@ -17,11 +17,12 @@ import Compliance from './pages/Compliance';
 import Audit from './pages/Audit';
 import MonthlyReport from './pages/MonthlyReport';
 import YearEnd from './pages/YearEnd';
+import Admin from './pages/Admin';
 import type { AuthUser } from './api/types';
 
 const AUTH_USER_KEY = 'scaify.auth.user';
 const ACTIVE_PAGE_KEY = 'scaify.dashboard.activePage';
-const DASHBOARD_PAGE_IDS = new Set([
+const USER_PAGE_IDS = new Set([
   'home',
   'shops',
   'upload',
@@ -31,6 +32,8 @@ const DASHBOARD_PAGE_IDS = new Set([
   'audit',
   'yearend',
 ]);
+const ADMIN_PAGE_IDS = new Set(['adminRag', 'adminFeedback', 'adminStats']);
+const DASHBOARD_PAGE_IDS = new Set([...USER_PAGE_IDS, ...ADMIN_PAGE_IDS]);
 const PAGE_ID_TO_SLUG: Record<string, string> = {
   home: 'Home',
   shops: 'Shops',
@@ -40,6 +43,9 @@ const PAGE_ID_TO_SLUG: Record<string, string> = {
   reports: 'Reports',
   audit: 'Audit',
   yearend: 'YearEnd',
+  adminRag: 'ChatbotContent',
+  adminFeedback: 'FeedbackManagement',
+  adminStats: 'UserStats',
 };
 const PAGE_SLUG_TO_ID = Object.fromEntries(
   Object.entries(PAGE_ID_TO_SLUG).map(([id, slug]) => [slug.toLowerCase(), id])
@@ -72,29 +78,35 @@ export default function App() {
   const navigate = useNavigate();
 
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const isAdmin = currentUser?.role === 'admin';
+  const defaultPage = isAdmin ? 'adminRag' : 'home';
+  const dashboardSlugMatch = location.pathname.match(/^\/app\/([^/]+)/i);
+  const dashboardPageFromPath = dashboardSlugMatch
+    ? PAGE_SLUG_TO_ID[decodeURIComponent(dashboardSlugMatch[1]).toLowerCase()]
+    : null;
+  const displayedPage = dashboardPageFromPath ?? activePage;
 
   useEffect(() => {
     localStorage.setItem(ACTIVE_PAGE_KEY, activePage);
   }, [activePage]);
 
   useEffect(() => {
-    const match = location.pathname.match(/^\/app\/([^/]+)/i);
-    if (!match) return;
-    const page = PAGE_SLUG_TO_ID[decodeURIComponent(match[1]).toLowerCase()];
-    if (page && page !== activePage) {
-      setActivePage(page);
+    if (dashboardPageFromPath && dashboardPageFromPath !== activePage) {
+      setActivePage(dashboardPageFromPath);
     }
-  }, [activePage, location.pathname]);
+  }, [activePage, dashboardPageFromPath]);
 
   const dashboardPath = (page: string) => `/app/${PAGE_ID_TO_SLUG[page] ?? PAGE_ID_TO_SLUG.home}`;
+  const defaultDashboardPath = () => dashboardPath(defaultPage);
 
   const handleLogin = (user: AuthUser) => {
+    const nextPage = user.role === 'admin' ? 'adminRag' : 'home';
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
-    localStorage.setItem(ACTIVE_PAGE_KEY, 'home');
+    localStorage.setItem(ACTIVE_PAGE_KEY, nextPage);
     setCurrentUser(user);
-    setActivePage('home');
-    setShowWelcomeModal(true);
-    navigate(dashboardPath('home'));
+    setActivePage(nextPage);
+    setShowWelcomeModal(user.role !== 'admin');
+    navigate(dashboardPath(nextPage));
   };
 
   const handleLogout = () => {
@@ -102,17 +114,19 @@ export default function App() {
     localStorage.removeItem(ACTIVE_PAGE_KEY);
     setCurrentUser(null);
     setActivePage('home');
-    navigate('/');
+    navigate('/intro');
   };
 
   const handleDashboardNavigate = (page: string) => {
     if (!DASHBOARD_PAGE_IDS.has(page)) return;
+    if (isAdmin && !ADMIN_PAGE_IDS.has(page)) return;
+    if (!isAdmin && !USER_PAGE_IDS.has(page)) return;
     setActivePage(page);
     navigate(dashboardPath(page));
   };
 
   const renderDashboardContent = () => {
-    switch (activePage) {
+    switch (displayedPage) {
       case 'home':
         return <Home onNavigate={handleDashboardNavigate} currentUser={currentUser} />;
       case 'shops':
@@ -129,6 +143,12 @@ export default function App() {
         return <Audit currentUser={currentUser} />;
       case 'yearend':
         return <YearEnd currentUser={currentUser} />;
+      case 'adminRag':
+        return <Admin key="adminRag" currentUser={currentUser} section="rag" />;
+      case 'adminFeedback':
+        return <Admin key="adminFeedback" currentUser={currentUser} section="feedback" />;
+      case 'adminStats':
+        return <Admin key="adminStats" currentUser={currentUser} section="stats" />;
       default:
         return (
           <div className="flex h-full flex-col items-center justify-center py-20 text-center">
@@ -153,33 +173,30 @@ export default function App() {
     }
   };
 
-  const dashboardSlugMatch = location.pathname.match(/^\/app\/([^/]+)/i);
-  const dashboardPageFromPath = dashboardSlugMatch
-    ? PAGE_SLUG_TO_ID[decodeURIComponent(dashboardSlugMatch[1]).toLowerCase()]
-    : null;
   const hasInvalidDashboardSlug = Boolean(dashboardSlugMatch && !dashboardPageFromPath);
 
   return (
     <Routes>
       <Route path="/" element={<PublicLayout />}>
-        <Route index element={<LandingPage />} />
+        <Route index element={<Navigate to="/intro" replace />} />
+        <Route path="intro" element={<LandingPage />} />
         <Route path="news" element={<NewsPage />} />
         <Route path="about" element={<AboutPage />} />
       </Route>
 
       <Route
         path="/login"
-        element={isLoggedIn ? <Navigate to="/app/Home" replace /> : <Login onLogin={handleLogin} />}
+        element={isLoggedIn ? <Navigate to={defaultDashboardPath()} replace /> : <Login onLogin={handleLogin} />}
       />
       
       <Route
         path="/register"
-        element={isLoggedIn ? <Navigate to="/app/Home" replace /> : <Register onRegistered={handleLogin} />}
+        element={isLoggedIn ? <Navigate to={defaultDashboardPath()} replace /> : <Register onRegistered={handleLogin} />}
       />
 
       <Route
         path="/app"
-        element={<Navigate to={isLoggedIn ? "/app/Home" : "/login"} replace />}
+        element={<Navigate to={isLoggedIn ? defaultDashboardPath() : "/login"} replace />}
       />
 
       <Route
@@ -188,11 +205,15 @@ export default function App() {
           !isLoggedIn ? (
             <Navigate to="/login" replace />
           ) : hasInvalidDashboardSlug ? (
-            <Navigate to="/app/Home" replace />
+            <Navigate to={defaultDashboardPath()} replace />
+          ) : isAdmin && dashboardPageFromPath && !ADMIN_PAGE_IDS.has(dashboardPageFromPath) ? (
+            <Navigate to={defaultDashboardPath()} replace />
+          ) : !isAdmin && dashboardPageFromPath && !USER_PAGE_IDS.has(dashboardPageFromPath) ? (
+            <Navigate to={defaultDashboardPath()} replace />
           ) : (
             <>
               <DashboardLayout
-                activeId={activePage}
+                activeId={displayedPage}
                 onNavigate={handleDashboardNavigate}
                 currentUser={currentUser}
                 onLogout={handleLogout}
@@ -210,7 +231,7 @@ export default function App() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<Navigate to="/intro" replace />} />
     </Routes>
   );
 }

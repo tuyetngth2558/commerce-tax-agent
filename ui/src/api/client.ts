@@ -3,34 +3,31 @@ import type {
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
+  CreateUserFeedbackPayload,
+  CreateUserFeedbackResponse,
   CreateStorePayload,
   DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
   JobsListResponse,
   LoginPayload,
+  RagDocumentPayload,
+  RagDocumentResponse,
+  RagDocumentsResponse,
+  RagAskPayload,
+  RagAskResponse,
+  RagHealthResponse,
   RegisterPayload,
   RegisterResponse,
   StoreResponse,
   StoresResponse,
   TaxResponse,
   UploadResponse,
+  UserFeedback,
+  UserFeedbackResponse,
+  UserStatsResponse,
   YearEndSummaryResponse,
 } from './types';
-import {
-  mockAuditLogs,
-  mockAuthLogin,
-  mockAuthRegister,
-  mockDbHealth,
-  mockExplain,
-  mockExtraction,
-  mockHealth,
-  mockJobs,
-  mockStores,
-  mockTax,
-  mockUpload,
-  mockYearEndSummary,
-} from './mockData';
 
 function baseUrl(): string {
   const v = import.meta.env.VITE_API_BASE_URL as string | undefined;
@@ -38,125 +35,8 @@ function baseUrl(): string {
   return '';
 }
 
-function useMockApi(): boolean {
-  return String(import.meta.env.VITE_USE_MOCK_API || '').toLowerCase() === 'true';
-}
-
-function mockResponse<T>(path: string, init?: RequestInit): T | undefined {
-  if (!useMockApi()) return undefined;
-  const pathname = path.split('?')[0] || path;
-  const method = (init?.method || 'GET').toUpperCase();
-
-  if (method === 'POST' && pathname === '/api/auth/login') {
-    try {
-      const raw = init?.body;
-      if (typeof raw === 'string') JSON.parse(raw) as LoginPayload;
-    } catch {
-      /* ignore */
-    }
-    return mockAuthLogin() as T;
-  }
-  if (method === 'POST' && pathname === '/api/auth/register') {
-    let body: RegisterPayload = { email: '', password: '', full_name: '' };
-    try {
-      const raw = init?.body;
-      if (typeof raw === 'string') body = { ...body, ...JSON.parse(raw) };
-    } catch {
-      /* ignore */
-    }
-    return mockAuthRegister(body) as T;
-  }
-  if (method === 'POST' && pathname === '/api/upload') {
-    return mockUpload() as T;
-  }
-  if (method === 'POST' && pathname === '/api/stores') {
-    try {
-      const raw = init?.body;
-      const body =
-        typeof raw === 'string' ? (JSON.parse(raw) as CreateStorePayload) : ({} as CreateStorePayload);
-      const sid = `64${Math.random().toString(16).slice(2, 22)}`;
-      return {
-        store: {
-          id: sid,
-          user_id: body.user_id ?? null,
-          store_name: body.store_name,
-          store_code: body.store_code,
-          tax_code: body.tax_code ?? null,
-          business_type: body.business_type,
-          platform: { name: body.platform_name, code: body.platform_code },
-          latest_period: null,
-          latest_report: null,
-          created_at: new Date().toISOString(),
-        },
-      } as T;
-    } catch {
-      return {
-        store: {
-          id: '64mocknewstore00001',
-          store_name: 'Cửa hàng mới',
-          store_code: 'NEW',
-          platform: { name: 'Mock', code: 'mock' },
-        },
-      } as T;
-    }
-  }
-  if (method === 'POST' && /\/api\/[^/]+\/correction$/.test(pathname)) {
-    return {
-      job_id: pathname.split('/')[2] || 'mock',
-      changed_fields: [],
-      tax_result: mockTax('mock').tax_result,
-      dashboard: mockTax('mock').dashboard,
-      alerts: mockTax('mock').alerts || [],
-      alert_explanations: [],
-      ocr_result: { total: 0, issue_date: 'N/A', review_value: 0 },
-    } as T;
-  }
-
-  if (method !== 'GET') return undefined;
-
-  if (pathname === '/api/health') return mockHealth() as T;
-  if (pathname === '/api/db/health') return mockDbHealth() as T;
-  if (pathname === '/api/jobs') return mockJobs() as T;
-  if (pathname === '/api/stores') return mockStores() as T;
-  if (pathname === '/api/compliance/summary') {
-    return {
-      has_data: false,
-      score: null,
-      label: null,
-      metrics: [],
-      latest_estimation: null,
-      alerts_count: 0,
-      total_revenue: 0,
-      payable_tax: 0,
-      deducted_tax_amount: 0,
-      difference_amount: 0,
-      trend: [],
-    } as T;
-  }
-  if (pathname === '/api/year-end/summary') return mockYearEndSummary() as T;
-  if (pathname === '/api/audit-logs') return mockAuditLogs() as T;
-
-  const ex = /^\/api\/([^/]+)\/extraction$/.exec(pathname);
-  if (ex) return mockExtraction(ex[1]) as T;
-  const tx = /^\/api\/([^/]+)\/tax$/.exec(pathname);
-  if (tx) return mockTax(tx[1]) as T;
-  const exl = /^\/api\/([^/]+)\/explain$/.exec(pathname);
-  if (exl) return mockExplain(exl[1]) as T;
-
-  return undefined;
-}
-
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const p = path.startsWith('/') ? path : `/${path}`;
-  if (useMockApi()) {
-    const method = (init?.method || 'GET').toUpperCase();
-    if (method === 'DELETE' && p.startsWith('/api/upload/')) {
-      return undefined as T;
-    }
-    const mocked = mockResponse<T>(p, init);
-    if (mocked !== undefined) return mocked;
-  }
-
   const url = `${baseUrl()}${p}`;
   const res = await fetch(url, {
     ...init,
@@ -258,6 +138,77 @@ export async function loginUser(body: LoginPayload): Promise<RegisterResponse> {
   });
 }
 
+function adminQuery(adminUserId: string): string {
+  return `admin_user_id=${encodeURIComponent(adminUserId)}`;
+}
+
+export async function getAdminRagDocuments(adminUserId: string): Promise<RagDocumentsResponse> {
+  return apiFetch(`/api/admin/rag-documents?${adminQuery(adminUserId)}`);
+}
+
+export async function createAdminRagDocument(
+  adminUserId: string,
+  body: RagDocumentPayload
+): Promise<RagDocumentResponse> {
+  return apiFetch(`/api/admin/rag-documents?${adminQuery(adminUserId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateAdminRagDocument(
+  adminUserId: string,
+  documentId: string,
+  body: RagDocumentPayload
+): Promise<RagDocumentResponse> {
+  return apiFetch(`/api/admin/rag-documents/${encodeURIComponent(documentId)}?${adminQuery(adminUserId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteAdminRagDocument(adminUserId: string, documentId: string): Promise<void> {
+  await apiFetch(`/api/admin/rag-documents/${encodeURIComponent(documentId)}?${adminQuery(adminUserId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getAdminUserFeedback(
+  adminUserId: string,
+  status = 'all'
+): Promise<UserFeedbackResponse> {
+  const params = `${adminQuery(adminUserId)}&status=${encodeURIComponent(status)}`;
+  return apiFetch(`/api/admin/user-feedback?${params}`);
+}
+
+export async function updateAdminUserFeedbackStatus(
+  adminUserId: string,
+  feedbackId: string,
+  status: 'new' | 'reviewed' | 'resolved' | 'archived'
+): Promise<{ feedback: UserFeedback }> {
+  return apiFetch(`/api/admin/user-feedback/${encodeURIComponent(feedbackId)}?${adminQuery(adminUserId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function getAdminUserStats(adminUserId: string): Promise<UserStatsResponse> {
+  return apiFetch(`/api/admin/user-stats?${adminQuery(adminUserId)}`);
+}
+
+export async function createUserFeedback(
+  body: CreateUserFeedbackPayload
+): Promise<CreateUserFeedbackResponse> {
+  return apiFetch('/api/user-feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function uploadFile(
   file: File,
   meta: { userId?: string | null; storeId?: string | null } = {}
@@ -269,14 +220,14 @@ export async function uploadFile(
   return apiFetch('/api/upload', { method: 'POST', body: fd });
 }
 
-/** CSV settlement + chứng từ (đúng luồng V1); ít nhất một file. */
+/** CSV settlement + chung tu; it nhat mot file. */
 export async function uploadSettlementFiles(
   csv: File | null,
   invoice: File | null,
   meta: { userId?: string | null; storeId?: string | null } = {}
 ): Promise<UploadResponse> {
   if (!csv && !invoice) {
-    throw new Error('Cần ít nhất file CSV hoặc chứng từ (ảnh/PDF).');
+    throw new Error('Can it nhat file CSV hoac chung tu (anh/PDF).');
   }
   const fd = new FormData();
   if (csv) fd.append('csv_file', csv);
@@ -319,7 +270,7 @@ export async function deleteJob(jobId: string): Promise<void> {
   await apiFetch(`/api/upload/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
 }
 
-/** Chờ trích xuất xong (hoặc lỗi pipeline). */
+/** Cho trich xuat xong hoac loi pipeline. */
 export async function waitForExtraction(
   jobId: string,
   options?: { intervalMs?: number; maxAttempts?: number }
@@ -331,5 +282,93 @@ export async function waitForExtraction(
     if (ex.status !== 'processing') return ex;
     await new Promise((r) => setTimeout(r, intervalMs));
   }
-  throw new Error('Hết thời gian chờ xử lý trích xuất.');
+  throw new Error('Het thoi gian cho xu ly trich xuat.');
+}
+
+// ─── RAG Pipeline API ──────────────────────────────────────────────────────
+
+/** Kiểm tra trạng thái RAG backend (Pinecone + model). */
+export async function ragHealth(): Promise<RagHealthResponse> {
+  return apiFetch<RagHealthResponse>('/rag/health');
+}
+
+/**
+ * Hỏi đáp pháp lý — stream rich (token realtime + final metadata đầy đủ).
+ *
+ * Event từ backend:
+ * - { type: "token", token: "..." }
+ * - { type: "final", ...RagAskResponse }
+ * - [DONE]
+ */
+export function ragStreamRich(
+  payload: RagAskPayload,
+  callbacks: {
+    onToken: (token: string) => void;
+    onFinal: (result: RagAskResponse) => void;
+    onDone: () => void;
+    onError: (err: string) => void;
+  },
+): AbortController {
+  const controller = new AbortController();
+  const { onToken, onFinal, onDone, onError } = callbacks;
+
+  const run = async () => {
+    let res: Response;
+    try {
+      res = await fetch('/rag/stream-rich', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        onError((err as Error).message ?? 'Lỗi kết nối RAG backend.');
+      }
+      return;
+    }
+
+    if (!res.ok) {
+      onError(`RAG backend lỗi: HTTP ${res.status}`);
+      return;
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) { onError('Không đọc được stream.'); return; }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const data = trimmed.slice(5).trim();
+        if (data === '[DONE]') { onDone(); return; }
+        try {
+          const parsed = JSON.parse(data) as { type?: string; token?: string; error?: string } & Partial<RagAskResponse>;
+          if (parsed.error) { onError(parsed.error); return; }
+          if (parsed.type === 'token' && parsed.token) {
+            onToken(parsed.token);
+          }
+          if (parsed.type === 'final') {
+            onFinal(parsed as RagAskResponse);
+          }
+        } catch {
+          // bỏ qua dòng không parse được
+        }
+      }
+    }
+    onDone();
+  };
+
+  void run();
+  return controller;
 }

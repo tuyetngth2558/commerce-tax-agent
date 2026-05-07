@@ -19,3 +19,29 @@ HIERARCHICAL_PARENT_SIZE: int = 2048   # chars per parent chunk  (~800–1000 to
 HIERARCHICAL_CHILD_SIZE: int = 512     # chars per child chunk   (~150–250 tokens VN)
 HIERARCHICAL_CHILD_OVERLAP: int = 150  # overlap between children (~40–50 tokens VN)
 MIN_CHUNK_CHARS: int = 100             # drop chunks shorter than this
+
+# --- Embedding ---
+EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
+EMBEDDING_DIM: int = 1024
+
+# --- Pinecone ---
+PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
+PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "tax-law")
+
+# --- Search ---
+BM25_TOP_K: int = 20
+DENSE_TOP_K: int = 20
+HYBRID_TOP_K: int = 20
+RERANK_TOP_K: int = 3
+
+# --- Generation (LLM) ---
+# API tương thích OpenAI (FPT Cloud / OpenAI / Azure …)
+LLM_API_KEY: str    = os.getenv("DEFAULT_API_KEY")
+LLM_BASE_URL: str   = os.getenv("DEFAULT_BASE_URL")
+LLM_MODEL: str      = os.getenv("DEFAULT_MODEL_ID")
+LLM_TEMPERATURE: float = float(os.getenv("LLM_TEMPERATURE", "0.1"))  # thấp → ít hallucinate
+LLM_MAX_TOKENS: int    = int(os.getenv("LLM_MAX_TOKENS", "2048"))
+LLM_TOP_P: float       = float(os.getenv("LLM_TOP_P", "0.9"))
+# Path tới system prompt (tương đối với thư mục src/)
+_RAG_DIR = os.path.join(_SRC_DIR, "rag")
+SYSTEM_PROMPT_PATH: str = os.path.join(_RAG_DIR, "systemprompt.txt")
