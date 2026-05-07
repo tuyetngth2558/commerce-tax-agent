@@ -6,7 +6,7 @@ interface WelcomeModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: AuthUser | null;
-  onNavigate?: (page: string) => void;
+  onNavigate?: (page: string, search?: string) => void;
 }
 
 export default function WelcomeModal({ isOpen, onClose, user, onNavigate }: WelcomeModalProps) {

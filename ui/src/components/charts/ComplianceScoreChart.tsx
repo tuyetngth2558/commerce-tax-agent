@@ -21,6 +21,8 @@ export interface ShopScorePoint {
 
 interface ComplianceScoreChartProps {
   data: ShopScorePoint[];
+  /** Click vào cột của một shop */
+  onShopBarClick?: (shopName: string) => void;
 }
 
 function scoreColor(score: number): string {
@@ -30,12 +32,12 @@ function scoreColor(score: number): string {
 }
 
 function scoreLabel(score: number): string {
-  if (score >= 80) return 'An toàn';
-  if (score >= 60) return 'Cần theo dõi';
-  return 'Rủi ro cao';
+  if (score >= 80) return 'Sẵn sàng hơn';
+  if (score >= 60) return 'Cần kiểm tra';
+  return 'Cần xử lý trước';
 }
 
-export default function ComplianceScoreChart({ data }: ComplianceScoreChartProps) {
+export default function ComplianceScoreChart({ data, onShopBarClick }: ComplianceScoreChartProps) {
   const riskiest = [...data].sort((a, b) => a.score - b.score)[0];
 
   return (
@@ -43,13 +45,13 @@ export default function ComplianceScoreChart({ data }: ComplianceScoreChartProps
       <div className="mb-4 flex items-start justify-between gap-2 flex-wrap">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-            Điểm tuân thủ theo shop
+            Mức sẵn sàng kê khai theo shop
           </p>
-          <p className="mt-0.5 text-xs text-outline">Thấp hơn = rủi ro cao hơn</p>
+          <p className="mt-0.5 text-xs text-outline">Thấp hơn = cần kiểm tra trước khi kê khai</p>
         </div>
         {riskiest && riskiest.score < 80 && (
           <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-600">
-            ⚠ {riskiest.name} cần chú ý
+            ⚠ {riskiest.name} cần kiểm tra trước
           </span>
         )}
       </div>
@@ -82,7 +84,7 @@ export default function ComplianceScoreChart({ data }: ComplianceScoreChartProps
               const item = props.payload as ShopScorePoint;
               return [
                 `${value}/100 — ${scoreLabel(value)} (${item?.alertCount ?? 0} cảnh báo)`,
-                'Điểm tuân thủ',
+                'Mức sẵn sàng',
               ];
             }}
             contentStyle={{
@@ -91,7 +93,20 @@ export default function ComplianceScoreChart({ data }: ComplianceScoreChartProps
               fontSize: 12,
             }}
           />
-          <Bar dataKey="score" radius={[0, 6, 6, 0]} maxBarSize={28}>
+          <Bar
+            dataKey="score"
+            radius={[0, 6, 6, 0]}
+            maxBarSize={28}
+            cursor={onShopBarClick ? 'pointer' : 'default'}
+            onClick={
+              onShopBarClick
+                ? (payload: unknown) => {
+                    const name = (payload as { name?: string } | undefined)?.name;
+                    if (name) onShopBarClick(name);
+                  }
+                : undefined
+            }
+          >
             {data.map((d) => (
               <Cell key={d.name} fill={scoreColor(d.score)} />
             ))}
@@ -102,9 +117,9 @@ export default function ComplianceScoreChart({ data }: ComplianceScoreChartProps
       {/* Legend */}
       <div className="mt-3 flex flex-wrap gap-3 border-t border-outline-variant/30 pt-3">
         {[
-          { color: 'bg-emerald-500', label: '≥ 80 — An toàn' },
-          { color: 'bg-amber-400', label: '60–79 — Cần theo dõi' },
-          { color: 'bg-red-500', label: '< 60 — Rủi ro cao' },
+          { color: 'bg-emerald-500', label: '≥ 80 — Sẵn sàng hơn' },
+          { color: 'bg-amber-400', label: '60–79 — Cần kiểm tra' },
+          { color: 'bg-red-500', label: '< 60 — Cần xử lý trước' },
         ].map((l) => (
           <div key={l.label} className="flex items-center gap-1.5 text-[11px] text-outline">
             <span className={`size-2.5 rounded-full ${l.color}`} />
