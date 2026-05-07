@@ -20,10 +20,10 @@ import type { AuthUser } from '../api/types';
 
 export const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ', icon: LayoutDashboard },
-  { id: 'shops', label: 'Quản lý Cửa hàng', icon: Store },
+  { id: 'shops', label: 'Quản lý cửa hàng', icon: Store },
   { id: 'upload', label: 'Tải dữ liệu', icon: UploadCloud },
-  { id: 'history', label: 'Lịch sử', icon: History },
-  { id: 'compliance', label: 'Điểm Tuân thủ', icon: ShieldCheck },
+  { id: 'history', label: 'Lịch sử phiên', icon: History },
+  { id: 'compliance', label: 'Điểm tuân thủ', icon: ShieldCheck },
   { id: 'reports', label: 'Báo cáo Tháng', icon: FileText },
   { id: 'audit', label: 'Nhật ký Kiểm toán', icon: ListOrdered },
   { id: 'yearend', label: 'Tổng quan thuế cuối năm', icon: Package },
@@ -37,7 +37,7 @@ const ADMIN_NAV_ITEMS = [
 
 interface SidebarProps {
   activeId: string;
-  onNavigate: (id: string) => void;
+  onNavigate: (id: string, search?: string) => void;
   onLogout?: () => void;
   currentUser?: AuthUser | null;
   mobileOpen?: boolean;
@@ -53,7 +53,6 @@ export default function Sidebar({
   collapsed = false,
 }: SidebarProps) {
   const isAdmin = currentUser?.role === 'admin';
-  const navItems = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
   const homeId = isAdmin ? 'adminRag' : 'home';
 
   return (
@@ -82,26 +81,55 @@ export default function Sidebar({
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeId === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigate(item.id)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
-                isActive
-                  ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
-                  : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
-              }`}
-            >
-              <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
+      <nav className="flex-1 space-y-4 overflow-y-auto">
+        <div className="space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
+                  isActive
+                    ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
+                    : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
+                }`}
+              >
+                <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {isAdmin && (
+          <div className="space-y-1 border-t border-outline-variant pt-4">
+            <p className="px-3 pb-1 text-[10px] font-black uppercase tracking-[0.2em] text-outline">
+              Admin
+            </p>
+            {ADMIN_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
+                    isActive
+                      ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
+                      : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
+                  }`}
+                >
+                  <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       <div className="mt-auto border-t border-outline-variant pt-6">

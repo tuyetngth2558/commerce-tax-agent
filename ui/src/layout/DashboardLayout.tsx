@@ -8,7 +8,7 @@ import type { AuthUser } from '../api/types';
 interface DashboardLayoutProps {
   children: ReactNode;
   activeId: string;
-  onNavigate: (id: string) => void;
+  onNavigate: (id: string, search?: string) => void;
   onLogout?: () => void;
   currentUser?: AuthUser | null;
 }
@@ -24,8 +24,8 @@ export default function DashboardLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const closeMobile = () => setMobileNavOpen(false);
-  const handleNav = (id: string) => {
-    onNavigate(id);
+  const handleNav = (id: string, search?: string) => {
+    onNavigate(id, search);
     closeMobile();
   };
 
@@ -56,6 +56,7 @@ export default function DashboardLayout({
       >
         <TopBar
           currentUser={currentUser}
+          activeId={activeId}
           sidebarCollapsed={sidebarCollapsed}
           onMenuClick={() => setMobileNavOpen(true)}
           onSidebarToggle={() => setSidebarCollapsed((value) => !value)}
