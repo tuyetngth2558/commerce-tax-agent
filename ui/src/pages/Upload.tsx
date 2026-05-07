@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
 import { jobStatusToSync } from '../lib/jobStatus';
@@ -34,7 +35,15 @@ import {
   waitForExtraction,
   getAuditLogs,
 } from '../api/client';
-import type { AuthUser, StoreSummary, AuditLogSummary, CorrectionResponse } from '../api/types';
+import type {
+  AuthUser,
+  StoreSummary,
+  AuditLogSummary,
+  CorrectionResponse,
+  ECommerceWithholdingDocument,
+  ExtractionResponse,
+  TaxResponse,
+} from '../api/types';
 import { formatVnd } from '../lib/format';
 import {
   Table,
@@ -116,10 +125,11 @@ function summaryAfterCorrection(r: CorrectionResponse): string {
 
 type UploadDataProps = {
   currentUser?: AuthUser | null;
-  onNavigate?: (id: string) => void;
+  onNavigate?: (id: string, search?: string) => void;
 };
 
 export default function UploadData({ currentUser, onNavigate }: UploadDataProps) {
+  const [searchParams] = useSearchParams();
   const { jobs, loading: jobsLoading, error: jobsError, refetch } = useJobs(8000, currentUser?.id);
   const { logs, refetchLogs } = useAuditLogs(currentUser?.id);
   const { jobId, tax, refetchTax } = useLatestCompletedTax(jobs);
@@ -135,13 +145,106 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   const [stagedInvoices, setStagedInvoices] = useState<File[]>([]);
   const [reviewFocusJobId, setReviewFocusJobId] = useState<string | null>(null);
   const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
+  const [panelExtraction, setPanelExtraction] = useState<ExtractionResponse | null>(null);
+  const [panelTax, setPanelTax] = useState<TaxResponse | null>(null);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [storesLoading, setStoresLoading] = useState(true);
   const [selectedStoreId, setSelectedStoreId] = useState('');
   const [uploadZoneCollapsed, setUploadZoneCollapsed] = useState(false);
+  const lastAutoCollapsedJobIdRef = useRef<string | null>(null);
+  const [demoPreview, setDemoPreview] = useState(false);
+  const [demoScenario, setDemoScenario] = useState<'match' | 'revenue_mismatch' | 'withheld_mismatch'>('match');
+  const [demoExplainOpen, setDemoExplainOpen] = useState(false);
+  const [demoCorrectionOpen, setDemoCorrectionOpen] = useState(false);
 
   const alertsCount = tax?.alerts?.length ?? 0;
   const panelJobId = reviewFocusJobId ?? jobId;
+  const actionJobId = panelJobId;
+
+  useEffect(() => {
+    const jid = searchParams.get('job_id');
+    if (!jid) return;
+    setReviewFocusJobId(jid);
+    setUploadZoneCollapsed(true);
+  }, [searchParams]);
+
+  useEffect(() => {
+    // Tự động thu gọn khu vực kéo thả khi hệ thống đã trả kết quả cho phiên đang xem.
+    // Chỉ làm khi:
+    // - không bận xử lý
+    // - không còn file đang chọn
+    // - và chưa auto-collapse cho jobId này (tránh "giật" khi poll cập nhật)
+    if (!panelJobId) return;
+    if (busy) return;
+    if (stagedCsvs.length > 0 || stagedInvoices.length > 0) return;
+    if (uploadZoneCollapsed) return;
+    if (lastAutoCollapsedJobIdRef.current === panelJobId) return;
+
+    const extractionDone = !!panelExtraction && panelExtraction.status !== 'processing';
+    const taxDone = !!panelTax && panelTax.status === 'done';
+    if (extractionDone && taxDone) {
+      setUploadZoneCollapsed(true);
+      lastAutoCollapsedJobIdRef.current = panelJobId;
+    }
+  }, [
+    panelJobId,
+    busy,
+    stagedCsvs.length,
+    stagedInvoices.length,
+    uploadZoneCollapsed,
+    panelExtraction,
+    panelTax,
+  ]);
+
+  const demoData = (() => {
+    const csv = {
+      filename: 'settlement_2026-04_shopee.csv',
+      period: '2026-04',
+      industry: 'Dịch vụ, xây dựng',
+      revenue_raw: 850_000_000,
+      platform_fees: 38_000_000,
+      refunds: 12_000_000,
+    };
+    const docBase = {
+      filename: 'CTKT_TMĐT_000601_SHP-2026.pdf',
+      document_no: '000601',
+      symbol: 'SHP/2026',
+      issuer_name: 'CÔNG TY TNHH SHOPEE',
+      issuer_tax_code: '0313654543',
+      taxpayer_name: 'Nguyễn Văn Hùng',
+      issue_date: '2026-03-01',
+      revenue_reported: 850_000_000,
+      withheld_gtgt: 8_500_000,
+      withheld_tncn: 4_250_000,
+      withheld_total: 12_750_000,
+    };
+    const doc =
+      demoScenario === 'revenue_mismatch'
+        ? { ...docBase, revenue_reported: 820_000_000 }
+        : docBase;
+    const systemWithheld =
+      demoScenario === 'withheld_mismatch'
+        ? { gtgt: 6_800_000, tncn: 3_400_000 }
+        : { gtgt: 8_500_000, tncn: 4_250_000 };
+
+    const deltaRevenue = Math.abs(csv.revenue_raw - doc.revenue_reported);
+    const revenueMismatch = deltaRevenue >= 5_000_000 || (deltaRevenue / Math.max(csv.revenue_raw, 1)) >= 0.05;
+    const totalWithheldSystem = systemWithheld.gtgt + systemWithheld.tncn;
+    const deltaWithheld = Math.abs(doc.withheld_total - totalWithheldSystem);
+    const withheldTol = Math.max(50_000, 0.02 * Math.max(doc.withheld_total, totalWithheldSystem, 1));
+    const withheldMismatch = deltaWithheld >= withheldTol;
+
+    return {
+      csv,
+      doc,
+      systemWithheld,
+      totalWithheldSystem,
+      deltaRevenue,
+      revenueMismatch,
+      deltaWithheld,
+      withheldMismatch,
+    };
+  })();
 
   const openExplain = (code: string | null) => {
     setExplainCode(code);
@@ -170,6 +273,18 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       alive = false;
     };
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    const sid = searchParams.get('store_id');
+    if (!sid || stores.length === 0) return;
+    if (!stores.some((s) => s.id === sid)) return;
+    setSelectedStoreId(sid);
+    try {
+      window.localStorage.setItem('scaify_active_store_id', sid);
+    } catch {
+      /* ignore */
+    }
+  }, [searchParams, stores]);
 
   useEffect(() => {
     if (stagedCsvs.length > 0 || stagedInvoices.length > 0) {
@@ -306,6 +421,79 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   if (stagedCsvs.length) summaryParts.push(`${stagedCsvs.length} CSV`);
   if (stagedInvoices.length) summaryParts.push(`${stagedInvoices.length} chứng từ`);
 
+  const num = (v: unknown): number => {
+    const n = typeof v === 'number' ? v : Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const panelCsv = panelExtraction?.csv_result as Record<string, unknown> | undefined;
+  const panelOcr = panelExtraction?.ocr_result as (Record<string, unknown> & Partial<ECommerceWithholdingDocument>) | undefined;
+
+  const panelCsvData = panelCsv?.data as Record<string, unknown> | undefined;
+  const panelCsvSummary = panelCsvData?.summary as Record<string, unknown> | undefined;
+
+  const panelIndustryRaw =
+    typeof panelCsv?.industry === 'string' && panelCsv.industry !== 'N/A' ? panelCsv.industry : '—';
+  const panelIndustry =
+    panelIndustryRaw === 'goods'
+      ? 'Phân phối, hàng hóa'
+      : panelIndustryRaw === 'services'
+        ? 'Dịch vụ, xây dựng'
+        : panelIndustryRaw === 'manufacturing'
+          ? 'Sản xuất, vận tải'
+          : panelIndustryRaw === 'other'
+            ? 'Kinh doanh khác'
+            : panelIndustryRaw;
+
+  const panelRevenueCsv = num(
+    (panelCsvSummary?.revenue_raw as { sum?: unknown } | undefined)?.sum ?? panelCsv?.revenue_raw
+  );
+  const panelFeesCsv = num(
+    (panelCsvSummary?.platform_fees as { sum?: unknown } | undefined)?.sum ?? panelCsv?.platform_fees
+  );
+  const panelRefundsCsv = num(
+    (panelCsvSummary?.refunds as { sum?: unknown } | undefined)?.sum ?? panelCsv?.refunds
+  );
+
+  const panelOcrNested = panelOcr?.data as Record<string, unknown> | undefined;
+  const panelRevenueDoc = num(
+    panelOcr?.revenue_reported ??
+      panelOcrNested?.revenue_reported ??
+      panelOcrNested?.revenue ??
+      panelOcrNested?.subtotal
+  );
+  const panelWhGtgt = num(
+    panelOcr?.withheld_gtgt ??
+      panelOcrNested?.withheld_gtgt ??
+      panelOcrNested?.vat_tax ??
+      panelOcrNested?.vat_amount
+  );
+  const panelWhTncn = num(
+    panelOcr?.withheld_tncn ??
+      panelOcrNested?.withheld_tncn ??
+      panelOcrNested?.pit_tax ??
+      panelOcrNested?.pit_amount
+  );
+  let panelWhTotal = num(panelOcr?.withheld_total ?? panelOcrNested?.withheld_total ?? panelOcrNested?.total_tax);
+  if (panelWhTotal <= 0 && (panelWhGtgt > 0 || panelWhTncn > 0)) panelWhTotal = panelWhGtgt + panelWhTncn;
+
+  const panelIssueDate =
+    typeof panelOcr?.issue_date === 'string'
+      ? panelOcr.issue_date
+      : typeof panelOcrNested?.issue_date === 'string'
+        ? (panelOcrNested.issue_date as string)
+        : '—';
+  const panelMst =
+    typeof panelOcr?.issuer_tax_code === 'string' && panelOcr.issuer_tax_code !== 'N/A'
+      ? panelOcr.issuer_tax_code
+      : typeof panelOcrNested?.withholding_org_tax_code === 'string'
+        ? (panelOcrNested.withholding_org_tax_code as string)
+        : '—';
+  const panelWarnings =
+    Array.isArray((panelOcr as { warnings?: unknown } | undefined)?.warnings)
+      ? ((panelOcr as { warnings: string[] }).warnings ?? [])
+      : [];
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.98 }}
@@ -313,12 +501,81 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       className="space-y-8"
     >
       <div className="mb-6 sm:mb-8">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant/60 bg-surface px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="text-base">{demoPreview ? '🧪' : '📄'}</span>
+            <div>
+              <p className="text-xs font-bold text-on-surface">
+                {demoPreview ? 'Đang xem trước dữ liệu đối soát (Demo)' : 'Xem trước luồng khi có dữ liệu'}
+              </p>
+              <p className="text-[11px] text-outline">
+                {demoPreview ? 'Dùng để hình dung luồng CSV → chứng từ → đối soát → xác nhận.' : 'Bật demo để xem dữ liệu mẫu.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {demoPreview && (
+              <>
+                <span className="text-[11px] font-bold text-outline">Kịch bản:</span>
+                <button
+                  type="button"
+                  onClick={() => setDemoScenario('match')}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    demoScenario === 'match'
+                      ? 'bg-primary text-white'
+                      : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
+                  }`}
+                >
+                  Khớp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDemoScenario('revenue_mismatch')}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    demoScenario === 'revenue_mismatch'
+                      ? 'bg-primary text-white'
+                      : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
+                  }`}
+                >
+                  Lệch doanh thu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDemoScenario('withheld_mismatch')}
+                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    demoScenario === 'withheld_mismatch'
+                      ? 'bg-primary text-white'
+                      : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
+                  }`}
+                >
+                  Lệch thuế KH
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setDemoPreview((v) => !v);
+                setDemoExplainOpen(false);
+                setDemoCorrectionOpen(false);
+              }}
+              className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                demoPreview
+                  ? 'bg-amber-200 text-amber-800 hover:bg-amber-300'
+                  : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
+              }`}
+            >
+              {demoPreview ? 'Tắt xem trước' : 'Xem trước dữ liệu đối soát'}
+            </button>
+          </div>
+        </div>
+
         <h2 className="mb-2 font-display text-2xl font-bold sm:text-3xl">
-          Tải dữ liệu lên
+          Dữ liệu và đối soát
         </h2>
         <p className="text-sm leading-relaxed text-outline sm:text-base">
-          Tải file doanh thu và chứng từ để hệ thống xử lý tự động, sau đó xem cảnh báo và chỉnh sửa dữ
-          liệu ngay tại trang này khi cần.
+          Tải CSV từ sàn và chứng từ khấu trừ thuế TMĐT để hệ thống trích xuất, đối soát và gợi ý chỗ cần xác nhận
+          trước khi lập hồ sơ tháng.
         </p>
       </div>
 
@@ -432,11 +689,11 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button type="button" variant="outline" disabled={busy} onClick={pickCsv}>
                     <FileText className="size-4" />
-                    Chọn CSV
+                    Chọn CSV từ sàn
                   </Button>
                   <Button type="button" variant="outline" disabled={busy} onClick={pickInvoice}>
                     <ImageIcon className="size-4" />
-                    Chọn ảnh hóa đơn
+                    Chọn chứng từ (PDF/ảnh)
                   </Button>
                   <a
                     href="/sample-settlement.csv"
@@ -449,9 +706,9 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 </div>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {[
-                    { label: 'CSV settlement', icon: FileText },
-                    { label: 'Hình ảnh', icon: ImageIcon },
-                    { label: 'PDF hóa đơn', icon: FileCheck },
+                    { label: 'CSV từ sàn', icon: FileText },
+                    { label: 'Ảnh chứng từ', icon: ImageIcon },
+                    { label: 'PDF chứng từ', icon: FileCheck },
                   ].map((tag) => (
                     <div
                       key={tag.label}
@@ -549,83 +806,186 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
             </>
           )}
 
+          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">CSV từ sàn</p>
+            <p className="mt-1 text-xs text-outline">
+              Dùng để lấy doanh thu, phí sàn và hoàn trả theo kỳ.
+            </p>
+            {demoPreview ? (
+              <ul className="mt-3 space-y-2 text-sm">
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Tệp</span>
+                  <span className="font-mono text-xs">{demoData.csv.filename}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Kỳ</span>
+                  <span className="font-mono text-xs">{demoData.csv.period}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Ngành</span>
+                  <span className="font-mono text-xs">{demoData.csv.industry}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Doanh thu gộp (CSV)</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.csv.revenue_raw)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Phí sàn (CSV)</span>
+                  <span className="font-mono">{formatVnd(demoData.csv.platform_fees)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Hoàn trả (CSV)</span>
+                  <span className="font-mono">{formatVnd(demoData.csv.refunds)}</span>
+                </li>
+              </ul>
+            ) : panelJobId && panelCsv ? (
+              <ul className="mt-3 space-y-2 text-sm">
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Ngành hàng</span>
+                  <span className="font-mono">{panelIndustry}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Doanh thu gộp (CSV)</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(panelRevenueCsv)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Phí sàn (CSV)</span>
+                  <span className="font-mono">{formatVnd(panelFeesCsv)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Hoàn trả (CSV)</span>
+                  <span className="font-mono">{formatVnd(panelRefundsCsv)}</span>
+                </li>
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-outline">
+                {panelJobId ? 'Đang chờ trích xuất CSV…' : 'Hoàn tất một phiên xử lý để xem số liệu CSV.'}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Chứng từ khấu trừ thuế TMĐT</p>
+            <p className="mt-1 text-xs text-outline">
+              Dùng để đọc doanh thu trên chứng từ và số thuế GTGT/TNCN đã khấu trừ.
+            </p>
+            {demoPreview ? (
+              <ul className="mt-3 space-y-2 text-sm">
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Tệp</span>
+                  <span className="font-mono text-xs">{demoData.doc.filename}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Số chứng từ</span>
+                  <span className="font-mono text-xs">{demoData.doc.document_no}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Ký hiệu</span>
+                  <span className="font-mono text-xs">{demoData.doc.symbol}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Tổ chức khấu trừ</span>
+                  <span className="max-w-[220px] truncate text-right font-mono text-xs">
+                    {demoData.doc.issuer_name} — MST {demoData.doc.issuer_tax_code}
+                  </span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Người nộp thuế</span>
+                  <span className="font-mono text-xs">{demoData.doc.taxpayer_name}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Ngày chứng từ</span>
+                  <span className="font-mono text-xs">{demoData.doc.issue_date}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Doanh thu trên chứng từ</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.doc.revenue_reported)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Thuế GTGT (khấu trừ)</span>
+                  <span className="font-mono">{formatVnd(demoData.doc.withheld_gtgt)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Thuế TNCN (khấu trừ)</span>
+                  <span className="font-mono">{formatVnd(demoData.doc.withheld_tncn)}</span>
+                </li>
+                <li className="flex justify-between gap-2 border-t border-outline-variant/60 pt-2">
+                  <span className="text-outline">Tổng thuế đã khấu trừ</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.doc.withheld_total)}</span>
+                </li>
+              </ul>
+            ) : panelJobId && panelOcr ? (
+              <ul className="mt-3 space-y-2 text-sm">
+                {panelWarnings.length > 0 && (
+                  <li className="mb-2 rounded-lg border border-amber-200 bg-amber-50/90 px-2 py-1.5 text-xs text-amber-950">
+                    <span className="font-bold">OCR/VLM: </span>
+                    {panelWarnings.slice(0, 2).join(' · ')}
+                  </li>
+                )}
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Doanh thu trên chứng từ</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(panelRevenueDoc)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Thuế GTGT (khấu trừ)</span>
+                  <span className="font-mono">{formatVnd(panelWhGtgt)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Thuế TNCN (khấu trừ)</span>
+                  <span className="font-mono">{formatVnd(panelWhTncn)}</span>
+                </li>
+                <li className="flex justify-between gap-2 border-t border-outline-variant/60 pt-2">
+                  <span className="text-outline">Tổng thuế đã khấu trừ</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(panelWhTotal)}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Ngày chứng từ</span>
+                  <span className="font-mono text-xs">{panelIssueDate}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">MST tổ chức KTT</span>
+                  <span className="max-w-[160px] truncate font-mono text-xs">{panelMst}</span>
+                </li>
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-outline">
+                {panelJobId ? 'Đang chờ OCR/VLM…' : 'Hoàn tất một phiên xử lý để xem kết quả chứng từ.'}
+              </p>
+            )}
+          </div>
+
           {panelJobId && (
             <UploadReviewPanel
               jobId={panelJobId}
               busy={busy}
               onExplain={(code) => openExplain(code ?? null)}
               refreshKey={reviewRefreshKey}
+              hideSourceCards
+              onData={({ extraction, tax }) => {
+                setPanelExtraction(extraction);
+                setPanelTax(tax);
+              }}
             />
           )}
-
-          <div>
-            <h3 className="mb-3 font-display text-sm font-bold tracking-wider text-outline">
-              Upload gần nhất (tối đa 10 dòng)
-            </h3>
-            <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl">
-              {jobsLoading && jobs.length === 0 ? (
-                <p className="p-6 text-sm text-outline">Đang tải…</p>
-              ) : jobs.length === 0 ? (
-                <p className="p-6 text-sm text-outline">Chưa có phiên nào.</p>
-              ) : (
-                <Table bare className="min-w-[560px]">
-                  <TableHead>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHeaderCell>Mã phiên</TableHeaderCell>
-                      <TableHeaderCell>Tệp</TableHeaderCell>
-                      <TableHeaderCell>Loại</TableHeaderCell>
-                      <TableHeaderCell>Trạng thái</TableHeaderCell>
-                      <TableHeaderCell className="text-right">Thao tác</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {recentJobs.map((j) => (
-                      <TableRow key={j.job_id}>
-                        <TableCell className="font-mono text-xs">
-                          {j.job_id.slice(0, 8)}…
-                        </TableCell>
-                        <TableCell className="max-w-[200px] truncate text-sm">
-                          {j.filename ?? '—'}
-                        </TableCell>
-                        <TableCell className="text-xs text-outline">
-                          {j.file_kind ?? '—'}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={jobStatusToSync(j.status)} />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            {j.status === 'done' && (
-                              <a
-                                href={reportDownloadUrl(j.job_id)}
-                                download
-                                className="text-xs font-bold text-primary hover:underline"
-                              >
-                                CSV báo cáo
-                              </a>
-                            )}
-                            <button
-                              type="button"
-                              className="text-xs font-bold text-red-600 hover:underline"
-                              onClick={() =>
-                                void deleteJob(j.job_id).then(() => refetch())
-                              }
-                            >
-                              Xóa
-                            </button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
+          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">
+              Lịch sử phiên
+            </p>
+            <p className="mt-1 text-xs text-outline">
+              Danh sách tất cả phiên xử lý nằm ở Lịch sử phiên.
+            </p>
+            <div className="mt-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => onNavigate?.('history')}
+                disabled={!onNavigate}
+              >
+                Mở Lịch sử phiên
+              </Button>
             </div>
-            {jobs.length > 2 && (
-              <p className="mt-2 text-xs text-outline">
-                Và {jobs.length - 2} phiên khác — xem thêm tại Lịch sử.
-              </p>
-            )}
           </div>
         </div>
 
@@ -638,13 +998,13 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
               <li className="flex gap-2.5">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>Một hoặc nhiều file CSV</strong> settlement (doanh thu, phí sàn, hoàn trả).
+                  <strong>CSV từ sàn</strong> (doanh thu, phí sàn, hoàn trả).
                 </span>
               </li>
               <li className="flex gap-2.5">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>Một hoặc nhiều ảnh/PDF</strong> hóa đơn — hệ thống sẽ tạo các phiên xử lý song song.
+                  <strong>PDF/ảnh chứng từ khấu trừ TMĐT</strong> — hệ thống sẽ trích xuất và đối soát theo phiên.
                 </span>
               </li>
               <li className="flex gap-2.5">
@@ -657,102 +1017,20 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
               </li>
             </ul>
           </div>
-
-          <div className="space-y-3 rounded-2xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 shadow-sm sm:p-5">
-            <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-primary/10 p-2">
-                <AlertTriangle size={18} className="text-primary" />
-              </div>
-              <div>
-                <h4 className="font-display text-sm font-bold text-on-surface">
-                  Explain Tax &amp; Correction
-                </h4>
-                <div className="mt-8 flex justify-center gap-4 text-[13px] items-center">
-                  <a href="#" className="font-bold text-primary hover:underline">
-                    Xem hướng dẫn
-                  </a>
-                  <span className="text-outline-variant">•</span>
-                  <a href="#" className="font-bold text-outline hover:text-primary">
-                    Tải CSV mẫu
-                  </a>
-                  <span className="text-outline-variant">•</span>
-                  <button 
-                    type="button" 
-                    onClick={handleDemoUpload} 
-                    disabled={busy}
-                    className="font-bold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1"
-                  >
-                    <Brain size={14} /> Thử nghiệm Demo
-                  </button>
-                </div>
-                <p className="mt-1 text-[11px] leading-snug text-outline">
-                  Luồng: <strong>Cảnh báo → Giải thích → Sửa số → Tính lại</strong> — phiên hoàn tất gần
-                  nhất{' '}
-                  {jobId ? (
-                    <span className="font-mono">({jobId.slice(0, 8)}…)</span>
-                  ) : (
-                    '(chưa có)'
-                  )}
-                  .
-                </p>
-              </div>
-            </div>
-
-            {jobId ? (
-              <>
-                <p className="text-xs leading-relaxed text-outline sm:text-sm">
-                  {alertsCount > 0 ? (
-                    <>
-                      <strong>{alertsCount}</strong> cảnh báo — mở giải thích hoặc chỉnh VLM/CSV rồi tính
-                      lại.
-                    </>
-                  ) : (
-                    <>Chưa có cảnh báo; vẫn có thể chỉnh số nếu cần.</>
-                  )}
-                </p>
-                <div className="flex flex-col gap-2">
-                  <Button
-                    type="button"
-                    variant="primary"
-                    block
-                    className="justify-center gap-2 py-2.5"
-                    onClick={() => openExplain(null)}
-                  >
-                    <AlertTriangle size={16} />
-                    Xem giải thích
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    block
-                    className="justify-center gap-2 py-2.5"
-                    onClick={() => setCorrectionOpen(true)}
-                  >
-                    <Pencil size={16} />
-                    Sửa dữ liệu &amp; tính lại
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <p className="text-xs leading-relaxed text-outline sm:text-sm">
-                Hoàn tất một phiên upload ở trên để dùng Explain và Correction.
-              </p>
-            )}
-          </div>
         </div>
       </div>
 
       <ExplainTaxModal
         open={explainOpen}
         onClose={() => setExplainOpen(false)}
-        jobId={jobId}
+        jobId={actionJobId}
         highlightCode={explainCode}
         onSuaDuLieu={() => setCorrectionOpen(true)}
       />
       <CorrectionModal
         open={correctionOpen}
         onClose={() => setCorrectionOpen(false)}
-        jobId={jobId}
+        jobId={actionJobId}
         onSuccess={(result) => {
           void refetchTax();
           setReviewRefreshKey((k) => k + 1);

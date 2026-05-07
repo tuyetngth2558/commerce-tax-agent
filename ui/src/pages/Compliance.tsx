@@ -1,17 +1,18 @@
 import { motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Download, RefreshCw, Lightbulb } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { useJobs } from '../hooks/useJobs';
 import { useLatestCompletedTax } from '../hooks/useLatestCompletedTax';
 import { formatVnd } from '../lib/format';
-import { getComplianceSummary, reportDownloadUrl } from '../api/client';
-import type { AuthUser, ComplianceSummaryResponse } from '../api/types';
+import { getComplianceSummary, getStores, reportDownloadUrl } from '../api/client';
+import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../api/types';
 
 function scoreLabel(score: number): string {
-  if (score >= 85) return 'Tốt';
-  if (score >= 70) return 'Nên xem lại';
-  return 'Cần chỉnh ngay';
+  if (score >= 85) return 'Sẵn sàng kê khai';
+  if (score >= 70) return 'Cần kiểm tra';
+  return 'Rủi ro dữ liệu';
 }
 
 function scoreTone(score: number) {
@@ -36,17 +37,37 @@ function scoreTone(score: number) {
   };
 }
 
+function recordValue(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function numValue(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 type ComplianceScoreProps = {
   currentUser?: AuthUser | null;
-  onNavigate?: (id: string) => void;
+  onNavigate?: (id: string, search?: string) => void;
 };
 
 export default function ComplianceScore({ currentUser, onNavigate }: ComplianceScoreProps) {
+  const [searchParams] = useSearchParams();
   const { jobs, refetch } = useJobs(12000, currentUser?.id);
   const { tax, loading: taxLoading } = useLatestCompletedTax(jobs);
+  const [stores, setStores] = useState<StoreSummary[]>([]);
+  const [storesLoading, setStoresLoading] = useState(true);
+  const [storesError, setStoresError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState<string>(() => {
+    try {
+      return searchParams.get('store_id') ?? window.localStorage.getItem('scaify_active_store_id') ?? '';
+    } catch {
+      return searchParams.get('store_id') ?? '';
+    }
+  });
 
   useEffect(() => {
     let alive = true;
@@ -65,21 +86,95 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
     };
   }, [currentUser?.id]);
 
-  const dash = tax?.dashboard ?? {};
-  const hasTaxSession = false;
-  const hasData = hasTaxSession || Boolean(summary?.has_data);
+  useEffect(() => {
+    let alive = true;
+    setStoresLoading(true);
+    setStoresError(null);
+    void getStores(currentUser?.id)
+      .then((data) => {
+        if (!alive) return;
+        setStores(data.stores);
+      })
+      .catch((err: Error) => {
+        if (!alive) return;
+        setStoresError(err.message);
+      })
+      .finally(() => {
+        if (!alive) return;
+        setStoresLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    const sid = searchParams.get('store_id');
+    if (sid && sid !== selectedStoreId) setSelectedStoreId(sid);
+  }, [searchParams, selectedStoreId]);
+
+  useEffect(() => {
+    const sid = searchParams.get('store_id');
+    if (!sid) return;
+    try {
+      window.localStorage.setItem('scaify_active_store_id', sid);
+    } catch {
+      /* ignore */
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (storesLoading) return;
+    if (stores.length === 0) return;
+    if (selectedStoreId && stores.some((s) => s.id === selectedStoreId)) return;
+
+    let sid = '';
+    try {
+      sid = window.localStorage.getItem('scaify_active_store_id') ?? '';
+    } catch {
+      sid = '';
+    }
+    const next = stores.some((s) => s.id === sid) ? sid : stores[0]?.id ?? '';
+    if (next && next !== selectedStoreId) {
+      setSelectedStoreId(next);
+      try {
+        window.localStorage.setItem('scaify_active_store_id', next);
+      } catch {
+        /* ignore */
+      }
+      onNavigate?.('compliance', `store_id=${encodeURIComponent(next)}`);
+    }
+  }, [storesLoading, stores, selectedStoreId, onNavigate]);
+
+  const selectedStore = useMemo(
+    () => (selectedStoreId ? stores.find((s) => s.id === selectedStoreId) ?? null : null),
+    [stores, selectedStoreId]
+  );
+
+  const selectedEst = recordValue(selectedStore?.latest_estimation);
+  const selectedCalc = recordValue(selectedEst.calculation_detail);
+  const selectedDash = recordValue(selectedCalc.dashboard);
+
+  const dash = Object.keys(selectedDash).length > 0 ? selectedDash : (tax?.dashboard ?? {});
+  const hasJobDone = jobs.some((j) => j.status === 'done');
+  const hasTaxSession = Boolean(tax) || hasJobDone;
+  const hasStoreScopedData = Boolean(selectedStore?.latest_estimation) || Boolean(selectedStore?.latest_report);
+  const hasData = hasStoreScopedData || hasTaxSession || Boolean(summary?.has_data);
 
   const risk = String(dash.risk_level ?? 'OK').toUpperCase();
   const scoreFromRisk =
     risk === 'WARNING' ? 42 : risk === 'CONFIRM' ? 65 : 88;
-  const score = hasTaxSession ? scoreFromRisk : summary?.score ?? 0;
+  const scoreFromStore = numValue(selectedDash.compliance_score ?? selectedEst.score) ?? null;
+  const score = scoreFromStore ?? (hasTaxSession ? scoreFromRisk : summary?.score ?? 0);
   const tone = scoreTone(score);
   const badgeText = hasData ? summary?.label ?? scoreLabel(score) : 'Chưa có dữ liệu';
 
   const pct = Number(dash.pct_of_threshold ?? 0) || 0;
-  const alerts = Number(dash.alerts_count ?? tax?.alerts?.length ?? 0) || 0;
-  const revenueVal = Number(tax?.tax_result?.annualized_revenue ?? 0) || 0;
-  const taxVal = Number(tax?.tax_result?.total_tax_due ?? 0) || 0;
+  const alerts = Number(dash.alerts_count ?? selectedCalc.alerts_count ?? tax?.alerts?.length ?? 0) || 0;
+  const revenueVal =
+    Number(selectedDash.annualized_revenue ?? selectedDash.total_revenue ?? tax?.tax_result?.annualized_revenue ?? 0) || 0;
+  const taxVal =
+    Number(selectedDash.total_tax_due ?? selectedDash.payable_tax ?? tax?.tax_result?.total_tax_due ?? 0) || 0;
 
   const metrics = hasTaxSession
     ? [
@@ -102,14 +197,29 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       ]
     : summary?.metrics ?? [];
 
+  const groupedMetrics = (() => {
+    const list = metrics ?? [];
+    const norm = (s: string) => s.toLowerCase();
+    const findValue = (pred: (l: string) => boolean) => {
+      const hit = list.find((m) => pred(norm(m.label ?? '')));
+      return hit ? Number(hit.value ?? 0) : 0;
+    };
+    return [
+      { label: 'Thiếu dữ liệu', value: findValue((l) => l.includes('thiếu') || l.includes('chưa cập nhật') || l.includes('dữ liệu thiếu')), to: 'upload' },
+      { label: 'Lệch dữ liệu', value: findValue((l) => l.includes('lệch') || l.includes('chênh lệch')), to: 'audit' },
+      { label: 'Gần ngưỡng', value: findValue((l) => l.includes('ngưỡng') || l.includes('500 triệu')), to: 'yearend' },
+      { label: 'Cần xác nhận', value: findValue((l) => l.includes('xác nhận') || l.includes('cần xem lại') || l.includes('confirm')), to: 'reports' },
+    ] as Array<{ label: string; value: number; to: string }>;
+  })();
+
   const insightCards = [
     {
       title: 'Gợi ý từ hệ thống',
-      lead: 'Những điểm đang được nhắc nhở',
+      lead: 'Tổng hợp tháng để rà soát trước kê khai',
       body: hasData
-        ? `Hiện có ${alerts} nhắc nhở. Mức độ ưu tiên: ${risk === 'OK' ? 'bình thường' : risk === 'CONFIRM' ? 'nên kiểm tra' : 'cần xem xét'}. Doanh thu quy đổi cả năm (ước tính): ${formatVnd(revenueVal)}.`
-        : 'Khi bạn tải dữ liệu và xử lý xong, phần này sẽ tóm tắt nhanh tình trạng hồ sơ.',
-      btn: 'Xem hồ sơ',
+        ? `Hiện có ${alerts} cảnh báo/nhắc nhở. Trạng thái: ${scoreLabel(score)}.`
+        : 'Khi bạn tải dữ liệu và xử lý xong, phần này sẽ tóm tắt nhanh tình trạng kiểm soát.',
+      btn: 'Mở Upload',
       accent: 'border-l-primary',
     },
     {
@@ -118,14 +228,14 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       body: hasData
         ? `Khoảng ${Math.round(pct)}% so với mức tham chiếu (chỉ mang tính minh họa, không thay thế tư vấn chuyên môn).`
         : 'Chưa có số liệu để hiển thị.',
-      btn: 'Tìm hiểu thêm',
+      btn: 'Xem cuối năm',
       accent: 'border-l-secondary',
     },
     {
       title: 'Tải về',
       lead: 'Báo cáo tổng hợp',
       body: 'Trong mục Lịch sử hoặc Tải dữ liệu, bạn có thể tải file sau khi xử lý xong.',
-      btn: 'Hướng dẫn tải',
+      btn: 'Mở Báo cáo tháng',
       accent: 'border-l-primary-container',
     },
   ];
@@ -146,7 +256,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
 
   function targetPageForMetricReason(label: string): string {
     const L = label.toLowerCase();
-    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng 500 triệu')) return 'reports';
+    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng 500 triệu')) return 'yearend';
     if (L.includes('chưa cập nhật') || L.includes('dữ liệu thiếu')) return 'upload';
     if (L.includes('dữ liệu lệch') || L.includes('chênh lệch')) return 'audit';
     if (L.includes('sửa nhiều lần')) return 'history';
@@ -162,6 +272,8 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
     return 'upload';
   }
 
+  const prioritizedMetrics = groupedMetrics;
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -171,13 +283,48 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Sức khỏe tuân thủ
+            Sức khỏe kiểm soát
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-outline">
-            Điểm phản ánh mức độ &quot;ổn định&quot; của hồ sơ shop: hồ sơ đầy đủ, số liệu khớp nhau, cập nhật đều
-            đặn và các yếu tố cần lưu ý khác. Điểm càng cao càng tốt; đây chỉ là công cụ hỗ trợ, không thay thế tư
-            vấn kế toán hay thuế.
+            Bản tổng hợp tháng để rà soát trước kê khai: thiếu dữ liệu, lệch dữ liệu, gần ngưỡng, và các mục cần xác nhận.
           </p>
+          {storesError && (
+            <p className="mt-2 text-xs text-red-600">{storesError}</p>
+          )}
+          {stores.length >= 2 && (
+            <div className="mt-3 max-w-md">
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">
+                Chọn cửa hàng
+              </p>
+              <select
+                value={selectedStoreId}
+                onChange={(e) => {
+                  const sid = e.target.value;
+                  setSelectedStoreId(sid);
+                  try {
+                    window.localStorage.setItem('scaify_active_store_id', sid);
+                  } catch {
+                    /* ignore */
+                  }
+                  onNavigate?.('compliance', `store_id=${encodeURIComponent(sid)}`);
+                }}
+                disabled={storesLoading || stores.length === 0}
+                className="mt-2 min-h-12 w-full rounded-xl border border-outline-variant bg-white px-4 text-sm font-medium text-on-surface outline-none focus:border-primary focus:ring-4 focus:ring-primary/5 disabled:bg-surface disabled:text-outline"
+              >
+                <option value="">{storesLoading ? 'Đang tải cửa hàng...' : 'Chọn cửa hàng'}</option>
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.store_name ?? s.store_code ?? s.id}
+                  </option>
+                ))}
+              </select>
+              {selectedStore && (
+                <p className="mt-1 text-xs text-outline">
+                  Đang xem theo shop: <span className="font-semibold text-on-surface">{selectedStore.store_name ?? selectedStore.store_code ?? selectedStore.id}</span>
+                </p>
+              )}
+            </div>
+          )}
           {taxLoading && (
             <p className="mt-2 text-xs text-outline">Đang tải kết quả thuế…</p>
           )}
@@ -190,25 +337,14 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
           {!summaryLoading && !hasData && !summaryError && (
             <p className="mt-2 text-xs text-outline">Chưa có đủ dữ liệu để tính điểm. Hãy tải và xử lý dữ liệu trước.</p>
           )}
-          {hasData && (
-            <p className="mt-2 text-sm text-on-surface">
-              Số thuế dự kiến (tham khảo):{' '}
-              <strong className="text-primary">{formatVnd(taxVal)}</strong>
+          {hasData && taxVal > 0 && (
+            <p className="mt-2 text-xs text-outline">
+              Thuế preview chỉ để tham khảo (không phải số kê khai chính thức):{' '}
+              <strong className="text-on-surface">{formatVnd(taxVal)}</strong>
             </p>
           )}
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          <Button
-            variant="outline"
-            size="md"
-            className="gap-2 text-xs uppercase tracking-widest text-on-surface hover:text-primary"
-            onClick={() => {
-              const id = jobs.find((j) => j.status === 'done')?.job_id;
-              if (id) window.open(reportDownloadUrl(id), '_blank', 'noopener,noreferrer');
-            }}
-          >
-            <Download size={16} /> Xuất báo cáo
-          </Button>
           <Button
             size="md"
             className="gap-2 text-xs uppercase tracking-widest text-white shadow-lg shadow-primary/20"
@@ -258,14 +394,18 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
                 <div className={`mt-3 inline-block rounded-full px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] ${tone.badge}`}>
                   {badgeText}
                 </div>
+                {hasData && (
+                  <p className="mt-2 text-xs text-outline">
+                  </p>
+                )}
               </div>
             </div>
 
             <div className="mt-6 flex flex-wrap justify-center gap-4 lg:mt-8 lg:gap-6">
               {[
-                { label: 'Cần chỉnh ngay 0–69', color: 'bg-red-500' },
-                { label: 'Nên xem lại 70–84', color: 'bg-amber-500' },
-                { label: 'Tốt 85–100', color: 'bg-emerald-500' },
+                { label: 'Rủi ro dữ liệu 0–69', color: 'bg-red-500' },
+                { label: 'Cần kiểm tra 70–84', color: 'bg-amber-500' },
+                { label: 'Sẵn sàng kê khai 85–100', color: 'bg-emerald-500' },
               ].map((l) => (
                 <div key={l.label} className="flex items-center gap-2">
                   <div className={`size-3 rounded-full ${l.color}`} />
@@ -287,20 +427,20 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
           </div>
 
           <div className="flex-grow space-y-6">
-            {metrics.length === 0 && (
+            {prioritizedMetrics.length === 0 && (
               <div className="rounded-2xl border border-dashed border-outline-variant p-6 text-sm text-outline">
                 Chưa có chi tiết điểm để hiển thị.
               </div>
             )}
-            {metrics.map((m, i) => {
-              const isPercent = isPercentMetricRow(m.label);
-              const barW = isPercent ? Math.min(100, m.value) : Math.min(100, m.value * 8);
+            {prioritizedMetrics.map((m, i) => {
+              const isPercent = isPercentMetricRow(m.label) || m.label.toLowerCase().includes('ngưỡng');
+              const barW = isPercent ? Math.min(100, m.value) : Math.min(100, m.value * 20);
               return (
               <div key={`${m.label}-${i}`} className="space-y-3">
                 <div className="flex items-end justify-between gap-2">
                   <label className="text-xs font-bold text-on-surface/80">{m.label}</label>
                   <span className="shrink-0 font-mono text-base font-bold text-primary">
-                    {isPercent ? `${m.value}%` : `${m.value} điểm`}
+                    {isPercent ? `${Math.round(m.value)}%` : `${Math.round(m.value)} mục`}
                   </span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container">
@@ -317,16 +457,16 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
                   <button
                     type="button"
                     className="text-[10px] font-semibold tracking-wide text-on-surface/60 transition-colors hover:text-primary hover:underline"
-                    onClick={() => onNavigate?.(targetPageForMetricReason(m.label))}
+                    onClick={() => onNavigate?.((m as any).to ?? targetPageForMetricReason(m.label))}
                   >
-                    Xem lý do
+                    Đi tới màn xử lý
                   </button>
                   <button
                     type="button"
                     className="text-[10px] font-semibold tracking-wide text-on-surface/60 transition-colors hover:text-primary hover:underline"
-                    onClick={() => onNavigate?.(targetPageForMetricImprove(m.label))}
+                    onClick={() => onNavigate?.((m as any).to ?? targetPageForMetricImprove(m.label))}
                   >
-                    Gợi ý cải thiện
+                    Xem chi tiết
                   </button>
                 </div>
               </div>
@@ -372,6 +512,11 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
             <button
               type="button"
               className="mt-5 h-10 w-full rounded-lg border border-outline-variant bg-white text-[11px] font-bold uppercase tracking-widest text-on-surface transition-all hover:border-primary hover:bg-primary/5 hover:text-primary"
+              onClick={() => {
+                if (c.btn === 'Mở Upload') onNavigate?.('upload');
+                else if (c.btn === 'Xem cuối năm') onNavigate?.('yearend');
+                else if (c.btn === 'Mở Báo cáo tháng') onNavigate?.('reports');
+              }}
             >
               {c.btn}
             </button>

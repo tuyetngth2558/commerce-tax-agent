@@ -158,8 +158,8 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
     };
   }, [currentUser?.id]);
 
-  const now = new Date();
-  const periodLabel = `Tháng ${now.getMonth() + 1}/${now.getFullYear()}`;
+  const lastPeriod = summary?.trend?.length ? summary.trend[summary.trend.length - 1]?.period : null;
+  const periodLabel = lastPeriod ? `Kỳ ${lastPeriod}` : 'Theo tháng (chưa đủ dữ liệu kỳ)';
 
   return (
     <motion.div
@@ -170,10 +170,10 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Báo cáo kinh doanh theo tháng
+            Hồ sơ tháng - tổng hợp đối soát
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-outline">
-            Số liệu được tổng hợp theo các cửa hàng bạn đang theo dõi, hiển thị theo từng tháng.
+            Tổng hợp theo kỳ để rà soát trước kê khai: doanh thu, cảnh báo và trạng thái đối soát.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -182,17 +182,6 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             {periodLabel}
           </span>
           <Badge variant="outline">Tổng các shop</Badge>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            disabled
-            title="Tính năng đang hoàn thiện"
-          >
-            <Send className="size-4" />
-            Xuất báo cáo (sắp có)
-          </Button>
           {jobId && (
             <button
               type="button"
@@ -256,7 +245,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
           <div className="mb-2 flex justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-outline">
-              Thuế ước tính
+              Thuế preview (tham khảo)
             </span>
             <FileText className="size-5 text-secondary" />
           </div>
@@ -265,7 +254,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
           </p>
           <p className="mt-3 flex items-center gap-1 text-xs text-outline">
             <History className="size-3.5" />
-            GTGT + TNCN (ước)
+            Không thay thế số kê khai
           </p>
         </div>
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
@@ -293,21 +282,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng doanh thu
                 </h2>
-                <p className="text-sm text-outline">Xu hướng doanh thu theo tháng của các cửa hàng</p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="rounded-full border border-outline-variant bg-surface-container px-3 py-1 text-[11px] font-bold uppercase"
-                >
-                  Ngày
-                </button>
-                <button
-                  type="button"
-                  className="rounded-full px-3 py-1 text-[11px] font-bold uppercase text-outline hover:bg-surface-container"
-                >
-                  Tuần
-                </button>
+                <p className="text-sm text-outline">Doanh thu theo từng tháng (tổng các shop)</p>
               </div>
             </div>
             <TrendChart
@@ -315,7 +290,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               field="total_revenue"
               stroke="#2812ad"
               fillId="monthlyRevenueTrend"
-              emptyLabel="Chua co du lieu trend doanh thu."
+              emptyLabel="Chưa có dữ liệu xu hướng doanh thu."
             />
           </div>
 
@@ -325,7 +300,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng cảnh báo
                 </h2>
-                <p className="text-sm text-outline">Trend theo tổng số cảnh báo các shop</p>
+                <p className="text-sm text-outline">Tổng số cảnh báo theo từng tháng (tổng các shop)</p>
               </div>
               <span className="inline-flex items-center gap-2 text-[11px] font-bold text-red-600">
                 <span className="size-2 rounded-full bg-red-600" />
@@ -337,7 +312,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               field="alerts_count"
               stroke="#ba1a1a"
               fillId="monthlyAlertTrend"
-              emptyLabel="Chua co du lieu trend canh bao."
+              emptyLabel="Chưa có dữ liệu xu hướng cảnh báo."
             />
           </div>
         </div>
@@ -350,28 +325,28 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 Phân tích AI
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-on-surface">
-              {hasTax
-                ? risk === 'OK'
-                  ? 'Dữ liệu sẵn sàng cho đối soát; kiểm tra bảng cảnh báo bên dưới nếu có.'
-                  : risk === 'WARNING'
-                    ? 'Cần xác nhận dữ liệu OCR trước khi chốt số liệu thuế.'
-                    : risk === 'CONFIRM'
-                      ? 'Nên đối soát thêm trước khi chốt số liệu thuế.'
-                      : 'Xem chi tiết cảnh báo và kết quả trích xuất trên các trang khác.'
-                : 'Kết nối API và hoàn tất ít nhất một phiên để xem tóm tắt từ máy chủ.'}
-            </p>
-            <button
-              type="button"
-              disabled={!jobId}
-              onClick={() => {
-                setExplainCode(null);
-                setExplainOpen(true);
-              }}
-              className="mt-3 text-sm font-bold text-primary-container hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Xem chi tiết cảnh báo
-            </button>
+            <ul className="space-y-1.5 text-sm leading-relaxed text-on-surface">
+              <li>
+                <strong>Phát hiện:</strong>{' '}
+                {hasTax ? `${formatNumberVi(alertCount)} cảnh báo/nhắc nhở trong kỳ.` : 'Chưa có dữ liệu để tổng hợp.'}
+              </li>
+              <li>
+                <strong>Cần kiểm tra:</strong>{' '}
+                {hasTax
+                  ? alertCount > 0
+                    ? 'Đối soát doanh thu CSV với chứng từ khấu trừ, và kiểm tra số thuế đã khấu trừ đang dùng để bù trừ.'
+                    : 'Chưa thấy cảnh báo lớn; vẫn nên rà soát nhanh chứng từ và kỳ dữ liệu.'
+                  : '—'}
+              </li>
+              <li>
+                <strong>Đề xuất xử lý:</strong>{' '}
+                {hasTax
+                  ? alertCount > 0
+                    ? 'Mở Upload để xác nhận dữ liệu/chỉnh số, sau đó tải lại hồ sơ tháng.'
+                    : 'Tiếp tục gom thêm kỳ mới hoặc tải chứng từ nếu thiếu.'
+                  : '—'}
+              </li>
+            </ul>
           </div>
 
           <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
@@ -409,14 +384,6 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 Tải CSV báo cáo
               </a>
             )}
-            <Button variant="outline" block className="py-4" type="button" disabled>
-              <Code2 className="size-5" />
-              Xuất JSON (sắp có)
-            </Button>
-            <Button variant="primary" block className="bg-secondary py-4 hover:opacity-95" type="button" disabled>
-              <Send className="size-5" />
-              Gửi kế toán (sắp có)
-            </Button>
           </div>
         </div>
       </div>
