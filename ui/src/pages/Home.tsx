@@ -1,15 +1,14 @@
 import { motion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpen,
+  Calendar,
   ChevronRight,
   ClipboardCheck,
   FileText,
-  HelpCircle,
   Info,
   PlusCircle,
-  ShoppingCart,
+  Sparkles,
   Store,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
@@ -23,21 +22,6 @@ import MultiShopCompareChart from '../components/charts/MultiShopCompareChart';
 import ComplianceScoreChart from '../components/charts/ComplianceScoreChart';
 
 // ── Sidebar data ─────────────────────────────────────────────────────────────
-
-const UTILITIES = [
-  {
-    icon: BookOpen,
-    color: 'bg-primary/10 text-primary',
-    title: 'Hướng dẫn kê khai thuế',
-    desc: 'Kê khai và nộp thuế quý I/2026',
-  },
-  {
-    icon: HelpCircle,
-    color: 'bg-amber-100 text-amber-600',
-    title: 'Hỏi & Đáp tuân thủ',
-    desc: 'Câu hỏi về TMĐT & thuế TNCN',
-  },
-];
 
 const UPDATES = [
   {
@@ -69,7 +53,7 @@ const ACTIVITY = [
 // ── Types ────────────────────────────────────────────────────────────────────
 
 type HomeProps = {
-  onNavigate?: (id: string) => void;
+  onNavigate?: (id: string, search?: string) => void;
   currentUser?: AuthUser | null;
 };
 
@@ -121,8 +105,20 @@ const MOCK_ALERTS = [
 
 // ── Home ─────────────────────────────────────────────────────────────────────
 
+function persistActiveStore(id: string) {
+  try {
+    window.localStorage.setItem('scaify_active_store_id', id);
+  } catch {
+    /* ignore */
+  }
+}
+
+function storeIdSearchParam(id: string) {
+  return `store_id=${encodeURIComponent(id)}`;
+}
+
 export default function Home({ onNavigate, currentUser }: HomeProps) {
-  const go = (id: string) => onNavigate?.(id);
+  const go = useCallback((id: string, search?: string) => onNavigate?.(id, search), [onNavigate]);
 
   const [useMock, setUseMock] = useState(false);
   const [mockMode, setMockMode] = useState<'A' | 'B'>('A');
@@ -158,32 +154,13 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
   const showMock = useMock;
   const isMultiShop = showMock ? mockMode === 'B' : stores.length >= 2;
 
-  const mockRevenue = mockMode === 'B'
-    ? MOCK_MULTI_REVENUE.reduce((sum, row) => sum + row.revenue, 0)
-    : MOCK_TREND[MOCK_TREND.length - 1].revenue;
-  const mockPayableTax = mockMode === 'B'
-    ? MOCK_MULTI_REVENUE.reduce((sum, row) => sum + row.tax, 0)
-    : MOCK_TAX.gtgt + MOCK_TAX.tncn;
   const mockComplianceScore = mockMode === 'B'
     ? Math.round(MOCK_SCORES.reduce((sum, row) => sum + row.score, 0) / Math.max(MOCK_SCORES.length, 1))
     : 72;
-  const mockAlertsCount = mockMode === 'B'
-    ? MOCK_SCORES.reduce((sum, row) => sum + row.alertCount, 0)
-    : MOCK_ALERTS.length;
 
-  const totalRevenue = showMock
-    ? mockRevenue
-    : Number(summary?.total_revenue ?? latest.total_revenue ?? 0) || 0;
-  const payableTax = showMock
-    ? mockPayableTax
-    : Number(summary?.payable_tax ?? latest.payable_tax ?? 0) || 0;
   const hasDbTax = showMock || Boolean(summary?.has_data);
   const complianceScore = showMock ? mockComplianceScore : (summary?.score ?? null);
-  const scoreLabel = showMock
-    ? (mockMode === 'B' ? 'Điểm trung bình các shop (Demo)' : 'Cần theo dõi (Demo)')
-    : (summary?.label ?? '');
   const alerts = showMock ? MOCK_ALERTS : rawAlerts;
-  const alertsCount = showMock ? mockAlertsCount : (summary?.alerts_count ?? 0);
 
   // Trend data for Mode A
   const trendData = useMemo(() => {
@@ -217,25 +194,129 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     if (stores.length < 2) return null;
     const rows = stores.map((s) => {
       const report = s.latest_report as Record<string, unknown> | null | undefined;
+      const est = s.latest_estimation as Record<string, unknown> | null | undefined;
       return {
         name: s.store_name?.trim() || s.store_code || 'Shop',
-        revenue: Number(report?.net_revenue ?? report?.taxable_revenue ?? 0),
-        tax: Number(report?.payable_tax ?? 0),
+        revenue: Number(
+          est?.total_revenue ??
+            report?.net_revenue ??
+            report?.taxable_revenue ??
+            0
+        ),
+        tax: Number(est?.payable_tax ?? 0),
       };
     });
     return rows.some((r) => r.revenue > 0) ? rows : null;
   }, [stores, showMock, mockMode]);
 
+  /** Một shop thật hoặc demo 1-shop: dòng tóm tắt dưới biểu đồ */
+  const singleShopSummaryRow = useMemo(() => {
+    if (isMultiShop) return null;
+    if (showMock && mockMode === 'A') {
+      return {
+        name: stores[0]?.store_name?.trim() || stores[0]?.store_code || 'Shop (demo)',
+        revenue: MOCK_TREND[MOCK_TREND.length - 1]?.revenue ?? 0,
+      };
+    }
+    if (stores.length !== 1) return null;
+    const s = stores[0];
+    const report = s.latest_report as Record<string, unknown> | null | undefined;
+    const est = s.latest_estimation as Record<string, unknown> | null | undefined;
+    const name = s.store_name?.trim() || s.store_code || 'Shop';
+    const revenue = Number(
+      est?.total_revenue ?? report?.net_revenue ?? report?.taxable_revenue ?? 0
+    );
+    return { name, revenue };
+  }, [isMultiShop, showMock, mockMode, stores]);
+
+  function extractStoreComplianceScore(est: Record<string, unknown> | null | undefined): number {
+    if (!est) return 0;
+    const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
+    const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
+    const v = Number(dash?.compliance_score ?? 0);
+    return Number.isFinite(v) ? v : 0;
+  }
+
+  function extractStoreAlertsCount(est: Record<string, unknown> | null | undefined): number {
+    if (!est) return 0;
+    const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
+    const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
+    const fromDash = Number(dash?.alerts_count ?? 0);
+    if (Number.isFinite(fromDash) && fromDash > 0) return fromDash;
+    const alerts = cd?.alerts;
+    return Array.isArray(alerts) ? alerts.length : 0;
+  }
+
   const shopScoreData = useMemo(() => {
     if (showMock && mockMode === 'B') return MOCK_SCORES;
     if (stores.length < 2) return null;
-    const rows = stores.map((s) => ({
-      name: s.store_name?.trim() || s.store_code || 'Shop',
-      score: Number((s as unknown as Record<string, unknown>).compliance_score ?? 0),
-      alertCount: Number((s as unknown as Record<string, unknown>).alerts_count ?? 0),
-    }));
+    const rows = stores.map((s) => {
+      const est = s.latest_estimation as Record<string, unknown> | null | undefined;
+      return {
+        name: s.store_name?.trim() || s.store_code || 'Shop',
+        score: extractStoreComplianceScore(est),
+        alertCount: extractStoreAlertsCount(est),
+      };
+    });
     return rows.some((r) => r.score > 0) ? rows : null;
   }, [stores, showMock, mockMode]);
+
+  const shopScoreSortedAsc = useMemo(() => {
+    if (!shopScoreData?.length) return null;
+    return [...shopScoreData].sort((a, b) => a.score - b.score);
+  }, [shopScoreData]);
+
+  const shopScoreByName = useMemo(() => {
+    const m = new Map<string, { score: number; alertCount: number }>();
+    (shopScoreData ?? []).forEach((r) => m.set(r.name, { score: r.score, alertCount: r.alertCount }));
+    return m;
+  }, [shopScoreData]);
+
+  const riskiestShop = shopScoreSortedAsc?.[0] ?? null;
+
+  const storeIdByDisplayName = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const s of stores) {
+      const label = s.store_name?.trim() || s.store_code || 'Shop';
+      if (s.id) m.set(label, s.id);
+    }
+    return m;
+  }, [stores]);
+
+  const primaryStoreId = stores.length === 1 && stores[0]?.id ? stores[0].id : null;
+
+  const goUploadForShopName = useCallback(
+    (name: string) => {
+      const id = storeIdByDisplayName.get(name);
+      if (id) {
+        persistActiveStore(id);
+        go('upload', storeIdSearchParam(id));
+      } else go('upload');
+    },
+    [go, storeIdByDisplayName]
+  );
+
+  const goComplianceForShopName = useCallback(
+    (name: string) => {
+      const id = storeIdByDisplayName.get(name);
+      if (id) {
+        persistActiveStore(id);
+        go('compliance', storeIdSearchParam(id));
+      } else go('compliance');
+    },
+    [go, storeIdByDisplayName]
+  );
+
+  const goShopsWorkspaceForShopName = useCallback(
+    (name: string) => {
+      const id = storeIdByDisplayName.get(name);
+      if (id) {
+        persistActiveStore(id);
+        go('shops', storeIdSearchParam(id));
+      } else go('shops');
+    },
+    [go, storeIdByDisplayName]
+  );
 
   const latestPeriod = showMock
     ? 'T03/26'
@@ -245,57 +326,146 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
 
   // ── KPI cards ──────────────────────────────────────────────────────────
 
-  const kpiCards = [
-    {
-      label: 'Doanh thu hiện tại',
-      value: hasDbTax ? formatVnd(totalRevenue) : '—',
-      note: hasDbTax
-        ? isMultiShop
-          ? 'Tổng của các shop đang theo dõi'
-          : (latestPeriod ? `Kỳ ${latestPeriod}` : '')
-        : 'Chưa có dữ liệu',
-      accent: false,
-    },
-    {
-      label: 'Thuế ước tính',
-      value: hasDbTax ? formatVnd(payableTax) : '—',
-      note: isMultiShop ? 'Tổng GTGT + TNCN của các shop' : 'GTGT + TNCN preview',
-      accent: false,
-    },
-    {
-      label: isMultiShop ? 'Shop rủi ro nhất' : 'Điểm tuân thủ',
-      value: isMultiShop
-        ? (shopScoreData
-            ? shopScoreData.sort((a, b) => a.score - b.score)[0].score < 80
-              ? shopScoreData.sort((a, b) => a.score - b.score)[0].name
-              : 'Tất cả an toàn'
-            : '—')
-        : complianceScore != null ? `${complianceScore}/100` : '—',
-      note: isMultiShop
-        ? (shopScoreData
-            ? shopScoreData.sort((a, b) => a.score - b.score)[0].score < 80
-              ? `${shopScoreData.sort((a, b) => a.score - b.score)[0].score}/100 điểm`
-              : 'Các shop đều ≥ 80đ'
-            : '')
-        : scoreLabel,
-      accent: isMultiShop
-        ? (shopScoreData
-            ? shopScoreData.sort((a, b) => a.score - b.score)[0].score < 60
-            : false)
-        : false,
-    },
-    {
-      label: 'Cảnh báo',
-      value: hasDbTax ? String(alertsCount) : '—',
-      note:
-        alertsCount > 0
-          ? 'Cần xem xét'
-          : hasDbTax
-            ? 'Không có vấn đề'
-            : '',
-      accent: alertsCount > 0,
-    },
-  ];
+  const mismatchCount = (alerts ?? []).filter((a) => String(a.code ?? '').includes('MISMATCH')).length;
+  const confirmCount = (alerts ?? []).filter((a) => String(a.level ?? '').toUpperCase() === 'CONFIRM').length;
+  const readinessPct =
+    complianceScore != null && Number.isFinite(Number(complianceScore))
+      ? Math.max(0, Math.min(100, Number(complianceScore)))
+      : null;
+  const readinessLabel =
+    readinessPct == null
+      ? 'Chưa có dữ liệu'
+      : readinessPct >= 85
+        ? 'Sẵn sàng kê khai'
+        : readinessPct >= 70
+          ? 'Cần kiểm tra'
+          : 'Rủi ro dữ liệu';
+
+  const kpiCards = useMemo(() => {
+    type Card = {
+      label: string;
+      value: string;
+      note?: string;
+      accent?: boolean;
+      ctaLabel: string;
+      ctaTo: string;
+      ctaSearch?: string;
+      ctaOnClick?: () => void;
+    };
+
+    if (isMultiShop) {
+      const cards: Card[] = [
+        {
+          label: 'Shop đang theo dõi',
+          value: showMock ? (mockMode === 'B' ? '3' : '1') : String(stores.length),
+          note: stores.length > 0 ? (latestPeriod ? `Kỳ gần nhất: ${latestPeriod}` : 'Đã kết nối shop') : 'Chưa có shop',
+          accent: !showMock && stores.length === 0,
+          ctaLabel: 'Mở danh mục shop',
+          ctaTo: 'shops',
+        },
+        {
+          label: 'Chứng từ chờ xác nhận',
+          value: hasDbTax ? String(confirmCount) : '—',
+          note: hasDbTax ? 'Các phiên cần bạn xác nhận lại' : 'Chưa có phiên xử lý',
+          accent: confirmCount > 0,
+          ctaLabel: 'Mở chứng từ',
+          ctaTo: 'history',
+          ctaSearch: 'filter=pending',
+        },
+        {
+          label: 'Chênh lệch cần xử lý',
+          value: hasDbTax ? String(mismatchCount) : '—',
+          note: mismatchCount > 0 ? 'Có lệch giữa CSV và chứng từ' : hasDbTax ? 'Chưa phát hiện lệch lớn' : '',
+          accent: mismatchCount > 0,
+          ctaLabel: 'Xem chi tiết',
+          ctaTo: 'compliance',
+          ctaOnClick: () => {
+            if (mismatchCount > 0 && riskiestShop) {
+              goComplianceForShopName(riskiestShop.name);
+            } else go('compliance');
+          },
+        },
+        {
+          label: 'Shop rủi ro nhất',
+          value: riskiestShop?.name ?? '—',
+          note: riskiestShop ? 'Cần kiểm tra trước' : 'Chạy đối soát để xếp hạng shop',
+          accent: Boolean(riskiestShop && (riskiestShop.score < 70 || riskiestShop.alertCount > 0)),
+          ctaLabel: 'Xem lý do',
+          ctaTo: 'compliance',
+          ctaOnClick: () => {
+            if (riskiestShop) goComplianceForShopName(riskiestShop.name);
+            else go('compliance');
+          },
+        },
+      ];
+      return cards;
+    }
+
+    const cards: Card[] = [
+      {
+        label: 'Shop đang theo dõi',
+        value: showMock ? '1' : String(stores.length),
+        note:
+          stores.length === 1
+            ? latestPeriod
+              ? `Kỳ gần nhất: ${latestPeriod}`
+              : stores[0].store_name ?? 'Đã kết nối shop'
+            : stores.length > 0
+              ? latestPeriod
+                ? `Kỳ gần nhất: ${latestPeriod}`
+                : 'Đã kết nối shop'
+              : 'Chưa có shop',
+        accent: !showMock && stores.length === 0,
+        ctaLabel: stores.length > 0 ? 'Xem shop' : 'Thêm shop',
+        ctaTo: 'shops',
+        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
+      },
+      {
+        label: 'Chứng từ chờ xác nhận',
+        value: hasDbTax ? String(confirmCount) : '—',
+        note: hasDbTax ? 'Các phiên cần bạn xác nhận lại' : 'Chưa có phiên xử lý',
+        accent: confirmCount > 0,
+        ctaLabel: 'Mở chứng từ',
+        ctaTo: 'history',
+        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
+      },
+      {
+        label: 'Chênh lệch cần xử lý',
+        value: hasDbTax ? String(mismatchCount) : '—',
+        note: mismatchCount > 0 ? 'Có lệch giữa CSV và chứng từ' : hasDbTax ? 'Chưa phát hiện lệch lớn' : '',
+        accent: mismatchCount > 0,
+        ctaLabel: 'Xem lý do',
+        ctaTo: 'compliance',
+        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
+      },
+      {
+        label: 'Mức sẵn sàng kê khai',
+        value: readinessPct == null ? '—' : `${Math.round(readinessPct)}/100`,
+        note: readinessLabel,
+        accent: readinessPct != null && readinessPct < 70,
+        ctaLabel: 'Xem hồ sơ tháng',
+        ctaTo: 'reports',
+        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
+      },
+    ];
+    return cards;
+  }, [
+    isMultiShop,
+    showMock,
+    mockMode,
+    stores,
+    latestPeriod,
+    hasDbTax,
+    confirmCount,
+    mismatchCount,
+    riskiestShop,
+    readinessPct,
+    readinessLabel,
+    primaryStoreId,
+    storeIdByDisplayName,
+    goUploadForShopName,
+    go,
+  ]);
 
   // ── Render ──────────────────────────────────────────────────────────────
 
@@ -363,34 +533,47 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
                     : 'bg-surface-container border border-outline-variant text-outline hover:border-primary hover:text-primary'
                 }`}
               >
-                {showMock ? 'Tắt Demo' : 'Xem Demo'}
+                {showMock ? 'Tắt xem trước' : 'Xem trước dữ liệu đối soát'}
               </button>
             </div>
           </div>
         )}
 
 
-        {/* Header */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
+        {/* Header — căn trên + nút đồng chiều cao; mobile xếp dọc full width */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 xl:gap-8">
+          <div className="min-w-0 flex-1 lg:max-w-2xl xl:max-w-3xl">
+            <p className="text-[11px] font-black uppercase tracking-[0.22em] text-outline">
+              {isMultiShop
+                ? 'Trung tâm đối soát đa shop'
+                : stores.length === 1
+                  ? 'Kiểm soát shop'
+                  : 'Trung tâm đối soát'}
+            </p>
+            <h1 className="mt-1 font-display text-2xl font-bold leading-tight text-balance text-on-surface sm:text-3xl">
               Chào mừng, {currentUser?.full_name ?? 'bạn'}
             </h1>
-            <p className="mt-1 text-sm text-outline">
+            <p className="mt-2 max-w-prose text-sm leading-relaxed text-outline">
               {isMultiShop
-                ? `Đang quản lý ${stores.length} cửa hàng — so sánh và theo dõi song song.`
+                ? `Đang quản lý ${showMock && mockMode === 'B' ? 3 : stores.length} shop — xem shop nào lệch, thiếu chứng từ và cần xử lý trước.`
                 : stores.length === 1
-                  ? `${stores[0].store_name ?? 'Shop'} — xem xu hướng và kiểm soát thuế.`
-                  : 'Thêm cửa hàng để bắt đầu đối soát và theo dõi tuân thủ.'}
+                  ? `${stores[0].store_name ?? 'Shop'} — gom CSV, đọc chứng từ khấu trừ và đối soát trước khi kê khai.`
+                  : 'Thêm shop và tải dữ liệu để bắt đầu đối soát.'}
             </p>
           </div>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:mt-0.5 lg:w-auto lg:flex-nowrap lg:justify-end">
             <Button
               type="button"
               variant="primary"
               size="md"
-              className="gap-2 shadow-md shadow-primary/15"
-              onClick={() => go('upload')}
+              className="w-full gap-2 border-2 border-transparent shadow-md shadow-primary/15 sm:w-auto"
+              onClick={() => {
+                if (stores.length === 0) go('shops');
+                else if (primaryStoreId) {
+                  persistActiveStore(primaryStoreId);
+                  go('upload', storeIdSearchParam(primaryStoreId));
+                } else go('upload');
+              }}
             >
               <ClipboardCheck size={16} />
               Đối soát ngay
@@ -399,11 +582,21 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
               type="button"
               variant="outline"
               size="md"
-              className="gap-2"
-              onClick={() => go('reports')}
+              className="w-full gap-2 sm:w-auto"
+              onClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
             >
               <FileText size={16} />
-              Báo cáo
+              Hồ sơ tháng
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              className="w-full gap-2 sm:w-auto"
+              onClick={() => go('yearend', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
+            >
+              <Calendar size={16} />
+              Chuẩn bị hồ sơ năm
             </Button>
           </div>
         </div>
@@ -432,6 +625,16 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
               {card.note && (
                 <p className="mt-1 text-[11px] text-outline">{card.note}</p>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (card.ctaOnClick) card.ctaOnClick();
+                  else go(card.ctaTo, card.ctaSearch);
+                }}
+                className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+              >
+                {card.ctaLabel} <ChevronRight size={14} />
+              </button>
             </div>
           ))}
         </div>
@@ -441,8 +644,13 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
           <section>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-on-surface">
-                Phân tích cửa hàng
+                Xu hướng doanh thu &amp; đối soát chứng từ khấu trừ
               </h2>
+              {showMock && (
+                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                  Demo preview
+                </span>
+              )}
               {stores.length === 0 && (
                 <button
                   type="button"
@@ -456,15 +664,56 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
 
             {trendData ? (
               <div className="grid gap-4 lg:grid-cols-2">
-                <TrendChart data={trendData} />
+                <TrendChart
+                  data={trendData}
+                  onChartClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
+                />
                 {taxDetail ? (
-                  <TaxPreviewChart {...taxDetail} />
+                  <TaxPreviewChart
+                    {...taxDetail}
+                    onChartClick={() => go('compliance', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
+                  />
                 ) : (
-                  <EmptyChart message="Chưa có dữ liệu tax preview. Hãy tải CSV và chạy đối soát." />
+                  <EmptyChart message="Chưa có dữ liệu đối soát thuế (tạm tính). Hãy tải CSV và chứng từ rồi chạy đối soát." />
                 )}
               </div>
             ) : (
               <EmptyChart message="Chưa có dữ liệu trend (cần ít nhất 2 kỳ). Tải dữ liệu để xem biểu đồ." />
+            )}
+
+            {!isMultiShop && singleShopSummaryRow && (hasRealData || showMock) && (
+              <div className="mt-4 overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
+                <div className="border-b border-outline-variant/40 bg-surface px-4 py-2.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-outline">Tóm tắt shop / kỳ</p>
+                </div>
+                <table className="w-full text-sm">
+                  <tbody>
+                    <tr className="hover:bg-surface/60">
+                      <td className="px-4 py-3 font-semibold text-on-surface">{singleShopSummaryRow.name}</td>
+                      <td className="px-4 py-3 text-right font-mono text-primary">
+                        {singleShopSummaryRow.revenue > 0 ? formatVnd(singleShopSummaryRow.revenue) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          className="text-xs font-bold text-primary hover:underline"
+                          onClick={() => goUploadForShopName(singleShopSummaryRow.name)}
+                        >
+                          Đối soát
+                        </button>
+                        <span className="mx-2 text-outline">·</span>
+                        <button
+                          type="button"
+                          className="text-xs font-bold text-primary hover:underline"
+                          onClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
+                        >
+                          Hồ sơ tháng
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             )}
           </section>
         )}
@@ -474,8 +723,13 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
           <section>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-on-surface">
-                Doanh thu theo cửa hàng
+                So sánh shop &amp; mức sẵn sàng kê khai
               </h2>
+              {showMock && (
+                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                  Demo preview
+                </span>
+              )}
               {latestPeriod && (
                 <span className="rounded-full border border-outline-variant/60 px-2.5 py-0.5 text-[11px] font-medium text-outline">
                   Kỳ gần nhất: {latestPeriod}
@@ -485,14 +739,18 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
 
             <div className="grid gap-4 lg:grid-cols-2">
               {shopCompareData ? (
-                <MultiShopCompareChart data={shopCompareData} period={latestPeriod ?? undefined} />
+                <MultiShopCompareChart
+                  data={shopCompareData}
+                  period={latestPeriod ?? undefined}
+                  onChartClick={() => go('shops')}
+                />
               ) : (
                 <EmptyChart message="Chưa có dữ liệu doanh thu để so sánh giữa các shop." />
               )}
               {shopScoreData ? (
-                <ComplianceScoreChart data={shopScoreData} />
+                <ComplianceScoreChart data={shopScoreData} onShopBarClick={(name) => goComplianceForShopName(name)} />
               ) : (
-                <EmptyChart message="Chưa có điểm tuân thủ để so sánh. Hãy chạy đối soát cho từng shop." />
+                <EmptyChart message="Chưa có mức sẵn sàng kê khai theo shop. Hãy chạy đối soát cho từng shop." />
               )}
             </div>
 
@@ -504,15 +762,31 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
                     <tr className="border-b border-outline-variant/40 bg-surface text-left">
                       <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-outline">Cửa hàng</th>
                       <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">Doanh thu</th>
-                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">Thuế ước tính</th>
-                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">Điểm tuân thủ</th>
+                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">
+                        Thuế (tham chiếu)
+                      </th>
+                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">
+                        Mức sẵn sàng
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {shopCompareData.map((row, i) => {
-                      const score = shopScoreData?.[i]?.score;
+                    {shopCompareData.map((row) => {
+                      const score = shopScoreByName.get(row.name)?.score;
                       return (
-                        <tr key={row.name} className="border-b border-outline-variant/20 last:border-0 hover:bg-surface/60">
+                        <tr
+                          key={row.name}
+                          role="button"
+                          tabIndex={0}
+                          className="cursor-pointer border-b border-outline-variant/20 last:border-0 hover:bg-surface/60"
+                          onClick={() => goShopsWorkspaceForShopName(row.name)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              goShopsWorkspaceForShopName(row.name);
+                            }
+                          }}
+                        >
                           <td className="px-4 py-3 font-semibold text-on-surface">{row.name}</td>
                           <td className="px-4 py-3 text-right font-mono text-primary">
                             {row.revenue > 0 ? formatVnd(row.revenue) : '—'}
@@ -555,22 +829,33 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
             </h2>
             <div className="space-y-2">
               {alerts.slice(0, 4).map((alert) => (
-                <div
+                <button
                   key={`${alert.code}-${alert.message}`}
-                  className="flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 p-3.5"
+                  type="button"
+                  onClick={() => {
+                    if (primaryStoreId) {
+                      persistActiveStore(primaryStoreId);
+                      go('compliance', storeIdSearchParam(primaryStoreId));
+                    } else if (isMultiShop) go('history', 'filter=pending');
+                    else go('compliance');
+                  }}
+                  className="flex w-full items-start gap-3 rounded-xl border border-red-100 bg-red-50 p-3.5 text-left transition-colors hover:border-red-200 hover:bg-red-50/90"
                 >
                   <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-500" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-mono text-[9px] font-bold text-red-400">{alert.code}</p>
                     <p className="text-sm font-semibold text-on-surface">
                       {alert.message ?? 'Cần kiểm tra hồ sơ'}
+                    </p>
+                    <p className="mt-1 text-[11px] font-bold text-primary">
+                      Bấm để xem sức khỏe kiểm soát / phiên liên quan →
                     </p>
                   </div>
                   <StatusBadge
                     status={alert.level === 'WARNING' ? 'error' : 'processing'}
                     label={alert.level ?? ''}
                   />
-                </div>
+                </button>
               ))}
             </div>
           </section>
@@ -590,7 +875,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
               {[
                 { step: 'Bước 1', title: 'Thêm cửa hàng', sub: 'Khai báo shop bạn muốn theo dõi', target: 'shops' },
                 { step: 'Bước 2', title: 'Tải dữ liệu', sub: 'Tải CSV và chứng từ', target: 'upload' },
-                { step: 'Bước 3', title: 'Xem kết quả', sub: 'Mở Lịch sử hoặc Tuân thủ', target: 'history' },
+                { step: 'Bước 3', title: 'Đối soát & hồ sơ', sub: 'Xem báo cáo tháng và mức sẵn sàng', target: 'reports' },
               ].map((item) => (
                 <button
                   key={item.step}
@@ -621,26 +906,27 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
 
       {/* ── Right sidebar ── */}
       <aside className="hidden xl:flex w-72 shrink-0 flex-col gap-4 sticky top-4">
+        <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-outline">
+          Thông tin phụ trợ
+        </p>
 
-        {/* Tiện ích */}
-        <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
-          <h3 className="mb-3 font-display text-sm font-bold text-on-surface">Tiện ích</h3>
-          <div className="space-y-2">
-            {UTILITIES.map((u) => (
-              <button
-                key={u.title}
-                type="button"
-                className="flex w-full items-start gap-3 rounded-xl p-2.5 text-left transition-colors hover:bg-surface"
-              >
-                <div className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${u.color}`}>
-                  <u.icon size={16} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-on-surface">{u.title}</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-outline">{u.desc}</p>
-                </div>
-              </button>
-            ))}
+        {/* Gợi ý từ Scaify */}
+        <div className="rounded-2xl border border-primary/15 bg-gradient-to-b from-primary/5 to-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center gap-2">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Sparkles size={18} />
+            </div>
+            <h3 className="font-display text-sm font-bold text-on-surface">Gợi ý từ Scaify</h3>
+          </div>
+          <div className="space-y-2.5 text-[11px] leading-relaxed text-on-surface">
+            <p>
+              <span className="font-bold text-primary">Tôi đang lệch ở đâu?</span>{' '}
+              Xem cảnh báo, đối soát CSV với chứng từ khấu trừ và nhật ký kiểm toán.
+            </p>
+            <p>
+              <span className="font-bold text-primary">Tôi cần làm gì tiếp theo?</span>{' '}
+              Dùng các nút hành động trên từng thẻ và biểu đồ — mỗi thẻ dẫn tới bước xử lý cụ thể.
+            </p>
           </div>
         </div>
 

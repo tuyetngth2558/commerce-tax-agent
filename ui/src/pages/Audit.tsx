@@ -53,15 +53,24 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
     };
   }, [currentUser?.id]);
 
-  const entries = logs.map((log) => ({
+  const entries = logs.map((log) => {
+    const oldValue = (log.old_value && typeof log.old_value === 'object') ? log.old_value : null;
+    const newValue = (log.new_value && typeof log.new_value === 'object') ? log.new_value : null;
+    const oldKeys = oldValue ? Object.keys(oldValue) : [];
+    const newKeys = newValue ? Object.keys(newValue) : [];
+    const keySet = new Set([...oldKeys, ...newKeys]);
+    return {
     id: log.id,
     user: log.actor_name ?? log.actor_email ?? 'Hệ thống',
-    role: log.actor_email ?? 'MongoDB audit log',
+      role: log.actor_email ? 'Người dùng' : 'Hệ thống',
     action: log.action ?? 'UNKNOWN_ACTION',
     target: [log.entity_type, log.entity_id].filter(Boolean).join(': ') || 'Không rõ',
     time: log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : 'Không rõ thời gian',
     createdAt: log.created_at ? new Date(log.created_at) : null,
-  }));
+      changeKeys: keySet.size,
+      hasBeforeAfter: Boolean(oldValue) || Boolean(newValue),
+    };
+  });
 
   const userOptions = useMemo(
     () => Array.from(new Set(entries.map((entry) => entry.user))).sort(),
@@ -97,7 +106,7 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
             Nhật ký Kiểm toán
           </h1>
           <p className="max-w-xl text-sm leading-relaxed text-outline">
-            Hồ sơ có thể truy xuất, không thể thay đổi của tất cả các hành động quản trị và sửa đổi dữ liệu để tuân thủ doanh nghiệp.
+            Theo dõi ai đã làm gì, với đối tượng nào và lúc nào. Dùng để truy vết thay đổi khi cần đối soát.
           </p>
         </div>
 
@@ -190,12 +199,9 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
               </div>
             )}
           </div>
-          <Button variant="outline" size="md" className="gap-2 text-xs uppercase tracking-widest">
-            <Download size={16} /> Xuất CSV
-          </Button>
-          <Button variant="secondary" size="md" className="gap-2 text-xs uppercase tracking-widest">
-            <Printer size={16} /> Tạo báo cáo
-          </Button>
+          <span className="rounded-full border border-outline-variant bg-white px-3 py-2 text-xs font-bold text-outline">
+            Xuất CSV / Tạo báo cáo: sắp có
+          </span>
         </div>
       </header>
 
@@ -222,6 +228,8 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
                 <TableHeaderCell>Người dùng</TableHeaderCell>
                 <TableHeaderCell>Hành động</TableHeaderCell>
                 <TableHeaderCell>Đối tượng thao tác</TableHeaderCell>
+                <TableHeaderCell>Thay đổi</TableHeaderCell>
+                <TableHeaderCell>Trước/Sau</TableHeaderCell>
                 <TableHeaderCell className="text-right">Thời gian</TableHeaderCell>
               </TableRow>
             </TableHead>
@@ -242,6 +250,12 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
                   <TableCell className="max-w-[320px] truncate text-xs font-bold text-on-surface">
                     {entry.target}
                   </TableCell>
+                  <TableCell className="text-xs text-outline">
+                    {entry.changeKeys > 0 ? `${entry.changeKeys} trường` : '—'}
+                  </TableCell>
+                  <TableCell className="text-xs text-outline">
+                    {entry.hasBeforeAfter ? 'Có' : '—'}
+                  </TableCell>
                   <TableCell className="text-right font-mono text-xs tabular-nums text-outline">
                     {entry.time}
                   </TableCell>
@@ -250,33 +264,6 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
             </TableBody>
           </Table>
         )}
-      </div>
-
-      <div className="relative mt-8 overflow-hidden rounded-2xl border border-outline-variant bg-white p-5 sm:p-6">
-        <div className="pointer-events-none absolute right-0 top-0 p-5 text-primary opacity-5 transition-transform duration-700 group-hover:scale-110">
-          <ShieldAlert size={84} />
-        </div>
-        <div className="relative z-10 flex items-start gap-4">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-primary-container text-white shadow-lg shadow-primary/20">
-            <ShieldAlert size={22} />
-          </div>
-          <div className="space-y-3">
-            <h3 className="font-display text-base font-bold text-primary sm:text-lg">
-              Thông tin Tuân thủ từ AI
-            </h3>
-            <p className="max-w-2xl text-xs leading-relaxed text-outline sm:text-sm">
-              Chúng tôi đã phát hiện <strong className="text-on-surface">3 thay đổi quản trị liên tiếp</strong> đối với ngưỡng thuế GTGT trong vòng 24 giờ. Mô hình này thường xuất hiện trong quá trình chuyển đổi năm tài chính.
-            </p>
-            <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:gap-3">
-              <Button variant="secondary" size="sm" className="px-4 shadow-lg shadow-primary/10">
-                Xem lại các mẫu
-              </Button>
-              <Button variant="outline" size="sm" className="px-4 text-outline">
-                Bỏ qua
-              </Button>
-            </div>
-          </div>
-        </div>
       </div>
     </motion.div>
   );
