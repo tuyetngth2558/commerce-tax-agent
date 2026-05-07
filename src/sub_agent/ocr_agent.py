@@ -102,14 +102,17 @@ Trích xuất toàn bộ thông tin từ hóa đơn / chứng từ và trả v�
   "vat_rate":    <thuế suất GTGT dạng số thập phân, vd 0.10>,
   "vat_amount":  <CHỈ tiền thuế GTGT/VAT: nhãn "Thuế GTGT", "VAT", "Tiền thuế GTGT" — KHÔNG ghi số thuế TNCN vào đây>,
   "pit_amount":  <CHỈ tiền thuế TNCN/khấu trừ TNC: nhãn "Thuế TNCN", "TNC", "Thuế thu nhập cá nhân", "Thu nhập cá nhân từ TMĐT" — KHÔNG ghi số thuế GTGT vào đây>,
-  "total_tax":   <tổng thuế đã khấu trừ VND dạng số nguyên>,
-  "total":       <tổng cộng VND dạng số nguyên>,
+  "total_tax":   <tổng thuế GTGT+TNCN đã khấu trừ trên chứng từ (VND, số nguyên) — thường bằng vat_amount+pit_amount>,
+  "total":       <chỉ dùng cho hóa đơn bán hàng: tổng thanh toán; trên mẫu 01/CTKT-TMĐT hoặc chứng từ khấu trừ TMĐT thì để null hoặc bằng total_tax — KHÔNG nhầm tổng thuế khấu trừ với doanh thu>,
+  "revenue":     <tùy chọn, bằng subtotal nếu là chứng từ khấu trừ: doanh thu chịu thuế / doanh thu báo cáo trên CT>,
+  "industry_rows": [ { "industry_group": "...", "revenue": 0, "gtgt": 0, "tncn": 0, "total": 0 } ],
   "currency":    "VND"
 }
 
 Quy tắc:
 - Mọi số tiền phải là số nguyên (bỏ dấu phẩy, bỏ chữ "VND").
-- Trên chứng từ khấu trừ TMĐT, thường có HAI dòng thuế riêng: GTGT (thường lớn hơn hoặc bằng ~2× TNCN nếu cùng cơ sở) và TNCN — phải gán đúng trường JSON, không đảo vat_amount với pit_amount.
+- Với chứng từ khấu trừ thuế TMĐT (vd. 01/CTKT-TMĐT): subtotal/revenue = doanh thu báo cáo trên chứng từ; total_tax = tổng thuế đã khấu trừ; không điền số thuế vào trường total như thể đó là doanh thu.
+- Trên chứng từ khấu trừ TMĐT, thường có HAI dòng thuế riêng: GTGT và TNCN — phải gán đúng trường JSON, không đảo vat_amount với pit_amount.
 - Trường nào không có trong tài liệu thì để null.
 - Trả về JSON thuần, KHÔNG dùng code fence, KHÔNG giải thích.\
 """
@@ -382,7 +385,14 @@ def _normalize_pdf_output(ext: dict, state: OCRAgentState, errors: list[str]) ->
     raw_vat, raw_pit = _maybe_unswap_vlm_gtgt_tncn(raw_vat, raw_pit)
     vat_tax = _as_num_or_na(raw_vat)
     pit_tax = _as_num_or_na(raw_pit)
-    total_tax = _as_num_or_na(ext.get("total_tax"))
+    tt_from_ext = _to_float(ext.get("total_tax"))
+    if tt_from_ext is not None and tt_from_ext > 0:
+        combined_wh = float(tt_from_ext)
+    else:
+        combined_wh = (raw_vat or 0.0) + (raw_pit or 0.0)
+    total_tax = _as_num_or_na(combined_wh) if combined_wh > 0 else _as_num_or_na(ext.get("total_tax"))
+
+    industry_rows = ext.get("industry_rows") if isinstance(ext.get("industry_rows"), list) else []
     page_count = len(state.get("pages_b64") or [])
 
     data = {
@@ -410,6 +420,16 @@ def _normalize_pdf_output(ext: dict, state: OCRAgentState, errors: list[str]) ->
         "vat_tax": vat_tax,
         "pit_tax": pit_tax,
         "total_tax": total_tax,
+        # Schema TMĐT / 01-CTKT: đồng bộ với UI & đối soát
+        "revenue_reported": revenue,
+        "withheld_gtgt": vat_tax,
+        "withheld_tncn": pit_tax,
+        "withheld_total": total_tax,
+        "issuer_name": _n_a(ext.get("withholding_org_name") or ext.get("vendor")),
+        "issuer_tax_code": _n_a(ext.get("withholding_org_tax_code") or ext.get("vendor_tax_code")),
+        "taxpayer_name": _n_a(ext.get("seller_name")),
+        "taxpayer_tax_code": _n_a(ext.get("seller_tax_code")),
+        "industry_rows": industry_rows,
         "warnings": errors if errors else [],
         "is_valid": not errors and bool(ext),
         # Aliases for main.py backward compatibility
