@@ -7,6 +7,7 @@ interface TopBarProps {
   onSidebarToggle?: () => void;
   sidebarCollapsed?: boolean;
   currentUser?: AuthUser | null;
+  activeId?: string;
 }
 
 export default function TopBar({
@@ -14,7 +15,22 @@ export default function TopBar({
   onSidebarToggle,
   sidebarCollapsed = false,
   currentUser,
+  activeId = 'home',
 }: TopBarProps) {
+  const pageLabel: Record<string, string> = {
+    home: 'Trang chủ',
+    shops: 'Quản lý cửa hàng',
+    upload: 'Tải dữ liệu',
+    history: 'Lịch sử phiên',
+    compliance: 'Sức khỏe tuân thủ',
+    reports: 'Báo cáo tháng',
+    audit: 'Nhật ký Kiểm toán',
+    yearend: 'Tổng quan thuế cuối năm',
+    adminRag: 'Admin · Nội dung chatbot',
+    adminFeedback: 'Admin · Feedback',
+    adminStats: 'Admin · Thống kê',
+  };
+
   return (
     <header className="sticky top-0 z-30 flex w-full items-center justify-between gap-3 border-b border-outline-variant bg-white/80 px-3 py-3 backdrop-blur-md sm:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -38,23 +54,28 @@ export default function TopBar({
         <div className="hidden min-w-0 flex-1 sm:block sm:max-w-md lg:max-w-sm xl:max-w-md">
           <Input
             type="search"
-            placeholder="Tìm kiếm dữ liệu..."
+            placeholder="Tìm kiếm (sắp có)…"
             leftIcon={<Search />}
+            disabled
           />
         </div>
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        <div className="hidden rounded-full border border-outline-variant bg-white px-3 py-1 text-[11px] font-bold text-outline sm:block">
+          Đang xem: {pageLabel[activeId] ?? '—'}
+        </div>
         <button
           type="button"
           className="relative rounded-full p-2 text-outline transition-colors hover:bg-surface"
+          title="(Sắp có)"
         >
           <Bell className="size-5" />
-          <span className="absolute right-1.5 top-1.5 size-2 rounded-full border-2 border-white bg-red-500" />
         </button>
         <button
           type="button"
           className="hidden rounded-full p-2 text-outline transition-colors hover:bg-surface sm:block"
+          title="(Sắp có)"
         >
           <Settings className="size-5" />
         </button>
