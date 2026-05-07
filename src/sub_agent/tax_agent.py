@@ -309,9 +309,9 @@ def _withholding_offset_eligible(ocr: dict[str, Any]) -> bool:
     tax_code = str(ocr.get("withholding_org_tax_code") or ocr.get("seller_tax_code") or "").strip()
     if _is_missing_meta(tax_code):
         return False
-    total = _safe_float(ocr.get("total_amount"), 0.0)
     rev = _safe_float(ocr.get("revenue_extracted"), 0.0)
-    if total <= 0 and rev <= 0:
+    wh = _safe_float(ocr.get("withheld_total_extracted"), 0.0)
+    if rev <= 0 and wh <= 0:
         return False
     dt = str(ocr.get("document_type") or "").lower()
     if dt and any(x in dt for x in ("hóa đơn bán hàng", "hoa don ban hang", "sales invoice")):
@@ -327,6 +327,7 @@ def _extract_ocr_inputs(state: AgentState) -> dict[str, Any]:
         "tax_withheld_gtgt": 0.0,
         "tax_withheld_tncn": 0.0,
         "revenue_extracted": 0.0,
+        "withheld_total_extracted": 0.0,
         "total_amount": 0.0,
         "confidence": {},
         "vendor": "N/A",
@@ -346,7 +347,13 @@ def _extract_ocr_inputs(state: AgentState) -> dict[str, Any]:
         data = result.get("data", {})
         out["tax_withheld_gtgt"] = _safe_float(data.get("vat_tax") or data.get("vat_amount"), 0.0)
         out["tax_withheld_tncn"] = _safe_float(data.get("pit_tax") or data.get("pit_amount"), 0.0)
-        out["revenue_extracted"] = _safe_float(data.get("revenue") or data.get("subtotal"), 0.0)
+        out["revenue_extracted"] = _safe_float(
+            data.get("revenue") or data.get("revenue_reported") or data.get("subtotal"), 0.0
+        )
+        doc_wh = _safe_float(data.get("total_tax") or data.get("withheld_total"), 0.0)
+        if doc_wh <= 0:
+            doc_wh = out["tax_withheld_gtgt"] + out["tax_withheld_tncn"]
+        out["withheld_total_extracted"] = doc_wh
         out["total_amount"] = _safe_float(data.get("total"), 0.0)
         out["confidence"] = data.get("confidence") if isinstance(data.get("confidence"), dict) else {}
         out["vendor"] = data.get("withholding_org_name") or data.get("vendor", "N/A")
@@ -398,8 +405,8 @@ def _count_missing_required_fields(csv_inputs: dict[str, Any], ocr_inputs: dict[
     if ocr_inputs.get("found"):
         if _is_missing_meta(ocr_inputs.get("document_type")):
             n += 1
-        if _safe_float(ocr_inputs.get("total_amount"), 0.0) <= 0 and _safe_float(
-            ocr_inputs.get("revenue_extracted"), 0.0
+        if _safe_float(ocr_inputs.get("revenue_extracted"), 0.0) <= 0 and _safe_float(
+            ocr_inputs.get("withheld_total_extracted"), 0.0
         ) <= 0:
             n += 1
     return n
@@ -407,7 +414,7 @@ def _count_missing_required_fields(csv_inputs: dict[str, Any], ocr_inputs: dict[
 
 def _reconciliation_discrepancy_ratio(csv_inputs: dict[str, Any], ocr_inputs: dict[str, Any], net_revenue: float) -> float:
     csv_amt = _safe_float(csv_inputs.get("revenue_raw"), 0.0)
-    vlm_amt = _safe_float(ocr_inputs.get("total_amount"), 0.0) or _safe_float(ocr_inputs.get("revenue_extracted"), 0.0)
+    vlm_amt = _safe_float(ocr_inputs.get("revenue_extracted"), 0.0)
     if not ocr_inputs.get("found") or csv_amt <= 0 or vlm_amt <= 0:
         return 0.0
     abs_delta = abs(csv_amt - vlm_amt)
@@ -457,13 +464,13 @@ def _build_explain_tax(
     if csv_revenue > 0 and vlm_revenue > 0:
         diff = abs(csv_revenue - vlm_revenue)
         diff_ratio = diff / max(csv_revenue, 1.0)
-        if diff_ratio >= 0.10:
+        if diff >= 5_000_000 or diff_ratio >= 0.05:
             explain_items.append({
                 "case": "CSV_VLM_MISMATCH",
-                "conclusion": "Doanh thu từ CSV và dữ liệu trích xuất từ ảnh/PDF đang lệch đáng kể.",
+                "conclusion": "Doanh thu từ CSV và doanh thu trên chứng từ khấu trừ đang lệch đáng kể.",
                 "reason": (
                     f"Chênh {diff:,.0f} VND ({diff_ratio*100:.1f}%) giữa revenue_raw (CSV) "
-                    "và revenue_extracted (VLM)."
+                    "và doanh thu trích xuất từ chứng từ."
                 ),
                 "data_used": {
                     "csv_revenue_raw": csv_revenue,
@@ -473,8 +480,31 @@ def _build_explain_tax(
                     "comparison_priority": "CSV được ưu tiên cho tính thuế hiện tại.",
                 },
                 "recommended_action": (
-                    "Mở Document review/correction drawer để đối chiếu total_amount và chứng từ; "
-                    "đồng thời kiểm tra lại file CSV import rồi Tính lại."
+                    "Đối chiếu cột doanh thu trên chứng từ khấu trừ với revenue_raw trong CSV; "
+                    "chỉnh sửa nếu lệch rồi Tính lại."
+                ),
+            })
+
+    doc_wh = _safe_float(ocr_inputs.get("withheld_total_extracted"), 0.0)
+    sys_wh = _safe_float(tax.get("tax_withheld_gtgt"), 0.0) + _safe_float(tax.get("tax_withheld_tncn"), 0.0)
+    if doc_wh > 0 and sys_wh >= 0 and ocr_inputs.get("found"):
+        tdiff = abs(doc_wh - sys_wh)
+        tol = max(50_000.0, 0.02 * max(doc_wh, sys_wh, 1.0))
+        if tdiff >= tol:
+            explain_items.append({
+                "case": "WITHHELD_DOC_SYSTEM_MISMATCH",
+                "conclusion": "Tổng thuế khấu trừ trên chứng từ và số hệ thống dùng để bù trừ đang lệch.",
+                "reason": (
+                    f"Chênh {tdiff:,.0f} VND giữa tổng thuế trên chứng từ ({doc_wh:,.0f}) "
+                    f"và GTGT+TNCN đã khấu trừ trong tính toán ({sys_wh:,.0f})."
+                ),
+                "data_used": {
+                    "ocr_withheld_total": doc_wh,
+                    "system_withheld_gtgt_tncn": sys_wh,
+                    "difference": tdiff,
+                },
+                "recommended_action": (
+                    "Kiểm tra lại các dòng thuế GTGT/TNCN trên chứng từ và phần đã khấu trừ trong form sửa dữ liệu, rồi Tính lại."
                 ),
             })
 
@@ -496,8 +526,7 @@ def _build_explain_tax(
                 "ocr_issue_date": ocr_inputs.get("issue_date", "N/A"),
             },
             "recommended_action": (
-                "Vào Document review/correction drawer để xác nhận hoặc sửa total_amount, "
-                "invoice_date, tax_code rồi bấm Tính lại."
+                "Xác nhận hoặc sửa doanh thu trên chứng từ, ngày chứng từ, mã số thuế tổ chức khấu trừ rồi Tính lại."
             ),
         })
 
@@ -651,19 +680,30 @@ def _build_validation(
             warnings.append(msg)
             alerts.append({"level": "WARNING", "code": "WITHHELD_NOT_APPLIED", "message": msg})
 
-        ocr_total = _safe_float(ocr_inputs.get("total_amount"), 0.0) or _safe_float(
-            ocr_inputs.get("revenue_extracted"), 0.0
-        )
-        if revenue_raw > 0 and ocr_total >= 0:
-            abs_delta = abs(revenue_raw - ocr_total)
+        rev_doc = _safe_float(ocr_inputs.get("revenue_extracted"), 0.0)
+        if revenue_raw > 0 and rev_doc > 0:
+            abs_delta = abs(revenue_raw - rev_doc)
             ratio_delta = abs_delta / max(revenue_raw, 1.0)
             if abs_delta >= 5_000_000 or ratio_delta >= 0.05:
                 msg = (
-                    f"Phát hiện chênh lệch giữa CSV và chứng từ: {abs_delta:,.0f} VND "
-                    f"({ratio_delta*100:.1f}%). Vui lòng kiểm tra lại dữ liệu."
+                    f"Chênh doanh thu CSV và doanh thu trên chứng từ khấu trừ: {abs_delta:,.0f} VND "
+                    f"({ratio_delta*100:.1f}%). Vui lòng kiểm tra lại."
                 )
                 warnings.append(msg)
                 alerts.append({"level": "WARNING", "code": "CSV_VLM_MISMATCH", "message": msg})
+
+        doc_wh = _safe_float(ocr_inputs.get("withheld_total_extracted"), 0.0)
+        sys_wh = _safe_float(tax.get("tax_withheld_gtgt"), 0.0) + _safe_float(tax.get("tax_withheld_tncn"), 0.0)
+        if doc_wh > 0 and ocr_inputs.get("found"):
+            tdiff = abs(doc_wh - sys_wh)
+            tol = max(50_000.0, 0.02 * max(doc_wh, sys_wh, 1.0))
+            if tdiff >= tol:
+                msg = (
+                    f"Chênh thuế khấu trừ: chứng từ {doc_wh:,.0f} VND — hệ thống dùng {sys_wh:,.0f} VND "
+                    f"(lệch {tdiff:,.0f} VND)."
+                )
+                warnings.append(msg)
+                alerts.append({"level": "WARNING", "code": "WITHHELD_DOC_SYSTEM_MISMATCH", "message": msg})
 
     # ── [1] Ngưỡng doanh thu 500 triệu (tax.md §6.1) ───────────────────────
     if is_above:

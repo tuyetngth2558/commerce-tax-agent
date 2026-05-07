@@ -403,6 +403,7 @@ def _build_alert_explanations(tax_calc: dict[str, Any]) -> list[dict[str, Any]]:
         "ABOVE_THRESHOLD": "ABOVE_THRESHOLD",
         "APPROACHING_THRESHOLD": "ABOVE_THRESHOLD",
         "CSV_VLM_MISMATCH": "CSV_VLM_MISMATCH",
+        "WITHHELD_DOC_SYSTEM_MISMATCH": "WITHHELD_DOC_SYSTEM_MISMATCH",
         "HIGH_REFUND_RATIO": "CSV_VLM_MISMATCH",
         "HIGH_PLATFORM_FEE": "CSV_VLM_MISMATCH",
     }
@@ -519,6 +520,7 @@ def main(
         "alert_explanations": alert_explanations,
         "dashboard":          final_tax_output.get("dashboard") or {},
         "llm_report":         llm_report,
+        "errors":             list(final_state.get("errors") or []),
     }
 
 
