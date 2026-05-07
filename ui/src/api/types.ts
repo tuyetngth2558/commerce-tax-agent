@@ -34,6 +34,7 @@ export type StoreSummary = {
   };
   latest_period?: string | null;
   latest_report?: Record<string, unknown> | null;
+  latest_estimation?: Record<string, unknown> | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -233,11 +234,41 @@ export type UploadResponse = {
   store_name?: string | null;
 };
 
+/** Chứng từ khấu trừ thuế TMĐT (vd. 01/CTKT-TMĐT) — dùng cho API extraction & đối soát */
+export type ECommerceWithholdingDocument = {
+  document_type?: string;
+  document_no?: string;
+  symbol?: string;
+  issuer_name?: string;
+  issuer_tax_code?: string;
+  issuer_address?: string;
+  issuer_phone?: string;
+  taxpayer_name?: string;
+  taxpayer_tax_code?: string;
+  taxpayer_id_no?: string;
+  taxpayer_address_or_phone?: string;
+  issue_date?: string;
+  revenue_reported?: number;
+  withheld_gtgt?: number;
+  withheld_tncn?: number;
+  withheld_total?: number;
+  industry_rows?: Array<{
+    industry_group: string;
+    revenue: number;
+    gtgt: number;
+    tncn: number;
+    total: number;
+  }>;
+};
+
 export type ExtractionResponse = {
   job_id: string;
   status: string;
   csv_result?: Record<string, unknown> | null;
-  ocr_result?: Record<string, unknown> | null;
+  /** Bản rút gọn từ worker OCR; các trường bám sát ECommerceWithholdingDocument */
+  ocr_result?: (Record<string, unknown> & Partial<ECommerceWithholdingDocument>) | null;
+  /** Lỗi pipeline (OCR/CSV/VLM) khi status done */
+  errors?: string[];
 };
 
 export type AlertItem = {
