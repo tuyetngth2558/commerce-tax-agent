@@ -248,7 +248,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                   </div>
                   <div>
                     <h3 className="text-sm font-bold">Kaify Bot</h3>
-                    <p className="text-xs opacity-80">Để bạn yên tâm hơn</p>
+                    <p className="text-xs opacity-80">Trợ lý giải thích căn cứ</p>
                   </div>
                 </div>
                 <button type="button" onClick={() => setShowChat(false)} className="rounded-full p-2 transition-colors hover:bg-white/10">
