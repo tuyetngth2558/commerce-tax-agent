@@ -81,6 +81,10 @@ async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
         {"store_id": store.get("_id")},
         sort=[("year", -1), ("month", -1), ("created_at", -1)],
     )
+    latest_estimation = await db.tax_estimations.find_one(
+        {"store_id": store.get("_id")},
+        sort=[("year", -1), ("month", -1), ("created_at", -1)],
+    )
 
     return {
         "id": str(store["_id"]),
@@ -96,6 +100,7 @@ async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
         },
         "latest_period": _period(latest_report),
         "latest_report": serialize_mongo(latest_report) if latest_report else None,
+        "latest_estimation": serialize_mongo(latest_estimation) if latest_estimation else None,
         "created_at": serialize_mongo(store.get("created_at")),
         "updated_at": serialize_mongo(store.get("updated_at")),
     }
@@ -105,10 +110,12 @@ def _store_response_from_maps(
     store: dict[str, Any],
     platforms_by_id: dict[ObjectId, dict[str, Any]],
     latest_reports_by_store_id: dict[ObjectId, dict[str, Any]],
+    latest_estimations_by_store_id: dict[ObjectId, dict[str, Any]],
 ) -> dict[str, Any]:
     platform_id = store.get("platform_id")
     platform = platforms_by_id.get(platform_id) if isinstance(platform_id, ObjectId) else None
     latest_report = latest_reports_by_store_id.get(store["_id"])
+    latest_estimation = latest_estimations_by_store_id.get(store["_id"])
 
     return {
         "id": str(store["_id"]),
@@ -124,6 +131,7 @@ def _store_response_from_maps(
         },
         "latest_period": _period(latest_report),
         "latest_report": serialize_mongo(latest_report) if latest_report else None,
+        "latest_estimation": serialize_mongo(latest_estimation) if latest_estimation else None,
         "created_at": serialize_mongo(store.get("created_at")),
         "updated_at": serialize_mongo(store.get("updated_at")),
     }
@@ -152,6 +160,7 @@ async def list_stores(
 
     platforms_by_id: dict[ObjectId, dict[str, Any]] = {}
     latest_reports_by_store_id: dict[ObjectId, dict[str, Any]] = {}
+    latest_estimations_by_store_id: dict[ObjectId, dict[str, Any]] = {}
     if docs:
         platforms = await db.platforms.find({"_id": {"$in": platform_ids}}).to_list(length=len(platform_ids))
         platforms_by_id = {platform["_id"]: platform for platform in platforms}
@@ -169,8 +178,21 @@ async def list_stores(
             if isinstance(item.get("_id"), ObjectId) and isinstance(item.get("doc"), dict)
         }
 
+        latest_estimations = await db.tax_estimations.aggregate(
+            [
+                {"$match": {"store_id": {"$in": store_ids}}},
+                {"$sort": {"year": -1, "month": -1, "created_at": -1}},
+                {"$group": {"_id": "$store_id", "doc": {"$first": "$$ROOT"}}},
+            ]
+        ).to_list(length=len(store_ids))
+        latest_estimations_by_store_id = {
+            item["_id"]: item["doc"]
+            for item in latest_estimations
+            if isinstance(item.get("_id"), ObjectId) and isinstance(item.get("doc"), dict)
+        }
+
     stores = [
-        _store_response_from_maps(store, platforms_by_id, latest_reports_by_store_id)
+        _store_response_from_maps(store, platforms_by_id, latest_reports_by_store_id, latest_estimations_by_store_id)
         for store in docs
     ]
 
