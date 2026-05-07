@@ -30,9 +30,20 @@ export default function YearEnd({ currentUser }: YearEndProps) {
   const [summary, setSummary] = useState<YearEndSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showOnlyMissing, setShowOnlyMissing] = useState(false);
+
+  const fetchSummary = async () => {
+    setLoading(true);
+    setError(null);
+    const data = await getYearEndSummary(undefined, currentUser?.id);
+    setSummary(data);
+    setLoading(false);
+  };
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setError(null);
     void getYearEndSummary(undefined, currentUser?.id)
       .then((data) => {
         if (alive) setSummary(data);
@@ -51,9 +62,16 @@ export default function YearEnd({ currentUser }: YearEndProps) {
   const readiness = summary?.readiness_score ?? 0;
   const checklist = summary?.checklist ?? [];
   const latestDocument = summary?.latest_document;
-  const latestDocumentName = String(
-    latestDocument?.document_number ?? latestDocument?.pdf_url ?? 'Chưa có chứng từ'
-  );
+  const latestDocumentName = (() => {
+    const n = latestDocument?.document_number;
+    if (typeof n === 'string' && n.trim()) return n.trim();
+    const url = latestDocument?.pdf_url;
+    if (typeof url === 'string' && url.trim()) {
+      const last = url.split('/').pop() ?? url;
+      return decodeURIComponent(last);
+    }
+    return 'Chưa có chứng từ';
+  })();
 
   return (
     <motion.div
@@ -64,10 +82,10 @@ export default function YearEnd({ currentUser }: YearEndProps) {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Tổng quan thuế cuối năm
+            Chuẩn bị hồ sơ cuối năm
           </h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-outline">
-            Tổng hợp doanh thu, thuế đã khấu trừ và mức độ sẵn sàng hồ sơ cuối năm.
+            Checklist là trung tâm. Hoàn thiện các mục còn thiếu để sẵn sàng chốt năm và xuất bộ hồ sơ.
           </p>
         </div>
         <Badge>{summary?.year ? `Năm Tài chính ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
@@ -138,19 +156,29 @@ export default function YearEnd({ currentUser }: YearEndProps) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="space-y-6 lg:col-span-8">
-          <div className={`${glass} overflow-hidden`}>
+          <div id="yearend-checklist" className={`${glass} overflow-hidden`}>
             <div className="flex flex-col gap-3 border-b border-outline-variant/60 bg-white/50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
                 <ClipboardCheck className="size-5 text-primary" />
-                Danh mục hồ sơ đã hoàn thành
+                Checklist hồ sơ
               </h2>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary hover:underline"
-              >
-                <RefreshCw className="size-4" />
-                Xác minh lại tất cả
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-outline hover:border-primary/40 hover:text-primary"
+                  onClick={() => setShowOnlyMissing((v) => !v)}
+                >
+                  {showOnlyMissing ? 'Xem tất cả' : 'Xem mục còn thiếu'}
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary hover:underline"
+                  onClick={() => void fetchSummary()}
+                >
+                  <RefreshCw className="size-4" />
+                  Làm mới
+                </button>
+              </div>
             </div>
             <ul className="divide-y divide-outline-variant/40">
               {checklist.length === 0 && (
@@ -158,7 +186,7 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                   Chưa có dữ liệu hồ sơ cuối năm để hiển thị.
                 </li>
               )}
-              {checklist.map((row) => (
+              {(showOnlyMissing ? checklist.filter((r) => !r.done) : checklist).map((row) => (
                 <li
                   key={row.title}
                   className="flex flex-col gap-2 p-4 transition-colors hover:bg-slate-50/60 sm:flex-row sm:items-center sm:justify-between sm:p-5"
@@ -182,9 +210,11 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                       <p className="text-xs text-outline">{row.sub}</p>
                     </div>
                   </div>
-                  <span className="shrink-0 font-mono text-xs text-outline sm:text-right">
-                    {row.meta}
-                  </span>
+                  {row.meta && (
+                    <span className="shrink-0 font-mono text-[11px] text-outline sm:text-right">
+                      {row.meta}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -244,21 +274,44 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                 </p>
               </div>
             </div>
-            <div className="w-full space-y-3">
-              <Button variant="secondary" block className="py-4">
-                <FileDown className="size-5" />
-                Xuất bộ hồ sơ
+            <div className="w-full space-y-2">
+              <Button
+                type="button"
+                variant="primary"
+                block
+                className="justify-center gap-2"
+                onClick={() => {
+                  const el = document.getElementById('yearend-checklist');
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              >
+                <ClipboardCheck className="size-4" />
+                Hoàn thiện hồ sơ
               </Button>
-              <div className="grid grid-cols-2 gap-3">
-                <Button variant="outline" size="sm" className="h-12">
-                  <Mail className="size-4" />
-                  Gửi kế toán
-                </Button>
-                <Button variant="outline" size="sm" className="h-12">
-                  <FileText className="size-4" />
-                  Tải PDF
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                block
+                className="justify-center gap-2"
+                onClick={() => setShowOnlyMissing(true)}
+              >
+                <Clock className="size-4" />
+                Xem mục còn thiếu
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                block
+                className="justify-center gap-2"
+                disabled={!latestDocument?.pdf_url}
+                onClick={() => {
+                  if (latestDocument?.pdf_url) window.open(latestDocument.pdf_url, '_blank', 'noopener,noreferrer');
+                }}
+                title={!latestDocument?.pdf_url ? 'Chưa có bộ hồ sơ/PDF để xuất' : undefined}
+              >
+                <FileDown className="size-4" />
+                Xuất bộ hồ sơ năm
+              </Button>
             </div>
             <div className="mt-8 w-full border-t border-outline-variant/50 pt-6">
               <div className="mb-2 flex items-center justify-between text-xs">
@@ -273,28 +326,21 @@ export default function YearEnd({ currentUser }: YearEndProps) {
             </div>
           </div>
 
-          <div className={`${glass} overflow-hidden p-0`}>
-            <img
-              src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=800&q=80"
-              alt=""
-              className="h-36 w-full object-cover"
-            />
-            <div className="p-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-outline">
-                Kết quả tạo gần nhất
-              </p>
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
-                  <FileText className="size-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {latestDocumentName}
-                  </p>
-                  <p className="text-[10px] text-outline">
-                    {latestDocument ? 'Chứng từ mới nhất đã ghi nhận' : 'Chưa có chứng từ gần đây'}
-                  </p>
-                </div>
+          <div className={`${glass} p-4 sm:p-5`}>
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-outline">
+              Chứng từ gần nhất
+            </p>
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-container text-primary">
+                <FileText className="size-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-on-surface">
+                  Số CT: {latestDocumentName}
+                </p>
+                <p className="text-[10px] text-outline">
+                  {latestDocument?.pdf_url ? 'Có file chứng từ/PDF đính kèm' : latestDocument ? 'Đã ghi nhận chứng từ' : 'Chưa có chứng từ gần đây'}
+                </p>
               </div>
             </div>
           </div>

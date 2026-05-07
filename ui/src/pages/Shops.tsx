@@ -1,16 +1,14 @@
 import { motion } from 'motion/react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search,
-  Filter,
-  Download,
   Edit3,
   ShoppingBag,
   Music,
   Diamond,
   Store,
-  ArrowRight,
-  ChevronLeft,
+  CheckCircle2,
   X,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
@@ -37,6 +35,7 @@ function platformMeta(code?: string | null) {
 
 type ShopsProps = {
   currentUser?: AuthUser | null;
+  onNavigate?: (id: string, search?: string) => void;
 };
 
 const emptyForm: CreateStorePayload = {
@@ -49,7 +48,8 @@ const emptyForm: CreateStorePayload = {
   business_type: 'individual',
 };
 
-export default function Shops({ currentUser }: ShopsProps) {
+export default function Shops({ currentUser, onNavigate }: ShopsProps) {
+  const [searchParams] = useSearchParams();
   const [shops, setShops] = useState<StoreSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +57,19 @@ export default function Shops({ currentUser }: ShopsProps) {
   const [form, setForm] = useState<CreateStorePayload>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [activeShopId, setActiveShopId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('scaify_active_store_id') ?? '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    const sid = searchParams.get('store_id');
+    if (sid) setActiveShopId(sid);
+  }, [searchParams]);
 
   const loadStores = () => {
     let alive = true;
@@ -79,9 +92,71 @@ export default function Shops({ currentUser }: ShopsProps) {
     return loadStores();
   }, [currentUser?.id]);
 
+  useEffect(() => {
+    try {
+      if (activeShopId) window.localStorage.setItem('scaify_active_store_id', activeShopId);
+      else window.localStorage.removeItem('scaify_active_store_id');
+    } catch {
+      // ignore
+    }
+  }, [activeShopId]);
+
   const updateForm = <K extends keyof CreateStorePayload>(key: K, value: CreateStorePayload[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
   };
+
+  const filteredShops = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return shops;
+    return shops.filter((s) => {
+      const name = (s.store_name ?? '').toLowerCase();
+      const code = (s.store_code ?? '').toLowerCase();
+      const platformName = (s.platform?.name ?? '').toLowerCase();
+      const platformCode = (s.platform?.code ?? '').toLowerCase();
+      return (
+        name.includes(q) ||
+        code.includes(q) ||
+        platformName.includes(q) ||
+        platformCode.includes(q)
+      );
+    });
+  }, [shops, query]);
+
+  function shopAlertCount(shop: StoreSummary): number {
+    const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
+    const cd = est?.calculation_detail as Record<string, unknown> | null | undefined;
+    const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
+    const v = Number(dash.alerts_count ?? 0);
+    if (Number.isFinite(v) && v >= 0) return v;
+    const alerts = cd?.alerts;
+    return Array.isArray(alerts) ? alerts.length : 0;
+  }
+
+  function shopHasWithholdingDoc(shop: StoreSummary): boolean {
+    const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
+    const cd = est?.calculation_detail as Record<string, unknown> | null | undefined;
+    const ocrRef = (cd?.ocr_ref ?? {}) as Record<string, unknown>;
+    const docNo = String(ocrRef.document_no ?? '').trim();
+    return docNo.length > 0 && docNo !== 'N/A';
+  }
+
+  function shopReconBadge(shop: StoreSummary): { status: 'synced' | 'processing' | 'error'; label: string } {
+    const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
+    const report = shop.latest_report as Record<string, unknown> | null | undefined;
+    const hasAnyData = Boolean(est) || Boolean(report);
+    if (!hasAnyData) return { status: 'processing', label: 'Đang chờ xử lý' };
+
+    const alerts = shopAlertCount(shop);
+    const hasDoc = shopHasWithholdingDoc(shop);
+    if (!hasDoc) return { status: 'error', label: 'Thiếu chứng từ' };
+    if (alerts > 0) return { status: 'processing', label: 'Cần xác nhận' };
+    return { status: 'synced', label: 'Đã đối soát' };
+  }
+
+  function shopDocumentBadge(shop: StoreSummary): { status: 'synced' | 'processing' | 'error'; label: string } {
+    const hasDoc = shopHasWithholdingDoc(shop);
+    return hasDoc ? { status: 'synced', label: 'Đã có chứng từ' } : { status: 'error', label: 'Thiếu chứng từ' };
+  }
 
   const submitStore = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -112,10 +187,10 @@ export default function Shops({ currentUser }: ShopsProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Quản lý Cửa hàng
+            Danh mục shop đang kiểm soát
           </h1>
           <p className="text-sm leading-relaxed text-outline">
-            Quản lý danh sách các gian hàng thương mại điện tử của bạn và đồng bộ dữ liệu.
+            Theo dõi kỳ gần nhất, trạng thái đối soát, cảnh báo và chứng từ theo từng shop.
           </p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
         </div>
@@ -128,7 +203,7 @@ export default function Shops({ currentUser }: ShopsProps) {
             <div className="flex items-center justify-between border-b border-outline-variant px-5 py-4">
               <div>
                 <h2 className="font-display text-lg font-bold text-primary">Thêm shop</h2>
-                <p className="text-xs text-outline">Dữ liệu sẽ được lưu vào collection stores.</p>
+                <p className="text-xs text-outline">Dùng để gắn dữ liệu upload và báo cáo theo từng shop.</p>
               </div>
               <button
                 type="button"
@@ -229,17 +304,17 @@ export default function Shops({ currentUser }: ShopsProps) {
               type="search"
               placeholder="Tìm kiếm shop..."
               leftIcon={<Search className="text-outline" />}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <Button variant="outline" size="md" className="flex-1 sm:flex-none">
-              <Filter size={18} />
-              Bộ lọc
-            </Button>
-            <Button variant="outline" size="md" className="flex-1 sm:flex-none">
-              <Download size={18} />
-              Xuất dữ liệu
-            </Button>
+          <div className="text-xs text-outline">
+            {activeShopId ? 'Shop mặc định cho Upload: ' : 'Chưa chọn shop mặc định cho Upload.'}
+            {activeShopId && (
+              <span className="ml-1 font-mono text-[11px] text-outline">
+                ({activeShopId.slice(0, 8)}…)
+              </span>
+            )}
           </div>
         </div>
 
@@ -248,7 +323,9 @@ export default function Shops({ currentUser }: ShopsProps) {
             <TableRow className="bg-surface/30 hover:bg-surface/30">
               <TableHeaderCell>Tên cửa hàng</TableHeaderCell>
               <TableHeaderCell>Nền tảng</TableHeaderCell>
-              <TableHeaderCell>Trạng thái</TableHeaderCell>
+              <TableHeaderCell>Trạng thái đối soát</TableHeaderCell>
+              <TableHeaderCell>Cảnh báo</TableHeaderCell>
+              <TableHeaderCell>Chứng từ</TableHeaderCell>
               <TableHeaderCell>Kỳ gần nhất</TableHeaderCell>
               <TableHeaderCell className="text-right">Thao tác</TableHeaderCell>
             </TableRow>
@@ -256,25 +333,38 @@ export default function Shops({ currentUser }: ShopsProps) {
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-sm text-outline">
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-outline">
                   Đang tải dữ liệu cửa hàng...
                 </TableCell>
               </TableRow>
             )}
-            {!loading && shops.length === 0 && (
+            {!loading && filteredShops.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-sm text-outline">
-                  Chưa có cửa hàng trong database.
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-outline">
+                  {shops.length === 0
+                    ? 'Chưa có shop nào. Bấm “Thêm shop” để bắt đầu.'
+                    : 'Không tìm thấy shop phù hợp với từ khóa.'}
                 </TableCell>
               </TableRow>
             )}
-            {!loading && shops.map((shop) => {
+            {!loading && filteredShops.map((shop) => {
               const meta = platformMeta(shop.platform.code);
               const PlatformIcon = meta.icon;
+              const recon = shopReconBadge(shop);
+              const doc = shopDocumentBadge(shop);
+              const alerts = shopAlertCount(shop);
+              const isActive = activeShopId === shop.id;
               return (
                 <TableRow key={shop.id} className="group">
                   <TableCell>
-                    <div className="font-bold text-on-surface">{shop.store_name ?? 'Chưa đặt tên shop'}</div>
+                    <div className="flex items-center gap-2">
+                      <div className="font-bold text-on-surface">{shop.store_name ?? 'Chưa đặt tên shop'}</div>
+                      {isActive && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                          <CheckCircle2 className="size-3.5" /> Đang chọn
+                        </span>
+                      )}
+                    </div>
                     <div className="font-mono text-[11px] uppercase tracking-tighter text-outline">
                       ID: {shop.store_code ?? shop.id}
                     </div>
@@ -290,7 +380,13 @@ export default function Shops({ currentUser }: ShopsProps) {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status="synced" />
+                    <StatusBadge status={recon.status} label={recon.label} />
+                  </TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {alerts}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={doc.status} label={doc.label} />
                   </TableCell>
                   <TableCell className="font-mono text-xs text-outline">
                     {shop.latest_period ?? 'Chưa có báo cáo'}
@@ -300,11 +396,20 @@ export default function Shops({ currentUser }: ShopsProps) {
                       <button
                         type="button"
                         className="rounded-lg p-2 text-outline transition-all hover:bg-primary/10 hover:text-primary"
+                        title="(Sắp có) Chỉnh sửa thông tin shop"
                       >
                         <Edit3 size={18} />
                       </button>
-                      <Button variant="outline" size="sm" className="h-9 px-3 text-[11px]">
-                        Chọn
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="h-9 px-3 text-[11px]"
+                        onClick={() => {
+                          setActiveShopId(shop.id);
+                          onNavigate?.('upload');
+                        }}
+                      >
+                        Đối soát ngay
                       </Button>
                     </div>
                   </TableCell>
@@ -314,37 +419,19 @@ export default function Shops({ currentUser }: ShopsProps) {
           </TableBody>
         </Table>
 
-        <div className="flex flex-col gap-3 border-t border-outline-variant bg-surface/30 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <p className="text-center text-[11px] font-bold uppercase tracking-wider text-outline sm:text-left">
-            Hiển thị 1–{shops.length} trên {shops.length} cửa hàng
-          </p>
-          <div className="flex justify-center gap-2 sm:justify-end">
+        <div className="flex items-center justify-between border-t border-outline-variant bg-surface/30 p-4 text-[11px] font-bold uppercase tracking-wider text-outline sm:p-6">
+          <span>
+            Hiển thị {filteredShops.length} / {shops.length} shop
+          </span>
+          {query.trim() && (
             <button
               type="button"
-              disabled
-              className="flex size-10 items-center justify-center rounded-xl border border-outline-variant bg-white text-outline transition-all hover:border-primary hover:text-primary disabled:opacity-50"
+              onClick={() => setQuery('')}
+              className="text-primary hover:underline"
             >
-              <ChevronLeft size={18} />
+              Xóa tìm kiếm
             </button>
-            <button
-              type="button"
-              className="flex size-10 items-center justify-center rounded-xl bg-primary text-xs font-bold text-white shadow-md"
-            >
-              1
-            </button>
-            <button
-              type="button"
-              className="flex size-10 items-center justify-center rounded-xl border border-outline-variant bg-white text-outline transition-all hover:border-primary hover:text-primary"
-            >
-              2
-            </button>
-            <button
-              type="button"
-              className="flex size-10 items-center justify-center rounded-xl border border-outline-variant bg-white text-outline transition-all hover:border-primary hover:text-primary"
-            >
-              <ArrowRight size={18} />
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </motion.div>
