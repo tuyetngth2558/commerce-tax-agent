@@ -21,6 +21,8 @@ interface TrendPoint {
 
 interface TrendChartProps {
   data: TrendPoint[];
+  /** Bấm vào khối biểu đồ để điều hướng (vd. Hồ sơ tháng) */
+  onChartClick?: () => void;
 }
 
 function CustomTooltip({ active, payload, label }: {
@@ -42,7 +44,7 @@ function CustomTooltip({ active, payload, label }: {
   );
 }
 
-export default function TrendChart({ data }: TrendChartProps) {
+export default function TrendChart({ data, onChartClick }: TrendChartProps) {
   const latest = data[data.length - 1];
   const prev = data[data.length - 2];
   const delta =
@@ -50,8 +52,27 @@ export default function TrendChart({ data }: TrendChartProps) {
       ? ((latest.revenue - prev.revenue) / prev.revenue) * 100
       : null;
 
+  const clickable = Boolean(onChartClick);
+
   return (
-    <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+    <div
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onClick={clickable ? onChartClick : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onChartClick?.();
+              }
+            }
+          : undefined
+      }
+      className={`rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5 ${
+        clickable ? 'cursor-pointer transition-colors hover:border-primary/40 hover:bg-primary/[0.02]' : ''
+      }`}
+    >
       <div className="mb-4 flex items-start justify-between gap-2">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
@@ -61,17 +82,22 @@ export default function TrendChart({ data }: TrendChartProps) {
             {formatVnd(latest?.revenue ?? 0)}
           </p>
         </div>
-        {delta !== null && (
-          <span
-            className={`mt-1 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-              delta >= 0
-                ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-red-100 text-red-600'
-            }`}
-          >
-            {delta >= 0 ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}% so kỳ trước
-          </span>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {delta !== null && (
+            <span
+              className={`mt-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                delta >= 0
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-red-100 text-red-600'
+              }`}
+            >
+              {delta >= 0 ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}% so kỳ trước
+            </span>
+          )}
+          {clickable && (
+            <span className="text-[10px] font-bold text-primary">Bấm để mở hồ sơ tháng →</span>
+          )}
+        </div>
       </div>
       <ResponsiveContainer width="100%" height={180}>
         <AreaChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>

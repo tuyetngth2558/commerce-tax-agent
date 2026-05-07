@@ -23,16 +23,37 @@ export interface ShopComparePoint {
 interface MultiShopCompareChartProps {
   data: ShopComparePoint[];
   period?: string;
+  /** Bấm để mở danh mục shop hoặc tổng hợp */
+  onChartClick?: () => void;
 }
 
 export default function MultiShopCompareChart({
   data,
   period,
+  onChartClick,
 }: MultiShopCompareChartProps) {
   const topShop = [...data].sort((a, b) => b.revenue - a.revenue)[0];
+  const clickable = Boolean(onChartClick);
 
   return (
-    <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+    <div
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onClick={clickable ? onChartClick : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onChartClick?.();
+              }
+            }
+          : undefined
+      }
+      className={`rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5 ${
+        clickable ? 'cursor-pointer transition-colors hover:border-primary/40 hover:bg-primary/[0.02]' : ''
+      }`}
+    >
       <div className="mb-4 flex items-start justify-between gap-2 flex-wrap">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
@@ -42,11 +63,16 @@ export default function MultiShopCompareChart({
             <p className="mt-0.5 text-xs text-outline">Kỳ: {period}</p>
           )}
         </div>
-        {topShop && (
-          <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
-            🏆 {topShop.name} dẫn đầu
-          </span>
-        )}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {topShop && (
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-bold text-primary">
+              🏆 {topShop.name} dẫn đầu
+            </span>
+          )}
+          {clickable && (
+            <span className="text-[10px] font-bold text-primary">Bấm để mở danh mục shop →</span>
+          )}
+        </div>
       </div>
       <ResponsiveContainer width="100%" height={220}>
         <BarChart
@@ -84,7 +110,7 @@ export default function MultiShopCompareChart({
           />
           <Legend
             formatter={(value) =>
-              value === 'revenue' ? 'Doanh thu' : 'Thuế ước tính'
+              value === 'revenue' ? 'Doanh thu' : 'Thuế (tham chiếu)'
             }
             wrapperStyle={{ fontSize: 11 }}
           />
