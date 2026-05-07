@@ -117,12 +117,14 @@ export default function App() {
     navigate('/intro');
   };
 
-  const handleDashboardNavigate = (page: string) => {
+  const handleDashboardNavigate = (page: string, search?: string) => {
     if (!DASHBOARD_PAGE_IDS.has(page)) return;
     if (isAdmin && !ADMIN_PAGE_IDS.has(page)) return;
     if (!isAdmin && !USER_PAGE_IDS.has(page)) return;
     setActivePage(page);
-    navigate(dashboardPath(page));
+    const path = dashboardPath(page);
+    const q = search?.replace(/^\?/, '').trim();
+    navigate(q ? `${path}?${q}` : path);
   };
 
   const renderDashboardContent = () => {
@@ -130,11 +132,11 @@ export default function App() {
       case 'home':
         return <Home onNavigate={handleDashboardNavigate} currentUser={currentUser} />;
       case 'shops':
-        return <Shops currentUser={currentUser} />;
+        return <Shops currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'upload':
         return <Upload currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'history':
-        return <History currentUser={currentUser} />;
+        return <History currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'compliance':
         return <Compliance currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'reports':
