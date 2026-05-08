@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Store,
   UploadCloud,
+  Users,
 } from 'lucide-react';
 import Logo from '../components/Logo';
 import { Button } from '../components/ui/Button';
@@ -29,9 +30,11 @@ export const NAV_ITEMS = [
   { id: 'yearend', label: 'Tổng quan thuế cuối năm', icon: Package },
 ];
 
-const ADMIN_NAV_ITEMS = [
-  { id: 'adminRag', label: 'Quản lí nội dung chatbot', icon: BookOpen },
-  { id: 'adminFeedback', label: 'Quản lí feedback', icon: MessageSquareText },
+export const ADMIN_NAV_ITEMS = [
+  { id: 'adminHome', label: 'Admin Dashboard', icon: LayoutDashboard },
+  { id: 'adminUsers', label: 'Quản lý người dùng', icon: Users },
+  { id: 'adminRag', label: 'Nội dung Chatbot', icon: BookOpen },
+  { id: 'adminFeedback', label: 'Quản lý Feedback', icon: MessageSquareText },
   { id: 'adminStats', label: 'Thống kê người dùng', icon: BarChart3 },
 ];
 
@@ -53,25 +56,24 @@ export default function Sidebar({
   collapsed = false,
 }: SidebarProps) {
   const isAdmin = currentUser?.role === 'admin';
-  const homeId = isAdmin ? 'adminRag' : 'home';
+  const navItems = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
+  const homeId = isAdmin ? 'adminHome' : 'home';
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-50 flex w-64 -translate-x-full flex-col gap-2 border-r border-outline-variant bg-white/80 px-4 py-6 backdrop-blur-lg transition-transform duration-200 ease-out ${
-        collapsed ? 'lg:-translate-x-full' : 'lg:translate-x-0'
-      } ${
-        mobileOpen ? 'translate-x-0' : ''
-      }`}
+      className={`fixed inset-y-0 left-0 z-50 flex -translate-x-full flex-col gap-2 border-r border-outline-variant bg-white/80 py-6 backdrop-blur-lg transition-[transform,width,padding] duration-200 ease-out ${
+        collapsed ? 'w-20 px-3 lg:translate-x-0' : 'w-64 px-4 lg:translate-x-0'
+      } ${mobileOpen ? 'translate-x-0' : ''}`}
     >
       <div
-        className="mb-6 flex cursor-pointer items-center gap-3 px-2"
+        className={`mb-6 flex cursor-pointer items-center gap-3 px-2 ${collapsed ? 'justify-center' : ''}`}
         onClick={() => onNavigate(homeId)}
-        onKeyDown={(e) => e.key === 'Enter' && onNavigate(homeId)}
+        onKeyDown={(event) => event.key === 'Enter' && onNavigate(homeId)}
         role="button"
         tabIndex={0}
       >
-        <Logo className="h-10 w-auto max-w-[72px] shrink-0" />
-        <div className="min-w-0">
+        <Logo className={`${collapsed ? 'h-9 max-w-[44px]' : 'h-10 max-w-[72px]'} w-auto shrink-0`} />
+        <div className={`min-w-0 ${collapsed ? 'hidden' : ''}`}>
           <h1 className="font-display text-lg font-black leading-tight tracking-tight text-primary">
             Scaify
           </h1>
@@ -83,7 +85,7 @@ export default function Sidebar({
 
       <nav className="flex-1 space-y-4 overflow-y-auto">
         <div className="space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeId === item.id;
             return (
@@ -91,49 +93,25 @@ export default function Sidebar({
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
+                title={collapsed ? item.label : undefined}
+                className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
+                  collapsed ? 'justify-center px-0' : 'px-3'
+                } ${
                   isActive
                     ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
                     : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
                 }`}
               >
                 <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />
-                <span>{item.label}</span>
+                <span className={collapsed ? 'hidden' : ''}>{item.label}</span>
               </button>
             );
           })}
         </div>
-
-        {isAdmin && (
-          <div className="space-y-1 border-t border-outline-variant pt-4">
-            <p className="px-3 pb-1 text-[10px] font-black uppercase tracking-[0.2em] text-outline">
-              Admin
-            </p>
-            {ADMIN_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeId === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
-                    isActive
-                      ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
-                      : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
-                  }`}
-                >
-                  <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </nav>
 
       <div className="mt-auto border-t border-outline-variant pt-6">
-        {!isAdmin && (
+        {!isAdmin && !collapsed && (
           <>
             <Button
               type="button"
@@ -157,10 +135,13 @@ export default function Sidebar({
         <button
           type="button"
           onClick={onLogout}
-          className="flex w-full items-center gap-3 px-3 py-2 font-display text-[13px] text-outline transition-colors hover:text-red-500"
+          title={collapsed ? 'Đăng xuất' : undefined}
+          className={`flex w-full items-center gap-3 py-2 font-display text-[13px] text-outline transition-colors hover:text-red-500 ${
+            collapsed ? 'justify-center px-0' : 'px-3'
+          }`}
         >
           <LogOut size={18} />
-          <span>Đăng xuất</span>
+          <span className={collapsed ? 'hidden' : ''}>Đăng xuất</span>
         </button>
       </div>
     </aside>
