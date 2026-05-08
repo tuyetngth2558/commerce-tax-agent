@@ -12,8 +12,8 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { Badge, StatusBadge } from '../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Badge, StatusBadge } from '../../components/ui/Badge';
 import {
   Table,
   TableBody,
@@ -21,11 +21,11 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '../components/ui/Table';
-import { formatNumberVi, formatVnd } from '../lib/format';
-import { alertLevelToSync } from '../lib/jobStatus';
-import { getComplianceSummary, reportDownloadUrl } from '../api/client';
-import type { AlertItem, AuthUser, ComplianceSummaryResponse } from '../api/types';
+} from '../../components/ui/Table';
+import { formatNumberVi, formatVnd } from '../../lib/format';
+import { alertLevelToSync } from '../../lib/jobStatus';
+import { getComplianceSummary, reportDownloadUrl } from '../../api/client';
+import type { AlertItem, AuthUser, ComplianceSummaryResponse } from '../../api/types';
 
 type MonthlyReportProps = {
   currentUser?: AuthUser | null;
