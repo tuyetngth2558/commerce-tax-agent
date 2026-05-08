@@ -152,6 +152,15 @@ async def login(payload: LoginRequest):
         ) from exc
     if not user or not _verify_password(payload.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Thông tin đăng nhập không đúng.")
-    if user.get("status") != "active":
+    now = datetime.now(timezone.utc)
+    if user.get("status") == "locked":
+        raise HTTPException(status_code=403, detail="Tài khoản đã bị khóa.")
+    if user.get("status") not in ("active", "inactive"):
         raise HTTPException(status_code=403, detail="Tài khoản không hoạt động.")
+    update = {"updated_at": now}
+    if user.get("status") == "inactive":
+        update["status"] = "active"
+    await db.users.update_one({"_id": user["_id"]}, {"$set": update})
+    user.update(update)
+    user["updated_at"] = now
     return _user_response(user)
