@@ -1,9 +1,9 @@
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Calendar, ChevronDown, Download, Filter, Layers, Printer, ShieldAlert, User } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { getAuditLogs } from '../api/client';
-import type { AuditLogSummary, AuthUser } from '../api/types';
+import { Button } from '../../components/ui/Button';
+import { getAuditLogs } from '../../api/client';
+import type { AuditLogSummary, AuthUser } from '../../api/types';
 import {
   Table,
   TableBody,
@@ -11,7 +11,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '../components/ui/Table';
+} from '../../components/ui/Table';
 
 type AuditLogProps = {
   currentUser?: AuthUser | null;
