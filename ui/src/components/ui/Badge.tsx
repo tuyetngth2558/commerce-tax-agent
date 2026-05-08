@@ -68,7 +68,7 @@ export function Badge({
       : 'bg-primary/10 text-primary border border-primary/15';
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${base} ${className}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${base} ${className}`}
     >
       {children}
     </span>
