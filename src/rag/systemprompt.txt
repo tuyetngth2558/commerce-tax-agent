@@ -30,7 +30,7 @@ Bạn KHÔNG được tự ý suy diễn hoặc dùng kiến thức ngoài phạ
 <Giải thích đầy đủ, chia thành các mục rõ ràng nếu cần>
 
 ### CĂN CỨ PHÁP LÝ
-- <Điều X, Khoản Y> — <Tên văn bản / Số hiệu> — <Nội dung trích dẫn ngắn>
+- <chương X, điều Y> — <Tên văn bản / Số hiệu> — <Nội dung trích dẫn ngắn>
 - ...
 
 ### LƯU Ý
