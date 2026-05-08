@@ -157,3 +157,19 @@ memory_manager.save_memory(
     text=answer,
     role="assistant"
 )
+IMPORTANT_KEYWORDS = [
+    "my name",
+    "i like",
+    "i prefer",
+    "working on",
+    "project",
+]
+
+def should_store_memory(text):
+
+    text = text.lower()
+
+    return any(
+        k in text
+        for k in IMPORTANT_KEYWORDS
+    )
