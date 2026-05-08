@@ -74,3 +74,22 @@ def retrieve_memory(
             memories.append(payload["text"])
 
     return memories
+def generate_response(query, memories):
+
+    memory_context = "\n".join(memories)
+
+    prompt = f"""
+You are an AI assistant.
+
+Relevant memories:
+{memory_context}
+
+User question:
+{query}
+"""
+
+    # mock response
+    return {
+        "prompt_used": prompt,
+        "answer": f"AI response for: {query}"
+    }
