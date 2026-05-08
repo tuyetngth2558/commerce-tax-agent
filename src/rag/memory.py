@@ -152,15 +152,6 @@ IMPORTANT_PATTERNS = [
 ]
 
 
-def should_store_memory(text):
-
-    text = text.lower()
-
-    return any(
-        p in text
-        for p in IMPORTANT_PATTERNS
-    )
-
 
 def calculate_importance(text):
 
@@ -184,15 +175,6 @@ def build_prompt(
     memory_context
 ):
 
-    short_term_text = "\n".join([
-        f"{m['role']}: {m['content']}"
-        for m in memory_context["short_term"]
-    ])
-
-    long_term_text = "\n".join([
-        m["text"]
-        for m in memory_context["long_term"]
-    ])
 
     document_text = "\n".join(documents)
 
