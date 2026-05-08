@@ -11,15 +11,15 @@ import {
   Sparkles,
   Store,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { StatusBadge } from '../components/ui/Badge';
-import { getComplianceSummary, getHealth, getStores } from '../api/client';
-import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../api/types';
-import { formatVnd } from '../lib/format';
-import TrendChart from '../components/charts/TrendChart';
-import TaxPreviewChart from '../components/charts/TaxPreviewChart';
-import MultiShopCompareChart from '../components/charts/MultiShopCompareChart';
-import ComplianceScoreChart from '../components/charts/ComplianceScoreChart';
+import { Button } from '../../components/ui/Button';
+import { StatusBadge } from '../../components/ui/Badge';
+import { getComplianceSummary, getHealth, getStores } from '../../api/client';
+import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../../api/types';
+import { formatVnd } from '../../lib/format';
+import TrendChart from '../../components/charts/TrendChart';
+import TaxPreviewChart from '../../components/charts/TaxPreviewChart';
+import MultiShopCompareChart from '../../components/charts/MultiShopCompareChart';
+import ComplianceScoreChart from '../../components/charts/ComplianceScoreChart';
 
 // ── Sidebar data ─────────────────────────────────────────────────────────────
 
