@@ -19,14 +19,14 @@ import {
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button } from '../components/ui/Button';
-import { StatusBadge } from '../components/ui/Badge';
-import { jobStatusToSync } from '../lib/jobStatus';
-import { useJobs } from '../hooks/useJobs';
-import { useLatestCompletedTax } from '../hooks/useLatestCompletedTax';
-import ExplainTaxModal from '../components/tax/ExplainTaxModal';
-import CorrectionModal from '../components/tax/CorrectionModal';
-import UploadReviewPanel from '../components/upload/UploadReviewPanel';
+import { Button } from '../../components/ui/Button';
+import { StatusBadge } from '../../components/ui/Badge';
+import { jobStatusToSync } from '../../lib/jobStatus';
+import { useJobs } from '../../hooks/useJobs';
+import { useLatestCompletedTax } from '../../hooks/useLatestCompletedTax';
+import ExplainTaxModal from '../../components/tax/ExplainTaxModal';
+import CorrectionModal from '../../components/tax/CorrectionModal';
+import UploadReviewPanel from '../../components/upload/UploadReviewPanel';
 import {
   deleteJob,
   getStores,
@@ -34,7 +34,7 @@ import {
   uploadSettlementFiles,
   waitForExtraction,
   getAuditLogs,
-} from '../api/client';
+} from '../../api/client';
 import type {
   AuthUser,
   StoreSummary,
@@ -43,8 +43,8 @@ import type {
   ECommerceWithholdingDocument,
   ExtractionResponse,
   TaxResponse,
-} from '../api/types';
-import { formatVnd } from '../lib/format';
+} from '../../api/types';
+import { formatVnd } from '../../lib/format';
 import {
   Table,
   TableBody,
@@ -52,7 +52,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '../components/ui/Table';
+} from '../../components/ui/Table';
 
 const IMG_EXT = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tiff', 'tif']);
 
