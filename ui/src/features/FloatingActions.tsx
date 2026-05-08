@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowUp, Bot, ExternalLink, Loader2, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { createUserFeedback, ragStreamRich } from '../api/client';
+import { createUsageEvent, createUserFeedback, ragStreamRich } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
 
 type Role = 'assistant' | 'user';
@@ -117,6 +117,18 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                 : m
             )
           );
+          void createUsageEvent({
+            user_id: currentUser?.id ?? null,
+            event_type: 'chatbot_question',
+            feature: 'chatbot_question',
+            metadata: {
+              matched_refs: resp.citations ?? [],
+              contexts_used: resp.contexts_used ?? [],
+              latency_ms: resp.latency_ms,
+              model: resp.model,
+              tokens_used: resp.tokens_used,
+            },
+          }).catch(() => undefined);
         },
         onDone: () => setIsLoading(false),
         onError: (err) => {
