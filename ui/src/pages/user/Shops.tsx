@@ -11,9 +11,9 @@ import {
   CheckCircle2,
   X,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { StatusBadge } from '../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { StatusBadge } from '../../components/ui/Badge';
 import {
   Table,
   TableBody,
@@ -21,9 +21,9 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '../components/ui/Table';
-import { createStore, getStores } from '../api/client';
-import type { AuthUser, CreateStorePayload, StoreSummary } from '../api/types';
+} from '../../components/ui/Table';
+import { createStore, getStores } from '../../api/client';
+import type { AuthUser, CreateStorePayload, StoreSummary } from '../../api/types';
 
 function platformMeta(code?: string | null) {
   const c = String(code ?? '').toLowerCase();
