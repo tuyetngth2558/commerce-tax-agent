@@ -65,24 +65,6 @@ class LongTermMemory:
 
         self._create_collection()
 
-    def _create_collection(self):
-
-        collections = self.client.get_collections()
-
-        existing = [
-            c.name for c in collections.collections
-        ]
-
-        if self.collection_name not in existing:
-
-            self.client.create_collection(
-                collection_name=self.collection_name,
-                vectors_config=VectorParams(
-                    size=384,
-                    distance=Distance.COSINE
-                )
-            )
-
     def embed(self, text):
 
         return self.embedding_model.encode(
