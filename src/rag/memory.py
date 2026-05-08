@@ -93,3 +93,46 @@ User question:
         "prompt_used": prompt,
         "answer": f"AI response for: {query}"
     }
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from memory import (
+    save_memory,
+    retrieve_memory
+)
+
+from llm import generate_response
+
+app = FastAPI()
+
+
+class ChatRequest(BaseModel):
+    user_id: str
+    message: str
+
+
+@app.post("/chat")
+def chat(req: ChatRequest):
+
+    # 1. retrieve memory
+    memories = retrieve_memory(
+        user_id=req.user_id,
+        query=req.message
+    )
+
+    # 2. generate response
+    response = generate_response(
+        query=req.message,
+        memories=memories
+    )
+
+    # 3. save new memory
+    save_memory(
+        user_id=req.user_id,
+        text=req.message
+    )
+
+    return {
+        "memories": memories,
+        "response": response
+    }
