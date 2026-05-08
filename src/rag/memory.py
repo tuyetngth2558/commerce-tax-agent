@@ -1,28 +1,76 @@
-# 1. save memory
-embedding = model.encode(text)
-
-vectordb.add(
-    id=id,
-    vector=embedding,
-    payload={
-        "text": text,
-        "user_id": user_id
-    }
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    VectorParams,
+    Distance,
+    PointStruct
 )
 
-# 2. retrieve memory
-query_embedding = model.encode(query)
+from sentence_transformers import SentenceTransformer
+import uuid
 
-memories = vectordb.search(
-    query_embedding,
-    top_k=3
+COLLECTION_NAME = "rag_memory"
+
+# embedding model
+embedding_model = SentenceTransformer(
+    "BAAI/bge-small-en-v1.5"
 )
 
-# 3. inject to prompt
-prompt = f"""
-Relevant memories:
-{memories}
+# qdrant local
+client = QdrantClient(":memory:")
 
-Question:
-{query}
-"""
+# create collection
+client.recreate_collection(
+    collection_name=COLLECTION_NAME,
+    vectors_config=VectorParams(
+        size=384,
+        distance=Distance.COSINE
+    )
+)
+
+def embed_text(text: str):
+    return embedding_model.encode(text).tolist()
+
+
+def save_memory(user_id: str, text: str):
+
+    vector = embed_text(text)
+
+    point = PointStruct(
+        id=str(uuid.uuid4()),
+        vector=vector,
+        payload={
+            "user_id": user_id,
+            "text": text
+        }
+    )
+
+    client.upsert(
+        collection_name=COLLECTION_NAME,
+        points=[point]
+    )
+
+
+def retrieve_memory(
+    user_id: str,
+    query: str,
+    top_k: int = 3
+):
+
+    query_vector = embed_text(query)
+
+    results = client.search(
+        collection_name=COLLECTION_NAME,
+        query_vector=query_vector,
+        limit=top_k
+    )
+
+    memories = []
+
+    for r in results:
+
+        payload = r.payload
+
+        if payload["user_id"] == user_id:
+            memories.append(payload["text"])
+
+    return memories
