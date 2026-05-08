@@ -2,12 +2,12 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, RefreshCw, Lightbulb } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { useJobs } from '../hooks/useJobs';
-import { useLatestCompletedTax } from '../hooks/useLatestCompletedTax';
-import { formatVnd } from '../lib/format';
-import { getComplianceSummary, getStores, reportDownloadUrl } from '../api/client';
-import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../api/types';
+import { Button } from '../../components/ui/Button';
+import { useJobs } from '../../hooks/useJobs';
+import { useLatestCompletedTax } from '../../hooks/useLatestCompletedTax';
+import { formatVnd } from '../../lib/format';
+import { getComplianceSummary, getStores, reportDownloadUrl } from '../../api/client';
+import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../../api/types';
 
 function scoreLabel(score: number): string {
   if (score >= 85) return 'Sẵn sàng kê khai';
