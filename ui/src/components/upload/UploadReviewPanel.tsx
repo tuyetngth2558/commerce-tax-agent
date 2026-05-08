@@ -31,6 +31,10 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function record(v: unknown): Record<string, unknown> | undefined {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+}
+
 export default function UploadReviewPanel({
   jobId,
   busy,
@@ -112,9 +116,9 @@ export default function UploadReviewPanel({
   if (rawIndustry === 'manufacturing') industry = 'Sản xuất, vận tải';
   if (rawIndustry === 'other') industry = 'Kinh doanh khác';
 
-  const revenueCsv = num(csvSummary?.revenue_raw?.sum ?? csv?.revenue_raw);
-  const feesCsv = num(csvSummary?.platform_fees?.sum ?? csv?.platform_fees);
-  const refundsCsv = num(csvSummary?.refunds?.sum ?? csv?.refunds);
+  const revenueCsv = num(record(csvSummary?.revenue_raw)?.sum ?? csv?.revenue_raw);
+  const feesCsv = num(record(csvSummary?.platform_fees)?.sum ?? csv?.platform_fees);
+  const refundsCsv = num(record(csvSummary?.refunds)?.sum ?? csv?.refunds);
 
   const ocrNested = ocr?.data as Record<string, unknown> | undefined;
   const revenueDoc = num(
