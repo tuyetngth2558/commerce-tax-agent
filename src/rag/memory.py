@@ -1,138 +1,116 @@
+from sentence_transformers import SentenceTransformer
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
+    PointStruct,
     VectorParams,
     Distance,
-    PointStruct
+    Filter,
+    FieldCondition,
+    MatchValue
 )
 
-from sentence_transformers import SentenceTransformer
 import uuid
-
-COLLECTION_NAME = "rag_memory"
-
-# embedding model
-embedding_model = SentenceTransformer(
-    "BAAI/bge-small-en-v1.5"
-)
-
-# qdrant local
-client = QdrantClient(":memory:")
-
-# create collection
-client.recreate_collection(
-    collection_name=COLLECTION_NAME,
-    vectors_config=VectorParams(
-        size=384,
-        distance=Distance.COSINE
-    )
-)
-
-def embed_text(text: str):
-    return embedding_model.encode(text).tolist()
+import time
 
 
-def save_memory(user_id: str, text: str):
+class MemoryManager:
 
-    vector = embed_text(text)
+    def __init__(self):
 
-    point = PointStruct(
-        id=str(uuid.uuid4()),
-        vector=vector,
-        payload={
-            "user_id": user_id,
-            "text": text
-        }
-    )
+        self.embedding_model = SentenceTransformer(
+            "BAAI/bge-small-en-v1.5"
+        )
 
-    client.upsert(
-        collection_name=COLLECTION_NAME,
-        points=[point]
-    )
+        self.client = QdrantClient(
+            host="localhost",
+            port=6333
+        )
 
+        self.collection_name = "memory_store"
 
-def retrieve_memory(
-    user_id: str,
-    query: str,
-    top_k: int = 3
-):
+        self._create_collection()
 
-    query_vector = embed_text(query)
+    def _create_collection(self):
 
-    results = client.search(
-        collection_name=COLLECTION_NAME,
-        query_vector=query_vector,
-        limit=top_k
-    )
+        collections = self.client.get_collections()
 
-    memories = []
+        existing = [
+            c.name for c in collections.collections
+        ]
 
-    for r in results:
+        if self.collection_name not in existing:
 
-        payload = r.payload
+            self.client.create_collection(
+                collection_name=self.collection_name,
+                vectors_config=VectorParams(
+                    size=384,
+                    distance=Distance.COSINE
+                )
+            )
 
-        if payload["user_id"] == user_id:
-            memories.append(payload["text"])
+    def embed(self, text):
 
-    return memories
-def generate_response(query, memories):
+        return self.embedding_model.encode(text).tolist()
 
-    memory_context = "\n".join(memories)
+    def save_memory(
+        self,
+        user_id,
+        text,
+        role="user"
+    ):
 
-    prompt = f"""
-You are an AI assistant.
+        vector = self.embed(text)
 
-Relevant memories:
-{memory_context}
+        self.client.upsert(
+            collection_name=self.collection_name,
+            points=[
+                PointStruct(
+                    id=str(uuid.uuid4()),
+                    vector=vector,
+                    payload={
+                        "user_id": user_id,
+                        "text": text,
+                        "role": role,
+                        "timestamp": time.time()
+                    }
+                )
+            ]
+        )
 
-User question:
-{query}
-"""
+    def retrieve_memory(
+        self,
+        user_id,
+        query,
+        top_k=5
+    ):
 
-    # mock response
-    return {
-        "prompt_used": prompt,
-        "answer": f"AI response for: {query}"
-    }
-from fastapi import FastAPI
-from pydantic import BaseModel
+        query_vector = self.embed(query)
 
-from memory import (
-    save_memory,
-    retrieve_memory
-)
+        results = self.client.search(
+            collection_name=self.collection_name,
+            query_vector=query_vector,
+            limit=top_k,
+            query_filter=Filter(
+                must=[
+                    FieldCondition(
+                        key="user_id",
+                        match=MatchValue(
+                            value=user_id
+                        )
+                    )
+                ]
+            )
+        )
 
-from llm import generate_response
+        memories = []
 
-app = FastAPI()
+        for r in results:
 
+            if r.score > 0.7:
 
-class ChatRequest(BaseModel):
-    user_id: str
-    message: str
+                memories.append({
+                    "text": r.payload["text"],
+                    "score": r.score
+                })
 
-
-@app.post("/chat")
-def chat(req: ChatRequest):
-
-    # 1. retrieve memory
-    memories = retrieve_memory(
-        user_id=req.user_id,
-        query=req.message
-    )
-
-    # 2. generate response
-    response = generate_response(
-        query=req.message,
-        memories=memories
-    )
-
-    # 3. save new memory
-    save_memory(
-        user_id=req.user_id,
-        text=req.message
-    )
-
-    return {
-        "memories": memories,
-        "response": response
-    }
+        return memories
