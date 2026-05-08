@@ -2,12 +2,12 @@ import { motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowRight, Brain, Eye, Filter, ExternalLink } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { StatusBadge } from '../components/ui/Badge';
-import { auditLogFileUrl, getAuditLogs } from '../api/client';
-import type { AuditLogSummary, AuthUser } from '../api/types';
-import { useJobs } from '../hooks/useJobs';
-import { formatVnd } from '../lib/format';
+import { Button } from '../../components/ui/Button';
+import { StatusBadge } from '../../components/ui/Badge';
+import { auditLogFileUrl, getAuditLogs } from '../../api/client';
+import type { AuditLogSummary, AuthUser } from '../../api/types';
+import { useJobs } from '../../hooks/useJobs';
+import { formatVnd } from '../../lib/format';
 import {
   Table,
   TableBody,
@@ -15,7 +15,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-} from '../components/ui/Table';
+} from '../../components/ui/Table';
 
 type HistoryProps = {
   currentUser?: AuthUser | null;
