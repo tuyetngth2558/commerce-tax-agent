@@ -9,15 +9,15 @@ import NewsPage from './pages/public/NewsPage';
 import AboutPage from './pages/public/AboutPage';
 import WelcomeModal from './components/WelcomeModal';
 
-import Home from './pages/Home';
-import Shops from './pages/Shops';
-import Upload from './pages/Upload';
-import History from './pages/History';
-import Compliance from './pages/Compliance';
-import Audit from './pages/Audit';
-import MonthlyReport from './pages/MonthlyReport';
-import YearEnd from './pages/YearEnd';
-import Admin from './pages/Admin';
+import Home from './pages/user/Home';
+import Shops from './pages/user/Shops';
+import Upload from './pages/user/Upload';
+import History from './pages/user/History';
+import Compliance from './pages/user/Compliance';
+import Audit from './pages/user/Audit';
+import MonthlyReport from './pages/user/MonthlyReport';
+import YearEnd from './pages/user/YearEnd';
+import Admin from './pages/admin/Admin';
 import type { AuthUser } from './api/types';
 
 const AUTH_USER_KEY = 'scaify.auth.user';
@@ -32,7 +32,7 @@ const USER_PAGE_IDS = new Set([
   'audit',
   'yearend',
 ]);
-const ADMIN_PAGE_IDS = new Set(['adminRag', 'adminFeedback', 'adminStats']);
+const ADMIN_PAGE_IDS = new Set(['adminHome', 'adminUsers', 'adminRag', 'adminFeedback', 'adminStats']);
 const DASHBOARD_PAGE_IDS = new Set([...USER_PAGE_IDS, ...ADMIN_PAGE_IDS]);
 const PAGE_ID_TO_SLUG: Record<string, string> = {
   home: 'Home',
@@ -43,6 +43,8 @@ const PAGE_ID_TO_SLUG: Record<string, string> = {
   reports: 'Reports',
   audit: 'Audit',
   yearend: 'YearEnd',
+  adminHome: 'AdminDashboard',
+  adminUsers: 'UserManagement',
   adminRag: 'ChatbotContent',
   adminFeedback: 'FeedbackManagement',
   adminStats: 'UserStats',
@@ -79,7 +81,7 @@ export default function App() {
 
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const isAdmin = currentUser?.role === 'admin';
-  const defaultPage = isAdmin ? 'adminRag' : 'home';
+  const defaultPage = isAdmin ? 'adminHome' : 'home';
   const dashboardSlugMatch = location.pathname.match(/^\/app\/([^/]+)/i);
   const dashboardPageFromPath = dashboardSlugMatch
     ? PAGE_SLUG_TO_ID[decodeURIComponent(dashboardSlugMatch[1]).toLowerCase()]
@@ -100,7 +102,7 @@ export default function App() {
   const defaultDashboardPath = () => dashboardPath(defaultPage);
 
   const handleLogin = (user: AuthUser) => {
-    const nextPage = user.role === 'admin' ? 'adminRag' : 'home';
+    const nextPage = user.role === 'admin' ? 'adminHome' : 'home';
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
     localStorage.setItem(ACTIVE_PAGE_KEY, nextPage);
     setCurrentUser(user);
@@ -145,6 +147,10 @@ export default function App() {
         return <Audit currentUser={currentUser} />;
       case 'yearend':
         return <YearEnd currentUser={currentUser} />;
+      case 'adminHome':
+        return <Admin key="adminHome" currentUser={currentUser} section="dashboard" />;
+      case 'adminUsers':
+        return <Admin key="adminUsers" currentUser={currentUser} section="users" />;
       case 'adminRag':
         return <Admin key="adminRag" currentUser={currentUser} section="rag" />;
       case 'adminFeedback':
@@ -188,12 +194,12 @@ export default function App() {
 
       <Route
         path="/login"
-        element={isLoggedIn ? <Navigate to={defaultDashboardPath()} replace /> : <Login onLogin={handleLogin} />}
+        element={<Login onLogin={handleLogin} />}
       />
       
       <Route
         path="/register"
-        element={isLoggedIn ? <Navigate to={defaultDashboardPath()} replace /> : <Register onRegistered={handleLogin} />}
+        element={<Register onRegistered={handleLogin} />}
       />
 
       <Route
