@@ -35,6 +35,7 @@ export default defineConfig(({mode}) => {
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       hmr: process.env.DISABLE_HMR !== 'true',
+      allowedHosts: ['localhost', '127.0.0.1', '.ngrok-free.dev'],
       proxy: {
         '/api': {
           target: apiTarget,
