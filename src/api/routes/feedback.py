@@ -20,6 +20,13 @@ class CreateUserFeedbackRequest(BaseModel):
     comment: str = Field(min_length=1, max_length=2000)
 
 
+class CreateUsageEventRequest(BaseModel):
+    user_id: str | None = None
+    event_type: str = Field(min_length=1, max_length=80)
+    feature: str | None = Field(default=None, max_length=80)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 def _object_id(value: str | None, field_name: str) -> ObjectId | None:
     if not value:
         return None
@@ -67,5 +74,30 @@ async def create_user_feedback(payload: CreateUserFeedbackRequest):
         result = await db.user_feedback.insert_one(doc)
         doc["_id"] = result.inserted_id
         return {"feedback": _feedback_response(doc)}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+
+
+@router.post("/usage-events", status_code=201)
+async def create_usage_event(payload: CreateUsageEventRequest):
+    db = get_database()
+    user_id = _object_id(payload.user_id, "user_id")
+    if user_id:
+        user = await db.users.find_one({"_id": user_id})
+        if not user:
+            raise HTTPException(status_code=404, detail="Khong tim thay user.")
+
+    now = datetime.now(timezone.utc)
+    doc = {
+        "user_id": user_id,
+        "event_type": payload.event_type.strip(),
+        "feature": (payload.feature or payload.event_type).strip(),
+        "metadata": payload.metadata,
+        "created_at": now,
+    }
+    try:
+        result = await db.usage_events.insert_one(doc)
+        doc["_id"] = result.inserted_id
+        return {"event": serialize_mongo(doc)}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
