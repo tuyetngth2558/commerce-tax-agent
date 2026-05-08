@@ -1,11 +1,16 @@
 import type {
   AuditLogsResponse,
+  AdminUserAnalyticsResponse,
+  AdminUserResponse,
+  AdminUserUpdatePayload,
+  AdminUsersResponse,
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
   CreateUserFeedbackPayload,
   CreateUserFeedbackResponse,
   CreateStorePayload,
+  CreateUsageEventPayload,
   DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
@@ -175,6 +180,22 @@ export async function deleteAdminRagDocument(adminUserId: string, documentId: st
   });
 }
 
+export async function getAdminUsers(adminUserId: string): Promise<AdminUsersResponse> {
+  return apiFetch(`/api/admin/users?${adminQuery(adminUserId)}`);
+}
+
+export async function updateAdminUser(
+  adminUserId: string,
+  userId: string,
+  body: AdminUserUpdatePayload
+): Promise<AdminUserResponse> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}?${adminQuery(adminUserId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function getAdminUserFeedback(
   adminUserId: string,
   status = 'all'
@@ -197,6 +218,18 @@ export async function updateAdminUserFeedbackStatus(
 
 export async function getAdminUserStats(adminUserId: string): Promise<UserStatsResponse> {
   return apiFetch(`/api/admin/user-stats?${adminQuery(adminUserId)}`);
+}
+
+export async function getAdminUserAnalytics(adminUserId: string): Promise<AdminUserAnalyticsResponse> {
+  return apiFetch(`/api/admin/user-analytics?${adminQuery(adminUserId)}`);
+}
+
+export async function createUsageEvent(body: CreateUsageEventPayload): Promise<{ event: Record<string, unknown> }> {
+  return apiFetch('/api/usage-events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 export async function createUserFeedback(
