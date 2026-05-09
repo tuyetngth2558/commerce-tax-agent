@@ -162,12 +162,12 @@ export default function Login({
                 <span className="text-[10px] font-display font-bold uppercase tracking-widest text-outline">
                   Mật khẩu
                 </span>
-                <button
-                  type="button"
+                <Link
+                  to="/forgot-password"
                   className="text-[10px] font-display font-bold tracking-widest text-primary hover:underline"
                 >
                   Quên mật khẩu?
-                </button>
+                </Link>
               </div>
               <div className="relative flex w-full items-center rounded-xl border border-outline-variant bg-white transition-all focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/5">
                 <span className="pointer-events-none absolute left-3.5 text-outline">
@@ -179,7 +179,7 @@ export default function Login({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="h-14 w-full rounded-xl bg-transparent pl-11 pr-12 text-on-surface outline-none placeholder:text-outline/60"
+                  className="h-14 w-full rounded-xl bg-transparent pl-11 pr-12 text-sm text-on-surface outline-none placeholder:text-outline/60"
                   required
                 />
                 <button
