@@ -171,7 +171,7 @@ export default function Register({ onRegistered }: RegisterProps) {
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-outline transition-colors hover:text-primary"
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
                 </button>
               </div>
               <p className="ml-1 text-[11px] leading-relaxed text-outline">
