@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
 import DashboardLayout from './layout/DashboardLayout';
 import PublicLayout from './layout/PublicLayout';
 import LandingPage from './pages/public/LandingPage';
@@ -205,6 +207,9 @@ export default function App() {
         path="/register"
         element={<Register onRegistered={handleLogin} />}
       />
+
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
 
       <Route
         path="/app"
