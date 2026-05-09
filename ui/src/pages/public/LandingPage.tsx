@@ -33,6 +33,13 @@ const PERIOD_LABELS: Record<ChartPeriod, string> = {
   year: 'Năm',
 };
 
+const sectionMotion = {
+  initial: { opacity: 0, y: 28 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, amount: 0.18 },
+  transition: { duration: 0.65, ease: 'easeOut' },
+} as const;
+
 function DashboardMock() {
   const [chartPeriod, setChartPeriod] = useState<ChartPeriod>('month');
   const heights = SHOP_HEIGHTS[chartPeriod];
@@ -167,7 +174,7 @@ export default function LandingPage() {
   }, []);
 
   return (
-    <div className="bg-[#f7f6fb] text-on-surface overflow-hidden">
+    <div className="intro-page bg-[#f7f6fb] text-on-surface overflow-hidden">
       {/* 1. Hero section */}
       <section id="hero" className="relative overflow-hidden">
         <div className="absolute inset-0">
@@ -179,7 +186,8 @@ export default function LandingPage() {
             <motion.p
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 font-display text-xs font-bold uppercase tracking-[0.16em] backdrop-blur-sm"
+              transition={{ duration: 0.85, ease: 'easeOut' }}
+              className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 font-display text-[11px] font-bold uppercase tracking-[0.16em] backdrop-blur-sm"
             >
               <Sparkles className="size-4 text-amber-200" />
               Compliance Copilot & Data Room
@@ -187,8 +195,8 @@ export default function LandingPage() {
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.05 }}
-              className="font-display text-4xl font-black leading-[1.2] tracking-tight md:text-5xl lg:text-[3.5rem] xl:text-6xl flex flex-col"
+              transition={{ duration: 0.95, delay: 0.12, ease: 'easeOut' }}
+              className="flex flex-col font-display text-5xl font-black leading-[1.08] tracking-tight md:text-6xl lg:text-[4.4rem] xl:text-7xl"
             >
               <span>Scaify</span>
               <span>Đối soát tự động</span>
@@ -199,7 +207,7 @@ export default function LandingPage() {
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
+              transition={{ duration: 0.95, delay: 0.24, ease: 'easeOut' }}
               className="mt-8 max-w-xl"
             >
               <p className="text-lg font-medium text-white/90 mb-4">Nền tảng giúp shop TMĐT:</p>
@@ -221,7 +229,7 @@ export default function LandingPage() {
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.15 }}
+              transition={{ duration: 0.95, delay: 0.36, ease: 'easeOut' }}
               className="mt-10 flex flex-col gap-4 sm:flex-row sm:flex-wrap"
             >
               <Link to="/register" className="w-full sm:w-auto">
@@ -240,17 +248,17 @@ export default function LandingPage() {
       </section>
 
       {/* 2. Vấn đề của người bán */}
-      <section className="py-20 sm:py-28 bg-white border-b border-outline-variant/30">
+      <motion.section {...sectionMotion} className="py-16 sm:py-20 bg-white border-b border-outline-variant/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl">
+            <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
               Dữ liệu đang rải rác, rủi ro khó nhìn thấy
             </h2>
           </div>
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
-            <div className="space-y-8">
-              <div className="bg-surface rounded-2xl p-8 border border-outline-variant/50">
-                <h3 className="font-display text-xl font-bold mb-4 text-primary">Người bán TMĐT thường phải xử lý nhiều nguồn dữ liệu cùng lúc:</h3>
+          <div className="grid items-stretch gap-12 lg:grid-cols-2">
+            <div className="h-full">
+              <div className="intro-lift flex h-full flex-col justify-center rounded-2xl border border-outline-variant/50 bg-surface p-8">
+                <h3 className="font-display text-lg font-bold mb-4 text-primary">Người bán TMĐT thường phải xử lý nhiều nguồn dữ liệu cùng lúc:</h3>
                 <ul className="space-y-4">
                   {[
                     { icon: FileSpreadsheet, text: 'CSV từ sàn (Shopee, TikTok, Lazada...)' },
@@ -266,9 +274,9 @@ export default function LandingPage() {
                 </ul>
               </div>
             </div>
-            <div>
-              <div className="bg-red-50 rounded-2xl p-8 border border-red-100 h-full flex flex-col justify-center">
-                <h3 className="font-display text-xl font-bold mb-6 text-red-700">Kết quả là bạn sẽ:</h3>
+            <div className="h-full">
+              <div className="intro-lift flex h-full flex-col justify-center rounded-2xl border border-red-100 bg-red-50 p-8">
+                <h3 className="font-display text-lg font-bold mb-6 text-red-700">Kết quả là bạn sẽ:</h3>
                 <ul className="space-y-5">
                   {[
                     'Khó biết dữ liệu nào đúng',
@@ -278,7 +286,7 @@ export default function LandingPage() {
                   ].map((item, idx) => (
                     <li key={idx} className="flex items-start gap-3">
                       <AlertTriangle className="size-6 text-red-500 shrink-0 mt-0.5" />
-                      <span className="text-red-900 text-lg font-medium">{item}</span>
+                      <span className="text-red-900 text-base font-medium">{item}</span>
                     </li>
                   ))}
                 </ul>
@@ -286,17 +294,17 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 3. Scaify giải quyết gì & 8. Định vị sản phẩm */}
-      <section className="py-20 sm:py-28 bg-[#f7f6fb] border-b border-outline-variant/30">
+      <motion.section {...sectionMotion} className="py-16 sm:py-20 bg-[#f7f6fb] border-b border-outline-variant/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-4xl mx-auto">
-            <p className="font-display text-sm font-bold uppercase tracking-[0.2em] text-primary mb-4">Không chỉ là máy tính thuế</p>
-            <h2 className="font-display text-4xl font-black tracking-tight text-on-surface md:text-5xl">
+            <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary mb-4">Không chỉ là máy tính thuế</p>
+            <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
               Một nơi để hiểu toàn bộ dữ liệu <br className="hidden md:block"/> tài chính của shop
             </h2>
-            <p className="mt-6 text-xl text-outline leading-relaxed">
+            <p className="mt-5 text-base text-outline leading-relaxed">
               Scaify không chỉ tính thuế. Scaify là <strong className="text-primary">Compliance Copilot</strong> & <strong className="text-primary">Data Room</strong> cho shop TMĐT.
             </p>
           </div>
@@ -308,23 +316,23 @@ export default function LandingPage() {
               { title: 'Giải thích', desc: 'Cảnh báo dữ liệu bất thường và giải thích vì sao bị cảnh báo.' },
               { title: 'Sửa đổi linh hoạt', desc: 'Cho phép người dùng sửa dữ liệu sai và tính lại thuế ngay lập tức.' }
             ].map((feature, i) => (
-              <div key={i} className="bg-white rounded-2xl p-6 shadow-sm border border-outline-variant/40 hover:border-primary/30 transition-colors">
+              <div key={i} className="intro-lift rounded-2xl border border-outline-variant/40 bg-white p-6 shadow-sm">
                 <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black font-display mb-4">
                   {i + 1}
                 </div>
-                <h3 className="text-lg font-bold font-display mb-2">{feature.title}</h3>
+                <h3 className="text-base font-bold font-display mb-2">{feature.title}</h3>
                 <p className="text-sm text-outline leading-relaxed">{feature.desc}</p>
               </div>
             ))}
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 4. Tính năng chính */}
-      <section className="py-20 sm:py-28 bg-white border-b border-outline-variant/30">
+      <motion.section {...sectionMotion} className="py-16 sm:py-20 bg-white border-b border-outline-variant/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl">
+            <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
               Những gì Scaify làm được
             </h2>
           </div>
@@ -339,28 +347,28 @@ export default function LandingPage() {
               { title: '7. Compliance score', desc: 'Cho biết hồ sơ đang ổn hay còn nhiều rủi ro.', icon: Shield },
               { title: '8. Audit log', desc: 'Lưu lại mọi thay đổi để dễ kiểm tra và đối chiếu.', icon: Lock },
             ].map((feat, idx) => (
-              <div key={idx} className="bg-surface rounded-2xl p-6 border border-outline-variant/50 hover:shadow-md transition-shadow">
+              <div key={idx} className="intro-lift rounded-2xl border border-outline-variant/50 bg-surface p-6">
                 <feat.icon className="size-8 text-primary mb-4" />
-                <h3 className="font-display text-lg font-bold mb-2">{feat.title}</h3>
+                <h3 className="font-display text-base font-bold mb-2">{feat.title}</h3>
                 <p className="text-sm text-outline leading-relaxed">{feat.desc}</p>
               </div>
             ))}
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 5. Flow sử dụng */}
-      <section id="flow" className="py-20 sm:py-28 bg-[#1a1535] text-white border-b border-outline-variant/30 relative">
+      <motion.section {...sectionMotion} id="flow" className="py-16 sm:py-20 bg-[#1a1535] text-white border-b border-outline-variant/30 relative">
         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5"></div>
         <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <h2 className="font-display text-3xl font-black tracking-tight md:text-4xl">
+            <h2 className="font-display text-2xl font-black tracking-tight md:text-3xl">
               Cách Scaify hoạt động
             </h2>
-            <p className="mt-4 text-lg text-white/70">Một quy trình chuẩn mực, tự động hóa toàn bộ công sức thủ công.</p>
+            <p className="mt-4 text-base text-white/70">Một quy trình chuẩn mực, tự động hóa toàn bộ công sức thủ công.</p>
           </div>
           
-          <div className="bg-white/5 border border-white/10 rounded-3xl p-6 md:p-12 backdrop-blur-sm">
+          <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm md:p-12">
             <ol className="relative border-l-2 border-white/20 ml-4 md:ml-6 space-y-8">
               {[
                 'Đăng nhập và Chọn shop',
@@ -372,23 +380,23 @@ export default function LandingPage() {
                 'Xem Monthly Report và Compliance Score',
                 'Cuối năm xuất bộ hồ sơ tổng hợp'
               ].map((step, idx) => (
-                <li key={idx} className="ml-8 md:ml-12 relative">
-                  <span className="absolute -left-[2.85rem] md:-left-[3.85rem] flex items-center justify-center w-10 h-10 md:w-12 md:h-12 bg-[#1a1535] rounded-full ring-4 ring-primary text-white font-black font-display text-lg">
+                <li key={idx} className="intro-flow-step relative ml-8 rounded-2xl px-3 py-2 md:ml-12">
+                  <span className="absolute -left-[2.85rem] md:-left-[3.85rem] flex items-center justify-center w-10 h-10 md:w-12 md:h-12 bg-[#1a1535] rounded-full ring-4 ring-primary text-white font-black font-display text-sm md:text-base transition-all duration-200 ease-out">
                     {idx + 1}
                   </span>
-                  <h3 className="text-xl md:text-2xl font-display font-bold pt-1 md:pt-2">{step}</h3>
+                  <h3 className="text-sm md:text-base font-display font-bold pt-1 md:pt-2">{step}</h3>
                 </li>
               ))}
             </ol>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 6. Lợi ích */}
-      <section className="py-20 sm:py-28 bg-white border-b border-outline-variant/30">
+      <motion.section {...sectionMotion} className="py-16 sm:py-20 bg-white border-b border-outline-variant/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl">
+            <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
               Scaify giúp bạn làm gì tốt hơn?
             </h2>
           </div>
@@ -401,22 +409,22 @@ export default function LandingPage() {
               'Có báo cáo rõ ràng để làm việc với kế toán',
               'Có hồ sơ hoàn chỉnh để chuẩn bị cuối năm'
             ].map((benefit, idx) => (
-              <div key={idx} className="flex items-center gap-4 bg-surface p-6 rounded-2xl border border-outline-variant/40">
+              <div key={idx} className="intro-lift flex items-center gap-4 rounded-2xl border border-outline-variant/40 bg-surface p-6">
                 <div className="bg-emerald-100 text-emerald-600 p-2 rounded-full shrink-0">
                   <Check className="size-6" />
                 </div>
-                <span className="font-medium text-on-surface text-lg">{benefit}</span>
+                <span className="font-medium text-on-surface text-base">{benefit}</span>
               </div>
             ))}
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 7. Dành cho ai */}
-      <section className="py-20 sm:py-28 bg-[#f7f6fb]">
+      <motion.section {...sectionMotion} className="py-16 sm:py-20 bg-[#f7f6fb]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl">
+            <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
               Scaify phù hợp với ai?
             </h2>
           </div>
@@ -427,26 +435,26 @@ export default function LandingPage() {
               { title: 'Nhà bán hàng', desc: 'Muốn hồ sơ rõ ràng, minh bạch, dễ dàng đối soát.', icon: Target },
               { title: 'Kế toán / Dịch vụ thuế', desc: 'Cần dữ liệu sạch để xử lý và khai báo nhanh hơn.', icon: HeartHandshake }
             ].map((audience, idx) => (
-              <div key={idx} className="bg-white rounded-3xl p-8 text-center border border-outline-variant/30 shadow-sm hover:shadow-xl transition-shadow duration-300">
+              <div key={idx} className="intro-lift rounded-3xl border border-outline-variant/30 bg-white p-8 text-center shadow-sm">
                 <div className="mx-auto w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center text-primary mb-6">
                   <audience.icon className="size-8" />
                 </div>
-                <h3 className="font-display text-xl font-bold mb-3">{audience.title}</h3>
-                <p className="text-outline">{audience.desc}</p>
+                <h3 className="font-display text-lg font-bold mb-3">{audience.title}</h3>
+                <p className="text-sm text-outline">{audience.desc}</p>
               </div>
             ))}
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* 9. Final CTA */}
-      <section className="py-20 sm:py-32 bg-primary text-white relative overflow-hidden">
+      <motion.section {...sectionMotion} className="py-16 sm:py-24 bg-primary text-white relative overflow-hidden">
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1554224154-26032ffc0d04?auto=format&fit=crop&w=2000&q=80')] opacity-10 mix-blend-overlay bg-cover bg-center" />
         <div className="relative mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="font-display text-4xl font-black tracking-tight md:text-5xl lg:text-6xl mb-6">
+          <h2 className="font-display text-3xl font-black tracking-tight md:text-4xl lg:text-5xl mb-6">
             Bắt đầu với Scaify ngay hôm nay
           </h2>
-          <p className="text-xl text-white/80 mb-10 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-base text-white/80 mb-10 max-w-2xl mx-auto leading-relaxed">
             Upload dữ liệu, xem cảnh báo, sửa sai và theo dõi hồ sơ của bạn theo từng tháng.
           </p>
           <div className="flex flex-col sm:flex-row justify-center items-center gap-4">
@@ -465,7 +473,7 @@ export default function LandingPage() {
             </a>
           </div>
         </div>
-      </section>
+      </motion.section>
     </div>
   );
 }
