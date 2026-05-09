@@ -14,8 +14,10 @@ import type {
   DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
+  ForgotPasswordPayload,
   JobsListResponse,
   LoginPayload,
+  MessageResponse,
   RagDocumentPayload,
   RagDocumentResponse,
   RagDocumentsResponse,
@@ -24,6 +26,7 @@ import type {
   RagHealthResponse,
   RegisterPayload,
   RegisterResponse,
+  ResetPasswordPayload,
   StoreResponse,
   StoresResponse,
   TaxResponse,
@@ -31,6 +34,8 @@ import type {
   UserFeedback,
   UserFeedbackResponse,
   UserStatsResponse,
+  VerifyResetCodePayload,
+  VerifyResetCodeResponse,
   YearEndSummaryResponse,
 } from './types';
 
@@ -137,6 +142,30 @@ export async function registerUser(body: RegisterPayload): Promise<RegisterRespo
 
 export async function loginUser(body: LoginPayload): Promise<RegisterResponse> {
   return apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function forgotPassword(body: ForgotPasswordPayload): Promise<MessageResponse> {
+  return apiFetch('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function verifyResetCode(body: VerifyResetCodePayload): Promise<VerifyResetCodeResponse> {
+  return apiFetch('/api/auth/verify-reset-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function resetPassword(body: ResetPasswordPayload): Promise<MessageResponse> {
+  return apiFetch('/api/auth/reset-password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
