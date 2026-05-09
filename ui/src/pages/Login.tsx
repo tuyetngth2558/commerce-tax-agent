@@ -7,6 +7,9 @@ import { loginUser } from '../api/client';
 import type { AuthUser } from '../api/types';
 import { Link, useNavigate } from 'react-router-dom';
 
+const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/;
+const PHONE_PATTERN = /^\d{10}$/;
+
 export default function Login({
   onLogin,
 }: {
@@ -118,9 +121,21 @@ export default function Login({
             onSubmit={async (e) => {
               e.preventDefault();
               setError(null);
+              const normalizedIdentifier = identifier.trim().toLowerCase();
+              const loginIdentifier = normalizedIdentifier.includes('@')
+                ? normalizedIdentifier
+                : normalizedIdentifier.replace(/\D/g, '');
+              if (normalizedIdentifier.includes('@') && !GMAIL_PATTERN.test(normalizedIdentifier)) {
+                setError('Email đăng nhập phải là Gmail hợp lệ.');
+                return;
+              }
+              if (!normalizedIdentifier.includes('@') && !PHONE_PATTERN.test(loginIdentifier)) {
+                setError('Số điện thoại đăng nhập phải gồm đúng 10 chữ số.');
+                return;
+              }
               setSubmitting(true);
               try {
-                const user = await loginUser({ identifier, password });
+                const user = await loginUser({ identifier: loginIdentifier, password });
                 onLogin(user);
                 navigate('/app/Home');
               } catch (err) {
@@ -132,11 +147,11 @@ export default function Login({
           >
             <Input
               label="Email hoặc số điện thoại"
-              type="tel"
+              type="text"
               name="phone"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder=""
+              placeholder="name@gmail.com hoặc 10 chữ số"
               leftIcon={<Phone />}
               size="lg"
               required
