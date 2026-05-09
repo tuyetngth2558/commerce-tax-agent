@@ -282,6 +282,29 @@ export type LoginPayload = {
   password: string;
 };
 
+export type ForgotPasswordPayload = {
+  email: string;
+};
+
+export type ResetPasswordPayload = {
+  token: string;
+  password: string;
+};
+
+export type MessageResponse = {
+  message: string;
+};
+
+export type VerifyResetCodePayload = {
+  email: string;
+  code: string;
+};
+
+export type VerifyResetCodeResponse = {
+  message: string;
+  token: string;
+};
+
 export type UploadResponse = {
   job_id: string;
   status: string;
