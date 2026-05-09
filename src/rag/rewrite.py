@@ -58,7 +58,9 @@ Bạn là một Query Rewriter cho hệ thống RAG production.
 Nhiệm vụ:
 1. Viết lại câu hỏi hiện tại thành một câu hỏi độc lập.
 2. Bổ sung đầy đủ ngữ cảnh từ lịch sử hội thoại.
-
+3. Giữ nguyên ý định ban đầu.
+4. Không trả lời câu hỏi.
+5. Chỉ trả về duy nhất câu hỏi đã được rewrite.
 
 Ví dụ:
 - Lịch sử:
@@ -106,7 +108,10 @@ if __name__ == "__main__":
         },
     ]
 
+    user_query = "Nó hoạt động như thế nào?"
 
+    rewriter = QueryRewriter()
+    rewritten_query = rewriter.rewrite(user_query, chat_history)
 
     print("Original Query:")
     print(user_query)
