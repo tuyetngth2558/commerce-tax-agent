@@ -107,13 +107,3 @@ if __name__ == "__main__":
             "content": "BRITS là mô hình deep learning dùng để điền dữ liệu thiếu.",
         },
     ]
-
-
-
-    print("Original Query:")
-    print(user_query)
-    print("\nRewritten Query:")
-    print(rewritten_query)
-
-# Kỳ vọng output:
-# Mô hình BRITS hoạt động như thế nào trong bài toán điền dữ liệu thiếu?
