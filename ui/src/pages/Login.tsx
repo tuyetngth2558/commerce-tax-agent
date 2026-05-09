@@ -7,6 +7,9 @@ import { loginUser } from '../api/client';
 import type { AuthUser } from '../api/types';
 import { Link, useNavigate } from 'react-router-dom';
 
+const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/;
+const PHONE_PATTERN = /^\d{10}$/;
+
 export default function Login({
   onLogin,
 }: {
@@ -118,9 +121,21 @@ export default function Login({
             onSubmit={async (e) => {
               e.preventDefault();
               setError(null);
+              const normalizedIdentifier = identifier.trim().toLowerCase();
+              const loginIdentifier = normalizedIdentifier.includes('@')
+                ? normalizedIdentifier
+                : normalizedIdentifier.replace(/\D/g, '');
+              if (normalizedIdentifier.includes('@') && !GMAIL_PATTERN.test(normalizedIdentifier)) {
+                setError('Email đăng nhập phải là Gmail hợp lệ.');
+                return;
+              }
+              if (!normalizedIdentifier.includes('@') && !PHONE_PATTERN.test(loginIdentifier)) {
+                setError('Số điện thoại đăng nhập phải gồm đúng 10 chữ số.');
+                return;
+              }
               setSubmitting(true);
               try {
-                const user = await loginUser({ identifier, password });
+                const user = await loginUser({ identifier: loginIdentifier, password });
                 onLogin(user);
                 navigate('/app/Home');
               } catch (err) {
@@ -132,11 +147,11 @@ export default function Login({
           >
             <Input
               label="Email hoặc số điện thoại"
-              type="tel"
+              type="text"
               name="phone"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder=""
+              placeholder="name@gmail.com hoặc 10 chữ số"
               leftIcon={<Phone />}
               size="lg"
               required
@@ -147,12 +162,12 @@ export default function Login({
                 <span className="text-[10px] font-display font-bold uppercase tracking-widest text-outline">
                   Mật khẩu
                 </span>
-                <button
-                  type="button"
+                <Link
+                  to="/forgot-password"
                   className="text-[10px] font-display font-bold tracking-widest text-primary hover:underline"
                 >
                   Quên mật khẩu?
-                </button>
+                </Link>
               </div>
               <div className="relative flex w-full items-center rounded-xl border border-outline-variant bg-white transition-all focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/5">
                 <span className="pointer-events-none absolute left-3.5 text-outline">
@@ -164,7 +179,7 @@ export default function Login({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="h-14 w-full rounded-xl bg-transparent pl-11 pr-12 text-on-surface outline-none placeholder:text-outline/60"
+                  className="h-14 w-full rounded-xl bg-transparent pl-11 pr-12 text-sm text-on-surface outline-none placeholder:text-outline/60"
                   required
                 />
                 <button
@@ -172,7 +187,7 @@ export default function Login({
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-outline transition-colors hover:text-primary"
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
                 </button>
               </div>
             </div>

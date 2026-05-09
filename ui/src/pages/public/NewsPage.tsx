@@ -20,7 +20,7 @@ export default function NewsPage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary">Tin tức & Góc nhìn</p>
-          <h1 className="mt-4 font-display text-4xl font-black tracking-tight text-on-surface md:text-5xl">
+          <h1 className="mt-4 font-display text-4xl font-black leading-[1.18] tracking-tight text-on-surface md:text-5xl">
             Cập nhật thị trường và <br/> chính sách thuế mới nhất
           </h1>
           <p className="mt-6 text-lg text-outline">
