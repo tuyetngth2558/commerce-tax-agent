@@ -93,6 +93,10 @@ export default function App() {
   }, [activePage]);
 
   useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+  }, [location.pathname]);
+
+  useEffect(() => {
     if (dashboardPageFromPath && dashboardPageFromPath !== activePage) {
       setActivePage(dashboardPageFromPath);
     }
