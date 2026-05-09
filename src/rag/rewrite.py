@@ -95,28 +95,3 @@ Hãy rewrite câu hỏi trên.
         rewritten_query = response.output_text.strip()
         return rewritten_query
 
-
-# =========================
-# Example Usage
-# =========================
-if __name__ == "__main__":
-    chat_history = [
-        {"role": "user", "content": "BRITS là gì?"},
-        {
-            "role": "assistant",
-            "content": "BRITS là mô hình deep learning dùng để điền dữ liệu thiếu.",
-        },
-    ]
-
-    user_query = "Nó hoạt động như thế nào?"
-
-    rewriter = QueryRewriter()
-    rewritten_query = rewriter.rewrite(user_query, chat_history)
-
-    print("Original Query:")
-    print(user_query)
-    print("\nRewritten Query:")
-    print(rewritten_query)
-
-# Kỳ vọng output:
-# Mô hình BRITS hoạt động như thế nào trong bài toán điền dữ liệu thiếu?
