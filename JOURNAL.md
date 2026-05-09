@@ -323,6 +323,106 @@ Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đ�
 | Figma  | Thiết kế UI/UX cho luồng Workspace & Report  | Giúp team hình dung rõ ràng luồng nghiệp vụ trước khi code   |
 | LangGraph (RAG) | Tích hợp Chatbot pháp luật vào hệ thống Multi-agent | Cho phép hỏi đáp luật thuế TMĐT dựa trên dữ liệu thực tế  |
 
+
+# TUẦN 6 - 08/05/2026
+
+**Thành viên:** Nguyễn Thị Tuyết, Nguyễn Thị Thùy Trang, Trịnh Đức Anh
+
+---
+
+## Đã làm
+
+### Định vị sản phẩm & Trải nghiệm người dùng (Tuyết)
+
+- **Pivot & Focus:**  
+  Sau khi nhận feedback từ người dùng, team đã định vị lại SCAI tập trung vào:
+  - Phát hiện lệch sớm
+  - Duy trì Audit Trail (vết kiểm toán)
+  - Chuẩn bị hồ sơ chuẩn để chuyển giao cho kế toán
+
+- **UI/UX Refinement:**  
+  Chỉnh sửa giao diện Đăng nhập và Trang chủ để nhấn mạnh vào lớp đối soát và kiểm soát thuế.  
+  Tối ưu hóa Dashboard cho kịch bản quản lý nhiều shop cùng lúc.
+
+- **Landing Page:**  
+  Xây dựng thành công Landing Page giới thiệu giải pháp **"Compliance Copilot"**.
+
+---
+
+### Kỹ thuật RAG & AI (Đức Anh)
+
+- **Pipeline RAG hoàn chỉnh:**  
+  Thiết kế và triển khai thành công quy trình xử lý dữ liệu pháp luật gồm:
+  - Chunking
+  - Vector Search (Pinecone)
+  - Rerank
+
+  Nhằm đảm bảo độ chính xác tuyệt đối của câu trả lời.
+
+- **Kiểm thử AI:**  
+  Đánh giá chất lượng của các đoạn chunking và mô hình rerank, đảm bảo chatbot phản hồi đúng trọng tâm luật thuế TMĐT.
+
+---
+
+### Hạ tầng & Quản trị (Trang)
+
+- **Admin Panel:**  
+  Xây dựng luồng quản trị nội dung RAG, quản lý feedback và thống kê người dùng.
+
+- **Database & Storage:**  
+  Hoàn thành việc lưu trữ file lên Storage và giảm độ trễ (latency) khi truy vấn DB.
+
+- **Deployment:**  
+  Nghiên cứu và bắt đầu quá trình triển khai sản phẩm lên máy chủ (Server) để sẵn sàng cho người dùng truy cập.
+
+---
+
+## Kế hoạch tuần tới
+
+- **Hoàn thiện Deployment:**  
+  Giải quyết các rào cản kỹ thuật khi deploy sản phẩm (đặc biệt trên môi trường Windows) để đưa Web app vào hoạt động ổn định.
+
+- **Tối ưu hóa UI/UX toàn diện:**  
+  Tinh chỉnh các ràng buộc Đăng ký/Đăng nhập và hoàn thiện luồng Admin để hỗ trợ quản trị nội dung RAG tốt hơn.
+
+- **Kiểm thử đa kịch bản:**  
+  Thực hiện stress test với các bộ Testcase lớn (nhiều shop, nhiều kỳ kế toán) để đảm bảo không còn lỗi logic thuế.
+
+---
+
+## Khó khăn hiện tại
+
+- **Deployment:**  
+  Gặp khó khăn trong việc cấu hình và triển khai sản phẩm lên Server, đặc biệt là việc đồng bộ hóa các môi trường chạy AI và Web.
+
+- **Thiết kế Dashboard đa tầng:**  
+  Cần tìm giải pháp trình bày giao diện trang Home sao cho tối ưu cả khi người dùng có 1 shop và nhiều shop mà không gây nặng nề về thị giác.
+
+- **Phân bổ nội dung:**  
+  Việc sắp xếp các tính năng giữa Dashboard tổng và các trang chi tiết cần sự tinh tế để tránh việc trang chủ quá tải thông tin.
+
+---
+
+## 🤖 AI tool đã dùng
+
+| Tool | Dùng để làm gì | Kết quả |
+|---|---|---|
+| Pinecone | Lưu trữ Vector Database cho RAG pháp luật | Tốc độ truy vấn pháp luật nhanh và chính xác hơn so với dùng DB truyền thống |
+| Cohere Rerank | Sắp xếp lại kết quả tìm kiếm của Chatbot | Đảm bảo câu trả lời của Agent luôn dựa trên các điều khoản luật phù hợp nhất |
+| Docker / Server Config | Triển khai sản phẩm lên môi trường thực tế | Đang trong quá trình tối ưu hóa để đưa sản phẩm lên môi trường Web |
+
+
+
+
+
+
+
+
+
+
+
+
+
 ### Đã làm
 -
 

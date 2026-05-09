@@ -23,11 +23,11 @@ export const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ', icon: LayoutDashboard },
   { id: 'shops', label: 'Quản lý cửa hàng', icon: Store },
   { id: 'upload', label: 'Tải dữ liệu', icon: UploadCloud },
-  { id: 'history', label: 'Lịch sử phiên', icon: History },
-  { id: 'compliance', label: 'Điểm tuân thủ', icon: ShieldCheck },
   { id: 'reports', label: 'Báo cáo Tháng', icon: FileText },
+  { id: 'yearend', label: 'Hồ sơ cuối năm', icon: Package },
+  { id: 'compliance', label: 'Điểm tuân thủ', icon: ShieldCheck },
   { id: 'audit', label: 'Nhật ký Kiểm toán', icon: ListOrdered },
-  { id: 'yearend', label: 'Tổng quan thuế cuối năm', icon: Package },
+  { id: 'history', label: 'Lịch sử phiên', icon: History },
 ];
 
 export const ADMIN_NAV_ITEMS = [

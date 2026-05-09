@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
+  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   FileText,
@@ -126,6 +127,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -284,6 +286,25 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
   }, [stores]);
 
   const primaryStoreId = stores.length === 1 && stores[0]?.id ? stores[0].id : null;
+
+  const handleQuickUpload = useCallback(() => {
+    setQuickActionsOpen(false);
+    if (stores.length === 0) go('shops');
+    else if (primaryStoreId) {
+      persistActiveStore(primaryStoreId);
+      go('upload', storeIdSearchParam(primaryStoreId));
+    } else go('upload');
+  }, [go, primaryStoreId, stores.length]);
+
+  const handleQuickReports = useCallback(() => {
+    setQuickActionsOpen(false);
+    go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined);
+  }, [go, primaryStoreId]);
+
+  const handleQuickYearEnd = useCallback(() => {
+    setQuickActionsOpen(false);
+    go('yearend', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined);
+  }, [go, primaryStoreId]);
 
   const goUploadForShopName = useCallback(
     (name: string) => {
@@ -561,43 +582,57 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
                   : 'Thêm shop và tải dữ liệu để bắt đầu đối soát.'}
             </p>
           </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:mt-0.5 lg:w-auto lg:flex-nowrap lg:justify-end">
+          <div className="relative w-full shrink-0 lg:mt-0.5 lg:w-auto">
             <Button
               type="button"
               variant="primary"
               size="md"
               className="w-full gap-2 border-2 border-transparent shadow-md shadow-primary/15 sm:w-auto"
-              onClick={() => {
-                if (stores.length === 0) go('shops');
-                else if (primaryStoreId) {
-                  persistActiveStore(primaryStoreId);
-                  go('upload', storeIdSearchParam(primaryStoreId));
-                } else go('upload');
-              }}
+              onClick={() => setQuickActionsOpen((open) => !open)}
+              aria-expanded={quickActionsOpen}
+              aria-haspopup="menu"
             >
               <ClipboardCheck size={16} />
-              Đối soát ngay
+              Thao tác nhanh
+              <ChevronDown
+                size={16}
+                className={`transition-transform ${quickActionsOpen ? 'rotate-180' : ''}`}
+              />
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              className="w-full gap-2 sm:w-auto"
-              onClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-            >
-              <FileText size={16} />
-              Hồ sơ tháng
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              className="w-full gap-2 sm:w-auto"
-              onClick={() => go('yearend', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-            >
-              <Calendar size={16} />
-              Chuẩn bị hồ sơ năm
-            </Button>
+            {quickActionsOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 z-30 mt-2 w-full min-w-56 overflow-hidden rounded-xl border border-outline-variant bg-white p-1 shadow-xl shadow-black/10 sm:w-64"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary"
+                  onClick={handleQuickUpload}
+                >
+                  <ClipboardCheck size={16} className="text-primary" />
+                  Đối soát ngay
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary"
+                  onClick={handleQuickReports}
+                >
+                  <FileText size={16} className="text-primary" />
+                  Báo cáo tháng
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary"
+                  onClick={handleQuickYearEnd}
+                >
+                  <Calendar size={16} className="text-primary" />
+                  Chuẩn bị hồ sơ năm
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
