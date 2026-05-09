@@ -113,10 +113,5 @@ if __name__ == "__main__":
     rewriter = QueryRewriter()
     rewritten_query = rewriter.rewrite(user_query, chat_history)
 
-    print("Original Query:")
-    print(user_query)
-    print("\nRewritten Query:")
-    print(rewritten_query)
-
 # Kỳ vọng output:
 # Mô hình BRITS hoạt động như thế nào trong bài toán điền dữ liệu thiếu?
