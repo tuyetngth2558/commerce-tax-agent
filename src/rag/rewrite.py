@@ -222,9 +222,6 @@ Return ONLY the final rewritten query.
     # ------------------------------------------------------
     # Helpers
     # ------------------------------------------------------
-    @staticmethod
-    def _normalize(text: str) -> str:
-        return " ".join(text.lower().strip().split())
 
     def _postprocess(self, original: str, rewritten: str) -> str:
         """
