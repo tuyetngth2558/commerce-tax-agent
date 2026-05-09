@@ -205,9 +205,7 @@ Return ONLY the final rewritten query.
                     e,
                 )
 
-        # Fallback
-        latency_ms = (time.perf_counter() - start) * 1000
-        logger.exception("Query rewrite failed after retries", exc_info=last_error)
+
 
         return RewriteResult(
             original_query=user_query,
@@ -222,6 +220,9 @@ Return ONLY the final rewritten query.
     # ------------------------------------------------------
     # Helpers
     # ------------------------------------------------------
+    @staticmethod
+    def _normalize(text: str) -> str:
+        return " ".join(text.lower().strip().split())
 
     def _postprocess(self, original: str, rewritten: str) -> str:
         """
