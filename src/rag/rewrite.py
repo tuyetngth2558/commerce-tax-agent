@@ -26,11 +26,6 @@ from typing import List, Dict, Optional
 from openai import OpenAI
 
 
-# ==========================================================
-# Logging
-# ==========================================================
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
 
 # ==========================================================
