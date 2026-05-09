@@ -62,6 +62,7 @@ async def warm_database() -> None:
         await db.tax_estimations.create_index([("store_id", 1), ("created_at", -1)])
         await db.tax_estimations.create_index([("store_id", 1), ("year", -1), ("month", -1), ("created_at", -1)])
         await db.users.create_index("email")
+        await db.users.create_index("phone")
         await db.rag_documents.create_index([("status", 1), ("created_at", -1)])
         await db.user_feedback.create_index([("status", 1), ("created_at", -1)])
         await db.user_feedback.create_index([("user_id", 1), ("created_at", -1)])
