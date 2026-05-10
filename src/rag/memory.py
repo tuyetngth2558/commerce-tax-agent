@@ -1,35 +1,40 @@
-from collections import deque
+IMPORTANT_PATTERNS = [
+    "my name is",
+    "i like",
+    "i prefer",
+    "working on",
+    "my project",
+    "deadline",
+    "favorite",
+    "i use",
+    "i am building",
+    "tech stack"
+]
 
 
-class ShortTermMemory:
+def should_store_memory(text):
 
-    def __init__(self, max_messages=10):
+    text = text.lower()
 
-        self.max_messages = max_messages
+    return any(
+        p in text
+        for p in IMPORTANT_PATTERNS
+    )
 
-        self.memory = {}
 
-    def add_message(
-        self,
-        user_id,
-        role,
-        content
-    ):
+def calculate_importance(text):
 
-        if user_id not in self.memory:
+    text = text.lower()
 
-            self.memory[user_id] = deque(
-                maxlen=self.max_messages
-            )
+    score = 0.5
 
-        self.memory[user_id].append({
-            "role": role,
-            "content": content
-        })
+    if "deadline" in text:
+        score += 0.3
 
-    def get_history(self, user_id):
+    if "project" in text:
+        score += 0.2
 
-        if user_id not in self.memory:
-            return []
+    if "important" in text:
+        score += 0.3
 
-        return list(self.memory[user_id])
+    return min(score, 1.0)
