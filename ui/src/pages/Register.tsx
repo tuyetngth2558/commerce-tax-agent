@@ -11,24 +11,47 @@ type RegisterProps = {
   onRegistered: (user: AuthUser) => void;
 };
 
+const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/;
+const PHONE_PATTERN = /^\d{10}$/;
+const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+
 export default function Register({ onRegistered }: RegisterProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedPhone = phone.replace(/\D/g, '');
+    if (!GMAIL_PATTERN.test(normalizedEmail)) {
+      setError('Email phải là Gmail hợp lệ, ví dụ name@gmail.com.');
+      return;
+    }
+    if (!PHONE_PATTERN.test(normalizedPhone)) {
+      setError('Số điện thoại phải gồm đúng 10 chữ số.');
+      return;
+    }
+    if (!PASSWORD_PATTERN.test(password)) {
+      setError('Mật khẩu phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Mật khẩu nhập lại không khớp.');
+      return;
+    }
     setSubmitting(true);
     try {
       const user = await registerUser({
         full_name: fullName,
-        email,
-        phone: phone || null,
+        email: normalizedEmail,
+        phone: normalizedPhone,
         password,
       });
       onRegistered(user);
@@ -97,6 +120,7 @@ export default function Register({ onRegistered }: RegisterProps) {
               name="full_name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
+              placeholder="Nhập họ và tên"
               leftIcon={<User />}
               size="lg"
               required
@@ -107,6 +131,7 @@ export default function Register({ onRegistered }: RegisterProps) {
               name="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@gmail.com"
               leftIcon={<Mail />}
               size="lg"
               required
@@ -116,9 +141,11 @@ export default function Register({ onRegistered }: RegisterProps) {
               type="tel"
               name="phone"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              placeholder="Nhập số điện thoại"
               leftIcon={<Phone />}
               size="lg"
+              required
             />
             <div className="space-y-1.5">
               <label className="ml-1 font-display text-[10px] font-bold uppercase tracking-widest text-outline">
@@ -132,9 +159,9 @@ export default function Register({ onRegistered }: RegisterProps) {
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   value={password}
-                  minLength={6}
+                  minLength={8}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Tối thiểu 6 ký tự"
+                  placeholder="Chữ hoa, chữ thường, số, ký tự đặc biệt"
                   className="size-full rounded-xl bg-transparent py-2 pl-11 pr-12 text-sm text-on-surface outline-none placeholder:text-outline/60"
                   required
                 />
@@ -144,8 +171,32 @@ export default function Register({ onRegistered }: RegisterProps) {
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-outline transition-colors hover:text-primary"
                   aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
                 </button>
+              </div>
+              <p className="ml-1 text-[11px] leading-relaxed text-outline">
+                Ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="ml-1 font-display text-[10px] font-bold uppercase tracking-widest text-outline">
+                Nhập lại mật khẩu
+              </label>
+              <div className="relative flex min-h-14 w-full items-center rounded-xl border border-outline-variant bg-white transition-all focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/5">
+                <span className="pointer-events-none absolute left-3.5 text-outline">
+                  <Lock size={18} />
+                </span>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  name="confirm_password"
+                  value={confirmPassword}
+                  minLength={8}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu"
+                  className="size-full rounded-xl bg-transparent py-2 pl-11 pr-12 text-sm text-on-surface outline-none placeholder:text-outline/60"
+                  required
+                />
               </div>
             </div>
 

@@ -17,8 +17,8 @@ import {
   Store,
   Upload,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { StatusBadge } from '../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { StatusBadge } from '../../components/ui/Badge';
 import {
   getComplianceSummary,
   getDocuments,
@@ -26,17 +26,17 @@ import {
   getStores,
   getYearEndSummary,
   resolvePublicFileUrl,
-} from '../api/client';
+} from '../../api/client';
 import type {
   AuthUser,
   ComplianceSummaryResponse,
   DocumentItem,
   StoreSummary,
   YearEndSummaryResponse,
-} from '../api/types';
-import { formatVnd } from '../lib/format';
-import TrendChart from '../components/charts/TrendChart';
-import { useJobs } from '../hooks/useJobs';
+} from '../../api/types';
+import { formatVnd } from '../../lib/format';
+import TrendChart from '../../components/charts/TrendChart';
+import { useJobs } from '../../hooks/useJobs';
 
 const PRODUCT_UPDATES = [
   {
@@ -134,6 +134,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showOnlyMissing, setShowOnlyMissing] = useState(false);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
 
   const refetchCore = useCallback(async () => {
     setLoading(true);
@@ -255,6 +256,25 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
     },
     [go, storeIdByDisplayName]
   );
+
+  const handleQuickUpload = useCallback(() => {
+    setQuickActionsOpen(false);
+    if (stores.length === 0) go('shops');
+    else if (primaryStoreId) {
+      persistActiveStore(primaryStoreId);
+      go('upload', storeIdSearchParam(primaryStoreId));
+    } else go('upload');
+  }, [go, primaryStoreId, stores.length]);
+
+  const handleQuickReports = useCallback(() => {
+    setQuickActionsOpen(false);
+    go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined);
+  }, [go, primaryStoreId]);
+
+  const handleQuickYearEnd = useCallback(() => {
+    setQuickActionsOpen(false);
+    go('yearend', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined);
+  }, [go, primaryStoreId]);
 
   const goUploadForShopName = useCallback(
     (name: string) => {
@@ -425,61 +445,56 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
                   : 'Thêm shop và tải dữ liệu để bắt đầu.'}
             </p>
           </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row xl:w-auto xl:justify-end">
-            {isMultiShop ? (
-              <>
-                <Button
+          <div className="relative w-full shrink-0 lg:mt-0.5 lg:w-auto">
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              className="w-full gap-2 border-2 border-transparent shadow-md shadow-primary/15 sm:w-auto"
+              onClick={() => setQuickActionsOpen((open) => !open)}
+              aria-expanded={quickActionsOpen}
+              aria-haspopup="menu"
+            >
+              <ClipboardCheck size={16} />
+              Thao tác nhanh
+              <ChevronDown
+                size={16}
+                className={`transition-transform ${quickActionsOpen ? 'rotate-180' : ''}`}
+              />
+            </Button>
+            {quickActionsOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 z-30 mt-2 w-full min-w-56 overflow-hidden rounded-xl border border-outline-variant bg-white p-1 shadow-xl shadow-black/10 sm:w-64"
+              >
+                <button
                   type="button"
-                  variant="primary"
-                  size="md"
-                  className="w-full gap-2 shadow-md shadow-primary/15 sm:w-auto"
-                  onClick={() => go('shops')}
+                  role="menuitem"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary"
+                  onClick={handleQuickUpload}
                 >
-                  <Store size={16} />
-                  Mở danh mục shop
-                </Button>
-                <Button
+                  <ClipboardCheck size={16} className="text-primary" />
+                  Đối soát ngay
+                </button>
+                <button
                   type="button"
-                  variant="outline"
-                  size="md"
-                  className="w-full gap-2 sm:w-auto"
-                  onClick={() => go('documents')}
+                  role="menuitem"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary"
+                  onClick={handleQuickReports}
                 >
-                  <FolderOpen size={16} />
-                  Xem hồ sơ
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
+                  <FileText size={16} className="text-primary" />
+                  Báo cáo tháng
+                </button>
+                <button
                   type="button"
-                  variant="primary"
-                  size="md"
-                  className="w-full gap-2 shadow-md shadow-primary/15 sm:w-auto"
-                  onClick={() => {
-                    if (stores.length === 0) go('shops');
-                    else if (primaryStoreId) {
-                      persistActiveStore(primaryStoreId);
-                      go('upload', storeIdSearchParam(primaryStoreId));
-                    } else go('upload');
-                  }}
+                  role="menuitem"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left font-display text-sm font-bold text-on-surface transition-colors hover:bg-surface hover:text-primary"
+                  onClick={handleQuickYearEnd}
                 >
-                  <Upload size={16} />
-                  Upload dữ liệu
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="md"
-                  className="w-full gap-2 sm:w-auto"
-                  onClick={() =>
-                    go('documents', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)
-                  }
-                >
-                  <FolderOpen size={16} />
-                  Mở hồ sơ
-                </Button>
-              </>
+                  <Calendar size={16} className="text-primary" />
+                  Chuẩn bị hồ sơ năm
+                </button>
+              </div>
             )}
           </div>
         </div>

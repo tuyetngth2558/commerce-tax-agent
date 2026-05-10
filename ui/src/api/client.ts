@@ -1,5 +1,9 @@
 import type {
   AuditLogsResponse,
+  AdminUserAnalyticsResponse,
+  AdminUserResponse,
+  AdminUserUpdatePayload,
+  AdminUsersResponse,
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
@@ -7,11 +11,14 @@ import type {
   CreateUserFeedbackPayload,
   CreateUserFeedbackResponse,
   CreateStorePayload,
+  CreateUsageEventPayload,
   DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
+  ForgotPasswordPayload,
   JobsListResponse,
   LoginPayload,
+  MessageResponse,
   RagDocumentPayload,
   RagDocumentResponse,
   RagDocumentsResponse,
@@ -20,6 +27,7 @@ import type {
   RagHealthResponse,
   RegisterPayload,
   RegisterResponse,
+  ResetPasswordPayload,
   StoreResponse,
   StoresResponse,
   TaxResponse,
@@ -27,6 +35,8 @@ import type {
   UserFeedback,
   UserFeedbackResponse,
   UserStatsResponse,
+  VerifyResetCodePayload,
+  VerifyResetCodeResponse,
   YearEndSummaryResponse,
 } from './types';
 
@@ -178,6 +188,30 @@ export async function loginUser(body: LoginPayload): Promise<RegisterResponse> {
   });
 }
 
+export async function forgotPassword(body: ForgotPasswordPayload): Promise<MessageResponse> {
+  return apiFetch('/api/auth/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function verifyResetCode(body: VerifyResetCodePayload): Promise<VerifyResetCodeResponse> {
+  return apiFetch('/api/auth/verify-reset-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function resetPassword(body: ResetPasswordPayload): Promise<MessageResponse> {
+  return apiFetch('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 function adminQuery(adminUserId: string): string {
   return `admin_user_id=${encodeURIComponent(adminUserId)}`;
 }
@@ -215,6 +249,22 @@ export async function deleteAdminRagDocument(adminUserId: string, documentId: st
   });
 }
 
+export async function getAdminUsers(adminUserId: string): Promise<AdminUsersResponse> {
+  return apiFetch(`/api/admin/users?${adminQuery(adminUserId)}`);
+}
+
+export async function updateAdminUser(
+  adminUserId: string,
+  userId: string,
+  body: AdminUserUpdatePayload
+): Promise<AdminUserResponse> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}?${adminQuery(adminUserId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function getAdminUserFeedback(
   adminUserId: string,
   status = 'all'
@@ -237,6 +287,18 @@ export async function updateAdminUserFeedbackStatus(
 
 export async function getAdminUserStats(adminUserId: string): Promise<UserStatsResponse> {
   return apiFetch(`/api/admin/user-stats?${adminQuery(adminUserId)}`);
+}
+
+export async function getAdminUserAnalytics(adminUserId: string): Promise<AdminUserAnalyticsResponse> {
+  return apiFetch(`/api/admin/user-analytics?${adminQuery(adminUserId)}`);
+}
+
+export async function createUsageEvent(body: CreateUsageEventPayload): Promise<{ event: Record<string, unknown> }> {
+  return apiFetch('/api/usage-events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 
 export async function createUserFeedback(

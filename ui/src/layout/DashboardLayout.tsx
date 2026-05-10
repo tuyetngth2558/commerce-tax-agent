@@ -51,7 +51,7 @@ export default function DashboardLayout({
 
       <div
         className={`flex min-h-screen flex-col transition-[margin] duration-200 ease-out ${
-          sidebarCollapsed ? 'lg:ml-0' : 'lg:ml-64'
+          sidebarCollapsed ? 'lg:ml-20' : 'lg:ml-64'
         }`}
       >
         <TopBar

@@ -14,11 +14,11 @@ import {
   Wallet,
   Gavel,
 } from 'lucide-react';
-import { Button } from '../components/ui/Button';
-import { Badge } from '../components/ui/Badge';
-import { getYearEndSummary } from '../api/client';
-import type { AuthUser, YearEndSummaryResponse } from '../api/types';
-import { formatVnd } from '../lib/format';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { getYearEndSummary } from '../../api/client';
+import type { AuthUser, YearEndSummaryResponse } from '../../api/types';
+import { formatVnd } from '../../lib/format';
 
 const glass =
   'rounded-xl border border-outline-variant/80 bg-white/70 shadow-[0_4px_20px_rgba(26,22,77,0.06)] backdrop-blur-md';
@@ -64,10 +64,11 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
   const readiness = summary?.readiness_score ?? 0;
   const checklist = summary?.checklist ?? [];
   const latestDocument = summary?.latest_document;
+  const latestDocumentPdfUrl = typeof latestDocument?.pdf_url === 'string' ? latestDocument.pdf_url : '';
   const latestDocumentName = (() => {
     const n = latestDocument?.document_number;
     if (typeof n === 'string' && n.trim()) return n.trim();
-    const url = latestDocument?.pdf_url;
+    const url = latestDocumentPdfUrl;
     if (typeof url === 'string' && url.trim()) {
       const last = url.split('/').pop() ?? url;
       return decodeURIComponent(last);
@@ -314,12 +315,11 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
                 variant="outline"
                 block
                 className="justify-center gap-2"
-                disabled={!latestDocument?.pdf_url}
+                disabled={!latestDocumentPdfUrl}
                 onClick={() => {
-                  const url = latestDocument?.pdf_url;
-                  if (typeof url === 'string' && url) window.open(url, '_blank', 'noopener,noreferrer');
+                  if (latestDocumentPdfUrl) window.open(latestDocumentPdfUrl, '_blank', 'noopener,noreferrer');
                 }}
-                title={!latestDocument?.pdf_url ? 'Chưa có bộ hồ sơ/PDF để xuất' : undefined}
+                title={!latestDocumentPdfUrl ? 'Chưa có bộ hồ sơ/PDF để xuất' : undefined}
               >
                 <FileDown className="size-4" />
                 Xuất bộ hồ sơ năm
@@ -351,7 +351,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
                   Số CT: {latestDocumentName}
                 </p>
                 <p className="text-[10px] text-outline">
-                  {latestDocument?.pdf_url ? 'Có file đính kèm trong hồ sơ' : latestDocument ? 'Đã ghi nhận chứng cứ' : 'Chưa có file gần đây'}
+                  {latestDocumentPdfUrl ? 'Có file chứng từ/PDF đính kèm' : latestDocument ? 'Đã ghi nhận chứng từ' : 'Chưa có chứng từ gần đây'}
                 </p>
               </div>
             </div>

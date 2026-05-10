@@ -157,11 +157,38 @@ export type RegisterResponse = {
 
 export type AuthUser = RegisterResponse;
 
+export type AdminUser = {
+  id: string;
+  email?: string | null;
+  full_name?: string | null;
+  phone?: string | null;
+  role?: string | null;
+  status?: string | null;
+  store_count: number;
+  last_login?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type AdminUsersResponse = {
+  users: AdminUser[];
+};
+
+export type AdminUserResponse = {
+  user: AdminUser;
+};
+
+export type AdminUserUpdatePayload = {
+  role?: 'admin' | 'user';
+  status?: 'active' | 'inactive' | 'locked' | 'pending';
+};
+
 export type RagDocument = {
   id: string;
   title: string;
   document_type: string;
   document_number?: string | null;
+  content?: string | null;
   issued_date?: string | null;
   effective_date?: string | null;
   expired_date?: string | null;
@@ -176,6 +203,7 @@ export type RagDocumentPayload = {
   title: string;
   document_type: string;
   document_number?: string | null;
+  content?: string | null;
   issued_date?: string | null;
   effective_date?: string | null;
   expired_date?: string | null;
@@ -239,13 +267,67 @@ export type UserStatsResponse = {
     phone?: string | null;
     role?: string | null;
     status?: string | null;
+    store_count?: number | null;
+    last_login?: string | null;
     created_at?: string | null;
   }>;
+};
+
+export type AdminUserAnalyticsResponse = {
+  totals: {
+    active_users_7d: number;
+    data_uploads: number;
+    chatbot_questions: number;
+  };
+  monthly_users: Array<{
+    month: string;
+    key: string;
+    users: number;
+  }>;
+  chatbot_usage: Array<{
+    day: string;
+    key: string;
+    questions: number;
+  }>;
+  feature_usage: Array<{
+    name: string;
+    value: number;
+  }>;
+};
+
+export type CreateUsageEventPayload = {
+  user_id?: string | null;
+  event_type: string;
+  feature?: string | null;
+  metadata?: Record<string, unknown>;
 };
 
 export type LoginPayload = {
   identifier: string;
   password: string;
+};
+
+export type ForgotPasswordPayload = {
+  email: string;
+};
+
+export type ResetPasswordPayload = {
+  token: string;
+  password: string;
+};
+
+export type MessageResponse = {
+  message: string;
+};
+
+export type VerifyResetCodePayload = {
+  email: string;
+  code: string;
+};
+
+export type VerifyResetCodeResponse = {
+  message: string;
+  token: string;
 };
 
 export type UploadResponse = {

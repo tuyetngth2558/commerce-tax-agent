@@ -57,11 +57,9 @@ export default function NewsPage() {
     <div className="bg-[#f7f6fb] py-16 sm:py-24 text-on-surface">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
-          <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary">
-            Hướng dẫn & Cập nhật
-          </p>
-          <h1 className="mt-4 font-display text-4xl font-black tracking-tight text-on-surface md:text-5xl">
-            Kiến thức thực hành cho shop TMĐT
+          <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary">Tin tức & Góc nhìn</p>
+          <h1 className="mt-4 font-display text-4xl font-black leading-[1.18] tracking-tight text-on-surface md:text-5xl">
+            Cập nhật thị trường và <br/> chính sách thuế mới nhất
           </h1>
           <p className="mt-6 text-lg text-outline leading-relaxed">
             Tài nguyên này tập trung vào đối soát dữ liệu giao dịch, checklist hồ sơ và cách hiểu các cảnh báo

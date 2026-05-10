@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import shutil
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -87,6 +88,27 @@ async def _resolve_store(user_id: Optional[str], store_id: Optional[str]) -> dic
     if not store:
         raise HTTPException(404, "Khong tim thay cua hang cua nguoi dung hien tai.")
     return store
+
+
+async def _record_usage_event(
+    event_type: str,
+    user_id: Optional[str],
+    store_id: Optional[str],
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    db = get_database()
+    doc = {
+        "event_type": event_type,
+        "feature": event_type,
+        "user_id": ObjectId(user_id) if user_id and ObjectId.is_valid(user_id) else None,
+        "store_id": ObjectId(store_id) if store_id and ObjectId.is_valid(store_id) else None,
+        "metadata": metadata or {},
+        "created_at": datetime.now(timezone.utc),
+    }
+    try:
+        await db.usage_events.insert_one(doc)
+    except Exception as exc:
+        logger.warning("Could not record usage event %s: %s", event_type, exc)
 
 
 def _storage_object_name(job_id: str, local_path: Optional[str]) -> str:
@@ -247,6 +269,17 @@ async def upload_files(
         store_name=store_name,
         status="processing",
     ))
+    await _record_usage_event(
+        "data_upload",
+        user_id,
+        store_id,
+        {
+            "job_id": job_id,
+            "file_kind": file_kind,
+            "has_csv": bool(csv_path),
+            "has_invoice": bool(invoice_path),
+        },
+    )
     background_tasks.add_task(
         _run_pipeline,
         job_id,
