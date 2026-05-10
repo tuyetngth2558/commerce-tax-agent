@@ -100,7 +100,7 @@ function DashboardMock() {
                 <p className="font-display text-[10px] font-bold uppercase tracking-wider text-secondary">
                   Lệch dữ liệu
                 </p>
-                <p className="mt-1 text-[10px] text-outline">CSV sàn vs Chứng từ</p>
+                <p className="mt-1 text-[10px] text-outline">Dữ liệu bán hàng vs Chứng cứ</p>
                 <p className="mt-2 font-display text-2xl font-black tabular-nums tracking-tight text-red-600">
                   2 Cảnh báo
                 </p>
@@ -115,7 +115,7 @@ function DashboardMock() {
                     Phát hiện bất thường
                   </p>
                   <p className="mt-1 text-[10px] leading-relaxed text-outline">
-                    Phí nền tảng tháng này cao hơn 15% so với mức trung bình. Cần tải lại chứng từ hoàn đơn để tính toán lại.
+                    Dữ liệu tháng này đang lệch giữa nguồn bán hàng và chứng cứ giao dịch. Cần tải lại file liên quan để tính toán lại.
                   </p>
                 </div>
               </div>
@@ -189,8 +189,8 @@ export default function LandingPage() {
               transition={{ duration: 0.85, ease: 'easeOut' }}
               className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 font-display text-[11px] font-bold uppercase tracking-[0.16em] backdrop-blur-sm"
             >
-              <Sparkles className="size-4 text-amber-200" />
-              Compliance Copilot & Data Room
+               <Sparkles className="size-4 text-amber-200" />
+               Đối soát dữ liệu đa nguồn
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
@@ -199,9 +199,10 @@ export default function LandingPage() {
               className="flex flex-col font-display text-5xl font-black leading-[1.08] tracking-tight md:text-6xl lg:text-[4.4rem] xl:text-7xl"
             >
               <span>Scaify</span>
-              <span>Đối soát tự động</span>
+              Đối soát thông minh
+        
               <span className="bg-gradient-to-r from-amber-200 to-amber-400 bg-clip-text text-transparent">
-                Thuế rõ từng đồng
+              Quyết toán nhẹ tênh
               </span>
             </motion.h1>
             <motion.div
@@ -210,14 +211,15 @@ export default function LandingPage() {
               transition={{ duration: 0.95, delay: 0.24, ease: 'easeOut' }}
               className="mt-8 max-w-xl"
             >
-              <p className="text-lg font-medium text-white/90 mb-4">Nền tảng giúp shop TMĐT:</p>
+              <p className="text-lg font-medium text-white/90 mb-4">Scaify giúp shop TMĐT:</p>
               <ul className="space-y-3">
                 {[
-                  'Upload dữ liệu từ sàn',
-                  'Đối soát chứng từ',
-                  'Phát hiện lệch dữ liệu',
-                  'Theo dõi trạng thái tuân thủ',
-                  'Sửa dữ liệu và tính lại ngay'
+                  'Gom dữ liệu từ nhiều nguồn (CSV, ảnh, PDF)',
+                  'Đối soát chứng cứ giao dịch với doanh thu',
+                  'Phát hiện lệch và thiếu dữ liệu theo kỳ',
+                  'Theo dõi trạng thái hồ sơ theo tháng và theo kỳ',
+                  'Sửa dữ liệu và kiểm tra nhanh trước khi kê khai',
+                  'Chuẩn bị hồ sơ để tự khai hoặc bàn giao',
                 ].map((item, idx) => (
                   <li key={idx} className="flex items-center gap-3 text-white/80">
                     <CheckCircle2 className="size-5 text-emerald-400 shrink-0" />
@@ -261,8 +263,8 @@ export default function LandingPage() {
                 <h3 className="font-display text-lg font-bold mb-4 text-primary">Người bán TMĐT thường phải xử lý nhiều nguồn dữ liệu cùng lúc:</h3>
                 <ul className="space-y-4">
                   {[
-                    { icon: FileSpreadsheet, text: 'CSV từ sàn (Shopee, TikTok, Lazada...)' },
-                    { icon: Upload, text: 'Ảnh / PDF chứng từ chi phí' },
+                    { icon: FileSpreadsheet, text: 'CSV/Excel từ website, Facebook, Zalo hoặc sàn nhỏ' },
+                    { icon: Upload, text: 'Ảnh / PDF chứng cứ giao dịch' },
                     { icon: FileText, text: 'File báo cáo rời rạc từ các bộ phận' },
                     { icon: Clock, text: 'Lịch sử chỉnh sửa không được lưu lại' }
                   ].map((item, idx) => (
@@ -311,10 +313,10 @@ export default function LandingPage() {
           
           <div className="mt-16 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { title: 'Lưu trữ & Chuẩn bị', desc: 'Dữ liệu được lưu lại và chuẩn bị thành hồ sơ sẵn sàng cho cuối năm.' },
-              { title: 'Đối soát', desc: 'Đối soát tự động CSV với chứng từ để tìm ra khác biệt.' },
-              { title: 'Giải thích', desc: 'Cảnh báo dữ liệu bất thường và giải thích vì sao bị cảnh báo.' },
-              { title: 'Sửa đổi linh hoạt', desc: 'Cho phép người dùng sửa dữ liệu sai và tính lại thuế ngay lập tức.' }
+              { title: 'Thu thập dữ liệu', desc: 'Thu thập dữ liệu từ nhiều nguồn và chuẩn bị thành hồ sơ sẵn sàng cho cuối năm.' },
+              { title: 'Đối soát tự động', desc: 'Đối soát dữ liệu bán hàng với chứng cứ giao dịch để tìm ra khác biệt.' },
+              { title: 'Cảnh báo sớm', desc: 'Cảnh báo dữ liệu bất thường sớm và giải thích vì sao bị cảnh báo.' },
+              { title: 'Chuẩn bị hồ sơ', desc: 'Cho phép người dùng sửa dữ liệu sai, tính lại ngay và chuẩn bị hồ sơ sẵn sàng cho kỳ kê khai.' }
             ].map((feature, i) => (
               <div key={i} className="intro-lift rounded-2xl border border-outline-variant/40 bg-white p-6 shadow-sm">
                 <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black font-display mb-4">
@@ -338,13 +340,13 @@ export default function LandingPage() {
           </div>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {[
-              { title: '1. Upload dữ liệu', desc: 'Upload CSV settlement và ảnh / PDF chứng từ trong một luồng.', icon: Upload },
-              { title: '2. Đối soát tự động', desc: 'Hệ thống so sánh dữ liệu giữa CSV và chứng từ để phát hiện lệch.', icon: CheckSquare },
-              { title: '3. Tax preview', desc: 'Hiển thị doanh thu thuần, doanh thu quy đổi năm, GTGT, TNCN preview và phần đã khấu trừ tại nguồn.', icon: PieChart },
+              { title: '1. Upload dữ liệu', desc: 'Upload dữ liệu bán hàng và chứng cứ giao dịch trong một luồng.', icon: Upload },
+              { title: '2. Đối soát tự động', desc: 'Hệ thống so sánh dữ liệu giữa nguồn bán hàng và chứng cứ để phát hiện lệch.', icon: CheckSquare },
+              { title: '3. Thuế tham khảo', desc: 'Hiển thị doanh thu thuần, doanh thu quy đổi năm, GTGT, TNCN tham khảo và phần thuế đã ghi nhận.', icon: PieChart },
               { title: '4. Explain warnings', desc: 'Mỗi cảnh báo đều có giải thích ngắn gọn, dễ hiểu, có dữ liệu làm căn cứ.', icon: HelpCircle },
               { title: '5. Correction + recalculate', desc: 'Người dùng sửa dữ liệu sai, hệ thống tính lại ngay và cập nhật dashboard.', icon: RotateCcw },
               { title: '6. Monthly report', desc: 'Có báo cáo theo tháng để user quay lại theo dõi thường xuyên.', icon: BarChart3 },
-              { title: '7. Compliance score', desc: 'Cho biết hồ sơ đang ổn hay còn nhiều rủi ro.', icon: Shield },
+              { title: '7. Mức sẵn sàng', desc: 'Cho biết hồ sơ đang ổn hay còn nhiều rủi ro cần xử lý.', icon: Shield },
               { title: '8. Audit log', desc: 'Lưu lại mọi thay đổi để dễ kiểm tra và đối chiếu.', icon: Lock },
             ].map((feat, idx) => (
               <div key={idx} className="intro-lift rounded-2xl border border-outline-variant/50 bg-surface p-6">
@@ -372,7 +374,7 @@ export default function LandingPage() {
             <ol className="relative border-l-2 border-white/20 ml-4 md:ml-6 space-y-8">
               {[
                 'Đăng nhập và Chọn shop',
-                'Upload CSV và chứng từ',
+                'Upload dữ liệu bán hàng và chứng cứ',
                 'Hệ thống lưu lại dữ liệu & Đối soát',
                 'Hệ thống báo rủi ro (Explain warnings)',
                 'Người dùng sửa dữ liệu nếu cần',
@@ -430,9 +432,9 @@ export default function LandingPage() {
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { title: 'Chủ shop TMĐT', desc: 'Bán hàng trên nhiều sàn, cần kiểm soát dòng tiền.', icon: Store },
+              { title: 'Chủ shop TMĐT', desc: 'Bán hàng trên nền tảng phi thanh toán (website, Facebook, Zalo...).', icon: Store },
               { title: 'Người quản lý', desc: 'Cần theo dõi dữ liệu tài chính hàng tháng chặt chẽ.', icon: LineChart },
-              { title: 'Nhà bán hàng', desc: 'Muốn hồ sơ rõ ràng, minh bạch, dễ dàng đối soát.', icon: Target },
+              { title: 'Nhà bán hàng', desc: 'Cần hồ sơ rõ ràng, minh bạch để chủ động tuân thủ thuế.', icon: Target },
               { title: 'Kế toán / Dịch vụ thuế', desc: 'Cần dữ liệu sạch để xử lý và khai báo nhanh hơn.', icon: HeartHandshake }
             ].map((audience, idx) => (
               <div key={idx} className="intro-lift rounded-3xl border border-outline-variant/30 bg-white p-8 text-center shadow-sm">
@@ -465,7 +467,7 @@ export default function LandingPage() {
             </Link>
             <Link to="/login" className="w-full sm:w-auto">
               <button type="button" className="inline-flex w-full sm:w-auto items-center justify-center rounded-2xl border-2 border-white/50 bg-white/10 px-10 py-5 font-display text-lg font-bold text-white backdrop-blur-sm transition-all hover:bg-white/20">
-                Xem dashboard mẫu
+                Xem cách hoạt động
               </button>
             </Link>
             <a href="mailto:support@scaify.app" className="w-full sm:w-auto text-white/70 hover:text-white font-medium px-4 py-4 underline underline-offset-4 text-center">

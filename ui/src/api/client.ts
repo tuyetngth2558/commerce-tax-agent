@@ -7,6 +7,7 @@ import type {
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
+  DocumentsListResponse,
   CreateUserFeedbackPayload,
   CreateUserFeedbackResponse,
   CreateStorePayload,
@@ -39,10 +40,24 @@ import type {
   YearEndSummaryResponse,
 } from './types';
 
-function baseUrl(): string {
+export function apiBaseUrl(): string {
   const v = import.meta.env.VITE_API_BASE_URL as string | undefined;
   if (v && String(v).trim()) return String(v).replace(/\/$/, '');
   return '';
+}
+
+function baseUrl(): string {
+  return apiBaseUrl();
+}
+
+/** Chuẩn hóa URL file để mở tab mới (absolute hoặc gắn API base). */
+export function resolvePublicFileUrl(pathOrUrl: string | null | undefined): string | null {
+  if (pathOrUrl == null || !String(pathOrUrl).trim()) return null;
+  const s = String(pathOrUrl).trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  const b = apiBaseUrl();
+  if (!b) return s.startsWith('/') ? s : `/${s}`;
+  return s.startsWith('/') ? `${b}${s}` : `${b}/${s}`;
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -103,6 +118,31 @@ export async function createStore(body: CreateStorePayload): Promise<StoreRespon
 export async function getAuditLogs(userId?: string | null): Promise<AuditLogsResponse> {
   const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
   return apiFetch(`/api/audit-logs${query}`);
+}
+
+export type DocumentsQueryParams = {
+  user_id?: string | null;
+  store_id?: string | null;
+  period?: string | null;
+  document_type?: string | null;
+  status?: string | null;
+  source_channel?: string | null;
+  limit?: number;
+  offset?: number;
+};
+
+export async function getDocuments(params: DocumentsQueryParams): Promise<DocumentsListResponse> {
+  const q = new URLSearchParams();
+  if (params.user_id) q.set('user_id', params.user_id);
+  if (params.store_id) q.set('store_id', params.store_id);
+  if (params.period?.trim()) q.set('period', params.period.trim());
+  if (params.document_type?.trim()) q.set('document_type', params.document_type.trim());
+  if (params.status?.trim()) q.set('status', params.status.trim());
+  if (params.source_channel?.trim()) q.set('source_channel', params.source_channel.trim());
+  if (typeof params.limit === 'number') q.set('limit', String(params.limit));
+  if (typeof params.offset === 'number') q.set('offset', String(params.offset));
+  const qs = q.toString();
+  return apiFetch(`/api/documents${qs ? `?${qs}` : ''}`);
 }
 
 export function auditLogFileUrl(
@@ -282,11 +322,21 @@ export async function uploadFile(
   return apiFetch('/api/upload', { method: 'POST', body: fd });
 }
 
-/** CSV settlement + chung tu; it nhat mot file. */
-export async function uploadSettlementFiles(
+export type UploadSessionKind = 'sales_csv' | 'evidence' | 'bundle';
+
+/** CSV doanh thu + chứng từ giao dịch; ít nhất một file. */
+export async function uploadDataFiles(
   csv: File | null,
   invoice: File | null,
-  meta: { userId?: string | null; storeId?: string | null } = {}
+  meta: {
+    userId?: string | null;
+    storeId?: string | null;
+    /** Gắn nhãn kỳ / loại phiên để lưu kho hồ sơ đúng ngữ cảnh */
+    periodMonth?: number;
+    periodYear?: number;
+    uploadKind?: UploadSessionKind;
+    evidenceCategory?: string | null;
+  } = {}
 ): Promise<UploadResponse> {
   if (!csv && !invoice) {
     throw new Error('Can it nhat file CSV hoac chung tu (anh/PDF).');
@@ -296,6 +346,10 @@ export async function uploadSettlementFiles(
   if (invoice) fd.append('invoice_file', invoice);
   if (meta.userId) fd.append('user_id', meta.userId);
   if (meta.storeId) fd.append('store_id', meta.storeId);
+  if (typeof meta.periodMonth === 'number') fd.append('period_month', String(meta.periodMonth));
+  if (typeof meta.periodYear === 'number') fd.append('period_year', String(meta.periodYear));
+  if (meta.uploadKind) fd.append('upload_kind', meta.uploadKind);
+  if (meta.evidenceCategory?.trim()) fd.append('evidence_category', meta.evidenceCategory.trim());
   return apiFetch('/api/upload', { method: 'POST', body: fd });
 }
 

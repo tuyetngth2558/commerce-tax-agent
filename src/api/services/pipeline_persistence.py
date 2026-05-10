@@ -74,6 +74,26 @@ def _is_pdf_path(value: Optional[str]) -> bool:
     return bool(value and str(value).lower().endswith(".pdf"))
 
 
+def _valid_period_month(value: Any) -> Optional[int]:
+    try:
+        m = int(value)
+        if 1 <= m <= 12:
+            return m
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
+def _valid_period_year(value: Any) -> Optional[int]:
+    try:
+        y = int(value)
+        if 2000 <= y <= 2100:
+            return y
+    except (TypeError, ValueError):
+        pass
+    return None
+
+
 def _database():
     load_dotenv(_PROJECT_ROOT / ".env")
     load_dotenv()
@@ -96,6 +116,10 @@ def persist_pipeline_result(
     csv_url: Optional[str],
     invoice_url: Optional[str],
     invoice_path: Optional[str] = None,
+    period_month_override: Optional[int] = None,
+    period_year_override: Optional[int] = None,
+    upload_kind: Optional[str] = None,
+    evidence_category: Optional[str] = None,
 ) -> dict[str, list[str]]:
     db = _database()
     now = datetime.now(timezone.utc)
@@ -109,10 +133,23 @@ def persist_pipeline_result(
         "audit_logs": [],
     }
 
+    pm_ov = _valid_period_month(period_month_override)
+    py_ov = _valid_period_year(period_year_override)
+    user_ctx = {
+        "period_month": pm_ov,
+        "period_year": py_ov,
+        "upload_kind": upload_kind,
+        "evidence_category": evidence_category,
+    }
+
     csv_result = result.get("csv_result") or {}
     csv_data = csv_result.get("data") if isinstance(csv_result.get("data"), dict) else {}
     records = csv_data.get("records") if isinstance(csv_data.get("records"), list) else []
     first_month, first_year = _period(records[0].get("period") if records else None)
+    if pm_ov is not None:
+        first_month = pm_ov
+    if py_ov is not None:
+        first_year = py_ov
     platform = store.get("platform") if isinstance(store.get("platform"), dict) else {}
     default_platform = platform.get("name") or platform.get("code")
 
@@ -120,10 +157,13 @@ def persist_pipeline_result(
         summary = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
         first_record = records[0] if records else {}
         month, year = _period(first_record.get("period"))
+        if pm_ov is not None:
+            month = pm_ov
+        if py_ov is not None:
+            year = py_ov
         revenue_raw = _summary_sum(summary, "revenue_raw", records)
-        platform_fees = _summary_sum(summary, "platform_fees", records)
-        refunds = _summary_sum(summary, "refunds", records)
-        net_revenue = revenue_raw - platform_fees - refunds
+        if revenue_raw == 0.0:
+            revenue_raw = _summary_sum(summary, "revenue", records)
         doc = {
             "store_id": store_oid,
             "month": month,
@@ -134,15 +174,14 @@ def persist_pipeline_result(
                 else default_platform
             ),
             "revenue_raw": revenue_raw,
-            "platform_fees": platform_fees,
-            "refunds": refunds,
-            "net_revenue": net_revenue,
-            "taxable_revenue": max(net_revenue, 0),
+            "net_revenue": revenue_raw,
+            "taxable_revenue": max(revenue_raw, 0),
             "source_csv_url": csv_url,
             "raw_data": {
                 "job_id": job_id,
                 "records": records,
                 "csv_result": csv_result,
+                "user_upload_context": user_ctx,
             },
             "created_at": now,
         }
@@ -154,23 +193,62 @@ def persist_pipeline_result(
     if invoice_url and _is_pdf_path(invoice_path):
         issue_date = _parse_date(ocr_data.get("issue_date") or ocr_data.get("date"))
         tax_year = issue_date.year if issue_date else first_year
-        deducted_tax = _num(ocr_data.get("total_tax"))
-        if deducted_tax == 0:
-            deducted_tax = _num(ocr_data.get("vat_tax") or ocr_data.get("vat_amount")) + _num(
-                ocr_data.get("pit_tax") or ocr_data.get("pit_amount")
-            )
+        if py_ov is not None and issue_date is None:
+            tax_year = py_ov
+        document_amount = _num(ocr_data.get("amount") or ocr_data.get("revenue") or ocr_data.get("subtotal"))
         doc = {
             "store_id": store_oid,
             "tax_year": tax_year,
             "document_number": ocr_data.get("document_no") or ocr_data.get("invoice_number"),
-            "issuer_name": ocr_data.get("withholding_org_name") or ocr_data.get("vendor"),
+            "document_category": ocr_data.get("document_category") or "unknown",
+            "document_type": ocr_data.get("document_type") or "N/A",
+            "issuer_name": ocr_data.get("issuer_name") or ocr_data.get("seller_name") or ocr_data.get("vendor"),
+            "seller_name": ocr_data.get("seller_name") or ocr_data.get("issuer_name") or ocr_data.get("vendor"),
+            "seller_tax_code": ocr_data.get("seller_tax_code") or ocr_data.get("issuer_tax_code") or ocr_data.get("vendor_tax_code"),
+            "counterparty": ocr_data.get("counterparty"),
+            "order_id": ocr_data.get("order_id"),
             "issue_date": issue_date,
-            "total_revenue_on_document": _num(ocr_data.get("revenue") or ocr_data.get("subtotal")),
-            "deducted_tax_amount": deducted_tax,
+            "document_amount": document_amount,
+            "total_revenue_on_document": document_amount,
+            "deducted_tax_amount": document_amount,
             "pdf_url": invoice_url,
+            "document_url": invoice_url,
             "parsed_json": {
                 "job_id": job_id,
                 "ocr_result": ocr_result,
+                "user_upload_context": user_ctx,
+            },
+            "created_at": now,
+        }
+        res = db.tax_deduction_documents.insert_one(doc)
+        inserted["tax_deduction_documents"].append(str(res.inserted_id))
+
+    elif invoice_url and invoice_path and not _is_pdf_path(invoice_path):
+        issue_date = _parse_date(ocr_data.get("issue_date") or ocr_data.get("date"))
+        tax_year = issue_date.year if issue_date else first_year
+        if py_ov is not None and issue_date is None:
+            tax_year = py_ov
+        doc = {
+            "store_id": store_oid,
+            "tax_year": tax_year,
+            "document_number": ocr_data.get("document_no") or ocr_data.get("invoice_number"),
+            "document_category": ocr_data.get("document_category") or "unknown",
+            "document_type": ocr_data.get("document_type") or "N/A",
+            "issuer_name": ocr_data.get("issuer_name") or ocr_data.get("seller_name") or ocr_data.get("vendor"),
+            "seller_name": ocr_data.get("seller_name") or ocr_data.get("issuer_name") or ocr_data.get("vendor"),
+            "seller_tax_code": ocr_data.get("seller_tax_code") or ocr_data.get("issuer_tax_code") or ocr_data.get("vendor_tax_code"),
+            "counterparty": ocr_data.get("counterparty"),
+            "order_id": ocr_data.get("order_id"),
+            "issue_date": issue_date,
+            "document_amount": _num(ocr_data.get("amount") or ocr_data.get("revenue") or ocr_data.get("subtotal")),
+            "total_revenue_on_document": _num(ocr_data.get("revenue") or ocr_data.get("subtotal")),
+            "deducted_tax_amount": _num(ocr_data.get("amount") or ocr_data.get("revenue") or ocr_data.get("subtotal")),
+            "image_url": invoice_url,
+            "document_url": invoice_url,
+            "parsed_json": {
+                "job_id": job_id,
+                "ocr_result": ocr_result,
+                "user_upload_context": user_ctx,
             },
             "created_at": now,
         }
@@ -180,7 +258,7 @@ def persist_pipeline_result(
     tax_result = result.get("tax_result") or {}
     if tax_result:
         estimated_tax = _num(tax_result.get("gtgt_due")) + _num(tax_result.get("tncn_due"))
-        deducted_tax = _num(tax_result.get("tax_withheld_gtgt")) + _num(tax_result.get("tax_withheld_tncn"))
+        deducted_tax = 0.0
         payable_tax = _num(tax_result.get("total_tax_due"))
         doc = {
             "store_id": store_oid,
@@ -218,6 +296,7 @@ def persist_pipeline_result(
             "csv_url": csv_url,
             "invoice_url": invoice_url,
             "inserted": inserted,
+            "upload_context": user_ctx,
         },
         "created_at": now,
     }

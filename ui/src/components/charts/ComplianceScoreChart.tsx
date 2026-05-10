@@ -1,6 +1,6 @@
 /**
- * ComplianceScoreChart — Mode B (multi-shop)
- * Trả lời câu hỏi: "Shop nào rủi ro hơn?"
+ * ComplianceScoreChart - Mode B (multi-shop)
+ * Hiển thị mức sẵn sàng hồ sơ theo shop.
  */
 import {
   BarChart,
@@ -42,19 +42,22 @@ export default function ComplianceScoreChart({ data, onShopBarClick }: Complianc
 
   return (
     <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
-      <div className="mb-4 flex items-start justify-between gap-2 flex-wrap">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-            Mức sẵn sàng kê khai theo shop
+            Mức sẵn sàng hồ sơ theo shop
           </p>
-          <p className="mt-0.5 text-xs text-outline">Thấp hơn = cần kiểm tra trước khi kê khai</p>
+          <p className="mt-0.5 text-xs text-outline">
+            Điểm thấp hơn nghĩa là cần kiểm tra dữ liệu trước khi chốt kỳ.
+          </p>
         </div>
         {riskiest && riskiest.score < 80 && (
           <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-bold text-red-600">
-            ⚠ {riskiest.name} cần kiểm tra trước
+            ⚠ {riskiest.name} cần xem trước
           </span>
         )}
       </div>
+
       <ResponsiveContainer width="100%" height={Math.max(160, data.length * 52)}>
         <BarChart
           layout="vertical"
@@ -114,7 +117,6 @@ export default function ComplianceScoreChart({ data, onShopBarClick }: Complianc
         </BarChart>
       </ResponsiveContainer>
 
-      {/* Legend */}
       <div className="mt-3 flex flex-wrap gap-3 border-t border-outline-variant/30 pt-3">
         {[
           { color: 'bg-emerald-500', label: '≥ 80 — Sẵn sàng hơn' },

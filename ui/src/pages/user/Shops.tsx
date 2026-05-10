@@ -148,14 +148,14 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
 
     const alerts = shopAlertCount(shop);
     const hasDoc = shopHasWithholdingDoc(shop);
-    if (!hasDoc) return { status: 'error', label: 'Thiếu chứng từ' };
+    if (!hasDoc) return { status: 'error', label: 'Thiếu chứng cứ' };
     if (alerts > 0) return { status: 'processing', label: 'Cần xác nhận' };
     return { status: 'synced', label: 'Đã đối soát' };
   }
 
   function shopDocumentBadge(shop: StoreSummary): { status: 'synced' | 'processing' | 'error'; label: string } {
     const hasDoc = shopHasWithholdingDoc(shop);
-    return hasDoc ? { status: 'synced', label: 'Đã có chứng từ' } : { status: 'error', label: 'Thiếu chứng từ' };
+    return hasDoc ? { status: 'synced', label: 'Đã có chứng cứ' } : { status: 'error', label: 'Thiếu chứng cứ' };
   }
 
   const submitStore = async (event: FormEvent<HTMLFormElement>) => {
@@ -190,7 +190,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
             Danh mục shop đang kiểm soát
           </h1>
           <p className="text-sm leading-relaxed text-outline">
-            Theo dõi kỳ gần nhất, trạng thái đối soát, cảnh báo và chứng từ theo từng shop.
+            Theo dõi kỳ gần nhất, trạng thái đối soát, cảnh báo và chứng cứ theo từng shop.
           </p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
         </div>

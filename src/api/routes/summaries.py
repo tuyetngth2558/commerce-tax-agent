@@ -1,3 +1,8 @@
+"""API tổng hợp tuân thủ / cuối năm — đọc từ DB (tax_estimations, …) cho dashboard.
+
+Chỉ mang tính tham khảo (ước tính nội bộ), không thay cho kê khai hoặc báo cáo chính thức.
+"""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -43,7 +48,7 @@ class YearEndSummaryResponse(BaseModel):
 
 
 def _score_label(score: int | None) -> str | None:
-    """Nhãn theo compliance_score_spec_v1 §5 (85 / 70)."""
+    """Nhãn theo compliance_score_spec_v1 mục 5 (ngưỡng 85 / 70)."""
     if score is None:
         return None
     if score >= 85:
@@ -116,6 +121,7 @@ async def _latest_year(store_ids: list[ObjectId] | None = None) -> int | None:
 
 @router.get("/compliance/summary", response_model=ComplianceSummaryResponse)
 async def compliance_summary(user_id: str | None = Query(None)):
+    """Tổng hợp điểm tuân thủ và chỉ số từ các bản ghi ước tính thuế gần nhất."""
     db = get_database()
     try:
         if not user_id:
@@ -220,7 +226,7 @@ async def compliance_summary(user_id: str | None = Query(None)):
             merged_penalties[k] = round(merged_penalties[k] / n_stores, 2)
         score = round(sum(store_scores) / n_stores) if store_scores else 0
         band = compliance_ui_band(score)
-        threshold_pct = min(100, round((total_revenue / 500_000_000) * 100)) if total_revenue else 0
+        threshold_pct = min(100, round((total_revenue / 1_000_000_000) * 100)) if total_revenue else 0
         difference_pct = min(100, round((difference / max(payable_tax, 1)) * 100)) if payable_tax else 0
         deduction_pct = min(100, round((deducted / max(payable_tax + deducted, 1)) * 100))
         trend_docs = await db.tax_estimations.find(query).sort("created_at", -1).to_list(length=1000)
@@ -273,9 +279,12 @@ async def compliance_summary(user_id: str | None = Query(None)):
                     "label": "Điểm trừ do sửa nhiều lần và dữ liệu chưa cập nhật",
                     "value": int(merged_penalties.get("correction", 0) + merged_penalties.get("freshness", 0)),
                 },
-                {"label": "Mức hiện tại so với ngưỡng 500 triệu", "value": threshold_pct},
+                {"label": "Mức hiện tại so với ngưỡng 1 tỷ", "value": threshold_pct},
                 {"label": "Mức chênh lệch số liệu ước tính (%)", "value": difference_pct},
-                {"label": "Tỷ lệ đã khấu trừ thuế, nếu có (%)", "value": deduction_pct},
+                {
+                    "label": "Tỷ lệ thuế tham khảo (chứng cứ) trong tổng thuế ước tính (%)",
+                    "value": deduction_pct,
+                },
             ],
             "latest_estimation": serialize_mongo(latest),
             "alerts_count": alerts_count,
@@ -296,6 +305,7 @@ async def year_end_summary(
     year: int | None = Query(None, ge=2000, le=2100),
     user_id: str | None = Query(None),
 ):
+    """Checklist cuối năm và số liệu gộp từ DB (không phải báo cáo quyết toán đã nộp)."""
     db = get_database()
     try:
         if not user_id:
@@ -365,8 +375,8 @@ async def year_end_summary(
                 "done": has_estimation,
             },
             {
-                "title": "Đã có chứng từ khấu trừ",
-                "sub": "Đã có chứng từ khấu trừ được ghi nhận",
+                "title": "Đã có chứng từ giao dịch",
+                "sub": "Đã có chứng từ giao dịch được ghi nhận",
                 "meta": f"{len(deduction_docs)} chứng từ",
                 "done": has_deductions,
             },

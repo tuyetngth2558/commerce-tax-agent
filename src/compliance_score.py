@@ -56,9 +56,9 @@ def compute_compliance_score(
         recon_penalty = 30
 
     ar = float(annualized_revenue)
-    if ar >= 500_000_000:
+    if ar >= 1_000_000_000:
         threshold_penalty = 20
-    elif ar >= 400_000_000:
+    elif ar >= 800_000_000:
         threshold_penalty = 10
     else:
         threshold_penalty = 0

@@ -88,7 +88,7 @@ export default function WelcomeModal({ isOpen, onClose, user, onNavigate }: Welc
               Chào <strong className="font-bold text-primary">{user?.full_name || 'bạn'}</strong>,
             </h2>
             <p className="mt-3 text-lg font-medium text-outline">
-              Để bắt đầu sử dụng trợ lý Scaify, bạn vui lòng thực hiện theo các bước sau
+              Để bắt đầu sử dụng Scaify, bạn vui lòng thực hiện theo các bước sau
             </p>
           </div>
 

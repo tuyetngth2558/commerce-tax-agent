@@ -73,6 +73,31 @@ export type AuditLogsResponse = {
   audit_logs: AuditLogSummary[];
 };
 
+/** `GET /api/documents` — hồ sơ đã gộp (CSV doanh thu + chứng từ + phiên upload) */
+export type DocumentItem = {
+  id: string;
+  store_id: string;
+  store_name?: string | null;
+  period?: string | null;
+  document_type: string;
+  source_channel: string;
+  status: string;
+  filename?: string | null;
+  file_url?: string | null;
+  file_kind?: string | null;
+  job_id?: string | null;
+  user_id?: string | null;
+  uploaded_at?: string | null;
+  confirmed_at?: string | null;
+  confidence?: number | null;
+  tags?: string[];
+};
+
+export type DocumentsListResponse = {
+  documents: DocumentItem[];
+  total: number;
+};
+
 export type ComplianceSummaryResponse = {
   has_data: boolean;
   score: number | null;
@@ -316,8 +341,9 @@ export type UploadResponse = {
   store_name?: string | null;
 };
 
-/** Chứng từ khấu trừ thuế TMĐT (vd. 01/CTKT-TMĐT) — dùng cho API extraction & đối soát */
-export type ECommerceWithholdingDocument = {
+/** Chứng từ / hóa đơn TMĐT từ OCR (doanh thu, thuế tham khảo trên chứng cứ) — dùng cho extraction và đối soát */
+export type ECommerceEvidenceDocument = {
+  document_category?: 'sales_invoice' | 'return_document' | 'deduction_document' | 'transaction_screenshot' | 'unknown' | string;
   document_type?: string;
   document_no?: string;
   symbol?: string;
@@ -330,10 +356,18 @@ export type ECommerceWithholdingDocument = {
   taxpayer_id_no?: string;
   taxpayer_address_or_phone?: string;
   issue_date?: string;
+  amount?: number;
+  revenue?: number;
   revenue_reported?: number;
-  withheld_gtgt?: number;
-  withheld_tncn?: number;
-  withheld_total?: number;
+  total?: number;
+  subtotal?: number;
+  counterparty?: string;
+  order_id?: string;
+  items?: Array<Record<string, unknown>>;
+  confidence?: number;
+  needs_review?: boolean;
+  warnings?: string[];
+  is_valid?: boolean;
   industry_rows?: Array<{
     industry_group: string;
     revenue: number;
@@ -347,8 +381,8 @@ export type ExtractionResponse = {
   job_id: string;
   status: string;
   csv_result?: Record<string, unknown> | null;
-  /** Bản rút gọn từ worker OCR; các trường bám sát ECommerceWithholdingDocument */
-  ocr_result?: (Record<string, unknown> & Partial<ECommerceWithholdingDocument>) | null;
+  /** Bản rút gọn từ worker OCR; các trường bám sát ECommerceEvidenceDocument */
+  ocr_result?: (Record<string, unknown> & Partial<ECommerceEvidenceDocument>) | null;
   /** Lỗi pipeline (OCR/CSV/VLM) khi status done */
   errors?: string[];
 };
@@ -388,16 +422,21 @@ export type ExplainResponse = {
   note?: string | null;
 };
 
+export type Deductions = {
+  refunds?: number;
+  trade_discounts?: number;
+  payment_discounts?: number;
+  promotions?: number;
+};
+
 export type CorrectionPayload = {
   revenue_raw?: number;
-  platform_fees?: number;
-  refunds?: number;
   industry?: string;
   period?: string;
-  tax_withheld_gtgt?: number;
-  tax_withheld_tncn?: number;
   total_amount?: number;
   issue_date?: string;
+  /** Các khoản giảm trừ doanh thu theo TT40/2021 */
+  deductions?: Deductions;
 };
 
 export type CorrectionResponse = {

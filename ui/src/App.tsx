@@ -20,6 +20,7 @@ import Audit from './pages/user/Audit';
 import MonthlyReport from './pages/user/MonthlyReport';
 import YearEnd from './pages/user/YearEnd';
 import Admin from './pages/admin/Admin';
+import Documents from './pages/Documents';
 import type { AuthUser } from './api/types';
 
 const AUTH_USER_KEY = 'scaify.auth.user';
@@ -28,6 +29,7 @@ const USER_PAGE_IDS = new Set([
   'home',
   'shops',
   'upload',
+  'documents',
   'history',
   'compliance',
   'reports',
@@ -40,6 +42,7 @@ const PAGE_ID_TO_SLUG: Record<string, string> = {
   home: 'Home',
   shops: 'Shops',
   upload: 'Upload',
+  documents: 'Documents',
   history: 'History',
   compliance: 'Compliance',
   reports: 'Reports',
@@ -138,11 +141,19 @@ export default function App() {
   const renderDashboardContent = () => {
     switch (displayedPage) {
       case 'home':
-        return <Home onNavigate={handleDashboardNavigate} currentUser={currentUser} />;
+        return (
+          <Home
+            onNavigate={handleDashboardNavigate}
+            currentUser={currentUser}
+            onShowWelcome={() => setShowWelcomeModal(true)}
+          />
+        );
       case 'shops':
         return <Shops currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'upload':
         return <Upload currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
+      case 'documents':
+        return <Documents currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'history':
         return <History currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'compliance':
@@ -152,7 +163,7 @@ export default function App() {
       case 'audit':
         return <Audit currentUser={currentUser} />;
       case 'yearend':
-        return <YearEnd currentUser={currentUser} />;
+        return <YearEnd currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
       case 'adminHome':
         return <Admin key="adminHome" currentUser={currentUser} section="dashboard" />;
       case 'adminUsers':

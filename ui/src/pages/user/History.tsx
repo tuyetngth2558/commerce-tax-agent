@@ -27,7 +27,7 @@ function sessionTypeLabel(action?: string | null): string | null {
   if (!a) return null;
   if (a.includes('upload')) return 'upload';
   if (a.includes('extract') || a.includes('ocr')) return 'extract';
-  if (a.includes('tax')) return 'tax preview';
+  if (a.includes('tax')) return 'review';
   if (a.includes('correction') || a.includes('edit') || a.includes('recalc')) return 'correction';
   if (a.includes('report')) return 'report';
   return null;
@@ -142,6 +142,44 @@ function extractMismatchFlag(obj: Record<string, unknown>): boolean | null {
   return null;
 }
 
+function uploadKindLabel(raw: unknown): string | null {
+  if (raw === 'sales_csv') return 'CSV doanh thu';
+  if (raw === 'evidence') return 'Chứng cứ';
+  if (raw === 'bundle') return 'Gói đối soát';
+  return typeof raw === 'string' && raw.trim() ? raw : null;
+}
+
+function uploadContextFromLogs(logs: AuditLogSummary[]): {
+  periodLabel: string | null;
+  sessionKindLabel: string | null;
+} {
+  const sorted = logs
+    .slice()
+    .sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime());
+
+  for (const l of sorted) {
+    const nv = recordValue(l.new_value);
+    const uctx = recordValue(nv.upload_context);
+    if (Object.keys(uctx).length === 0) continue;
+
+    const pm = uctx.period_month;
+    const py = uctx.period_year;
+    let periodLabel: string | null = null;
+    if (typeof pm === 'number' && typeof py === 'number' && pm >= 1 && pm <= 12) {
+      periodLabel = `${String(pm).padStart(2, '0')}/${py}`;
+    } else if (typeof py === 'number') {
+      periodLabel = String(py);
+    }
+
+    const sessionKindLabel = uploadKindLabel(uctx.upload_kind);
+
+    if (periodLabel || sessionKindLabel) {
+      return { periodLabel, sessionKindLabel };
+    }
+  }
+  return { periodLabel: null, sessionKindLabel: null };
+}
+
 type SessionRow = {
   jobId: string;
   storeId: string | null;
@@ -152,6 +190,8 @@ type SessionRow = {
   mismatch: boolean | null;
   payableTax: number | null;
   sourceLogForFile: AuditLogSummary | null;
+  periodLabel: string | null;
+  sessionKindLabel: string | null;
 };
 
 export default function History({ currentUser, onNavigate }: HistoryProps) {
@@ -180,7 +220,7 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
   const viewFile = (doc: AuditLogSummary) => {
     const kind = fileKindForLog(doc);
     if (!kind) {
-      setError('Phiên này chưa có file CSV/PDF/ảnh để xem.');
+      setError('Phiên này chưa có file dữ liệu / chứng cứ để xem.');
       return;
     }
     window.open(auditLogFileUrl(doc.id, kind, currentUser?.id), '_blank', 'noopener,noreferrer');
@@ -235,6 +275,8 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
       const sourceLogForFile =
         relatedLogs.find((l) => fileKindForLog(l) != null) ?? null;
 
+      const ctx = uploadContextFromLogs(relatedLogs);
+
       rows.push({
         jobId: jid,
         storeId,
@@ -245,6 +287,8 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
         mismatch: extractMismatchFlag(summaryObj),
         payableTax: extractPayableTax(summaryObj),
         sourceLogForFile,
+        periodLabel: ctx.periodLabel,
+        sessionKindLabel: ctx.sessionKindLabel,
       });
     }
 
@@ -271,7 +315,8 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
               Lịch sử phiên xử lý
             </h1>
             <p className="text-sm leading-relaxed text-outline">
-              Mỗi dòng là một job (phiên xử lý). Có thể lọc theo <span className="font-mono">store_id</span> hoặc <span className="font-mono">filter=pending</span>.
+              Mỗi dòng là một phiên xử lý. Kỳ báo cáo và loại phiên lấy từ metadata upload (khi có). Lọc theo{' '}
+              <span className="font-mono">store_id</span> hoặc <span className="font-mono">filter=pending</span>.
             </p>
           </div>
 
@@ -303,15 +348,17 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
         ) : sessionRows.length === 0 ? (
           <p className="p-8 text-center text-outline">Chưa có phiên nào. Vào Tải dữ liệu để gửi file.</p>
         ) : (
-          <Table bare className="min-w-[920px]">
+          <Table bare className="min-w-[1040px]">
             <TableHead>
               <TableRow className="border-b border-outline-variant bg-surface/50 hover:bg-surface/50">
                 <TableHeaderCell>Job ID</TableHeaderCell>
                 <TableHeaderCell>Shop</TableHeaderCell>
-                <TableHeaderCell>Trạng thái</TableHeaderCell>
+                <TableHeaderCell>Kỳ báo cáo</TableHeaderCell>
+                <TableHeaderCell>Loại phiên</TableHeaderCell>
+                <TableHeaderCell>Trạng thái hồ sơ</TableHeaderCell>
                 <TableHeaderCell className="text-right">Alerts</TableHeaderCell>
                 <TableHeaderCell className="text-right">Mismatch</TableHeaderCell>
-                <TableHeaderCell className="text-right">Thuế (tạm tính)</TableHeaderCell>
+                <TableHeaderCell className="text-right">Giá trị tham khảo</TableHeaderCell>
                 <TableHeaderCell>Cập nhật</TableHeaderCell>
                 <TableHeaderCell className="text-right">Thao tác</TableHeaderCell>
               </TableRow>
@@ -324,6 +371,12 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
                   </TableCell>
                   <TableCell className="max-w-[220px] truncate text-xs font-semibold text-on-surface">
                     {row.storeLabel}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono text-xs text-outline">
+                    {row.periodLabel ?? '—'}
+                  </TableCell>
+                  <TableCell className="max-w-[140px] text-xs text-outline">
+                    {row.sessionKindLabel ?? '—'}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={row.status} />
@@ -395,7 +448,7 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
             Gợi ý
           </h4>
           <p className="mb-3 max-w-2xl text-xs leading-relaxed text-outline sm:text-sm">
-            Sau mỗi lần tải lên thành công, mở Điểm Tuân thủ hoặc Báo cáo Tháng để xem thuế và cảnh báo từ phiên mới nhất.
+            Sau mỗi lần tải lên thành công, mở Sức khỏe hồ sơ hoặc Báo cáo Tháng để xem trạng thái từ phiên mới nhất.
           </p>
           <button
             type="button"

@@ -131,6 +131,10 @@ def _run_pipeline(
     user_id: str,
     store_id: str,
     store: dict[str, Any],
+    period_month: Optional[int] = None,
+    period_year: Optional[int] = None,
+    upload_kind: Optional[str] = None,
+    evidence_category: Optional[str] = None,
 ) -> None:
     """Chay trong background thread sau khi upload."""
     from ...io_encoding import ensure_stdio_utf8
@@ -160,6 +164,10 @@ def _run_pipeline(
             csv_url=csv_url,
             invoice_url=invoice_url,
             invoice_path=invoice_path,
+            period_month_override=period_month,
+            period_year_override=period_year,
+            upload_kind=upload_kind,
+            evidence_category=evidence_category,
         )
         update_session(job_id, status="done", result=result, db_inserted=inserted)
         logger.info("[Upload] Pipeline hoan tat - job_id=%s", job_id)
@@ -176,6 +184,16 @@ async def upload_files(
     invoice_file: Optional[UploadFile] = File(None, description="Hoa don / chung tu PDF hoac anh"),
     user_id: Optional[str] = Form(None, description="Nguoi dung dang upload"),
     store_id: Optional[str] = Form(None, description="Cua hang duoc chon de gan voi upload"),
+    period_month: Optional[int] = Form(None, description="Thang bao cao 1-12 (nguoi dung chon)"),
+    period_year: Optional[int] = Form(None, description="Nam bao cao"),
+    upload_kind: Optional[str] = Form(
+        None,
+        description="sales_csv | evidence | bundle — loai phien upload",
+    ),
+    evidence_category: Optional[str] = Form(
+        None,
+        description="Loai chung tu do nguoi dung chon (tieng Viet, khi co file chung cu)",
+    ),
 ):
     """
     Upload mot file dau vao va khoi dong pipeline.
@@ -262,7 +280,19 @@ async def upload_files(
             "has_invoice": bool(invoice_path),
         },
     )
-    background_tasks.add_task(_run_pipeline, job_id, csv_path, invoice_path, user_id, store_id, store)
+    background_tasks.add_task(
+        _run_pipeline,
+        job_id,
+        csv_path,
+        invoice_path,
+        user_id,
+        store_id,
+        store,
+        period_month,
+        period_year,
+        upload_kind,
+        evidence_category,
+    )
 
     return UploadResponse(
         job_id=job_id,

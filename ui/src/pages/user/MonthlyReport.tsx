@@ -173,7 +173,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             Hồ sơ tháng - tổng hợp đối soát
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-outline">
-            Tổng hợp theo kỳ để rà soát trước kê khai: doanh thu, cảnh báo và trạng thái đối soát.
+            Tổng hợp số liệu từ các kỳ để rà soát trước kê khai: doanh thu, cảnh báo và trạng thái hồ sơ.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -245,22 +245,22 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
           <div className="mb-2 flex justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-outline">
-              Thuế preview (tham khảo)
+              Thuế ước tính (tham khảo)
             </span>
             <FileText className="size-5 text-secondary" />
           </div>
           <p className="font-display text-2xl font-bold tracking-tight text-primary">
             {formatVnd(totalTax)}
           </p>
-          <p className="mt-3 flex items-center gap-1 text-xs text-outline">
-            <History className="size-3.5" />
-            Không thay thế số kê khai
-          </p>
+            <p className="mt-3 flex items-center gap-1 text-xs text-outline">
+              <History className="size-3.5" />
+              Không thay thế số kê khai chính thức
+            </p>
         </div>
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
           <div className="mb-2 flex justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-outline">
-              Theo dõi ngưỡng
+              Theo dõi ngưỡng tham khảo
             </span>
             <FileText className="size-5 text-sky-800" />
           </div>
@@ -269,7 +269,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
           </p>
           <p className="mt-3 flex items-center gap-1 text-xs text-outline">
             <CheckCircle2 className="size-3.5 text-emerald-600" />
-            So với ngưỡng nội bộ
+            So với ngưỡng tham khảo
           </p>
         </div>
       </section>
@@ -282,7 +282,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng doanh thu
                 </h2>
-                <p className="text-sm text-outline">Doanh thu theo từng tháng (tổng các shop)</p>
+            <p className="text-sm text-outline">Doanh thu theo từng tháng từ dữ liệu đã đối soát</p>
               </div>
             </div>
             <TrendChart
@@ -334,8 +334,8 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <strong>Cần kiểm tra:</strong>{' '}
                 {hasTax
                   ? alertCount > 0
-                    ? 'Đối soát doanh thu CSV với chứng từ khấu trừ, và kiểm tra số thuế đã khấu trừ đang dùng để bù trừ.'
-                    : 'Chưa thấy cảnh báo lớn; vẫn nên rà soát nhanh chứng từ và kỳ dữ liệu.'
+                    ? 'Đối soát dữ liệu bán hàng với chứng cứ giao dịch, và kiểm tra các số đang dùng trong tính toán.'
+                    : 'Chưa thấy cảnh báo lớn; vẫn nên rà soát nhanh dữ liệu và kỳ hiện tại.'
                   : '—'}
               </li>
               <li>
@@ -343,7 +343,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 {hasTax
                   ? alertCount > 0
                     ? 'Mở Upload để xác nhận dữ liệu/chỉnh số, sau đó tải lại hồ sơ tháng.'
-                    : 'Tiếp tục gom thêm kỳ mới hoặc tải chứng từ nếu thiếu.'
+                    : 'Tiếp tục gom thêm kỳ mới hoặc tải chứng cứ nếu thiếu.'
                   : '—'}
               </li>
             </ul>
@@ -369,7 +369,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               </div>
             </div>
             <p className="text-sm text-outline">
-              Tỷ lệ theo dõi so với ngưỡng nội bộ (tham chiếu pháp lý trong luồng tính thuế).
+              Tỷ lệ theo dõi so với ngưỡng tham khảo trong luồng kiểm soát.
             </p>
           </div>
 
@@ -381,7 +381,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 className="flex w-full items-center justify-center gap-3 rounded-xl bg-primary-container py-4 text-sm font-display font-bold text-white shadow-lg shadow-primary/15 transition-all hover:opacity-90 active:scale-[0.98]"
               >
                 <FileText className="size-5" />
-                Tải CSV báo cáo
+                Tải báo cáo tháng
               </a>
             )}
           </div>

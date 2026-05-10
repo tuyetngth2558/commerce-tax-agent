@@ -9,7 +9,7 @@ export default function Logo({ className = 'h-10 w-auto max-w-[200px]' }: LogoPr
   return (
     <img
       src={scaifyLogo}
-      alt="Scaify — Trợ lý thuế AI"
+      alt="Scaify — Đối soát & Kiểm soát thuế TMĐT"
       className={`object-contain object-center ${className}`}
       width={280}
       height={120}

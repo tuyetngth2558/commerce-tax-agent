@@ -15,16 +15,20 @@ from ..agentState import AgentState
 logger = logging.getLogger(__name__)
 
 _CSV_OUTPUT_FIELDS = (
-    "seller_id",
-    "period",
-    "industry",
-    "platform_name",
-    "revenue_raw",
-    "platform_fees",
-    "refunds",
+    "date",           # ngày giao dịch (YYYY-MM-DD)
+    "revenue",        # doanh thu
+    "platform",       # nguồn: Facebook, Zalo, Website...
+    "customer",       # tên khách (optional)
+    "description",    # mô tả (optional)
+    "order_id",       # mã đơn (optional)
+    "period",         # kỳ (YYYY-MM)
+    "industry",       # ngành hàng
 )
 
-_CSV_NUMERIC_FIELDS = {"revenue_raw", "platform_fees", "refunds"}
+_CSV_NUMERIC_FIELDS = {"revenue"}
+
+# Các tên cột doanh thu có thể có trong CSV người dùng tự ghi chép
+_REVENUE_COLUMN_ALIASES = {"revenue", "revenue_raw", "doanh_thu", "doanh thu", "amount", "total", "sales", "doanhso", "doanh_so"}
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -66,13 +70,34 @@ def _read_csv_node(state: CSVAgentState) -> dict:
     return {"raw_csv": raw, "filename": path.name}
 
 
+def _normalize_header_key(key: str | None) -> str:
+    """Chuẩn hóa tên cột: BOM, khoảng trắng, so khớp không phân biệt hoa thường."""
+    if key is None:
+        return ""
+    return str(key).strip().lstrip("\ufeff").lower()
+
+
 def _parse_node(state: CSVAgentState) -> dict:
     """Node 2 — Parse CSV thành headers + rows."""
     raw = state.get("raw_csv") or ""
     try:
-        reader  = csv.DictReader(io.StringIO(raw.strip()))
-        rows    = [dict(r) for r in reader]
-        headers = list(reader.fieldnames or [])
+        reader = csv.DictReader(io.StringIO(raw.strip()))
+        raw_rows = [dict(r) for r in reader]
+        raw_headers = list(reader.fieldnames or [])
+        headers = [_normalize_header_key(h) for h in raw_headers]
+        rows: list[dict] = []
+        for r in raw_rows:
+            row_out: dict[str, object] = {}
+            for k, v in r.items():
+                if k is None:
+                    continue
+                nk = _normalize_header_key(k)
+                if not nk:
+                    continue
+                if isinstance(v, str):
+                    v = v.strip()
+                row_out[nk] = v
+            rows.append(row_out)
     except Exception as exc:
         return {"errors": [f"Lỗi parse CSV: {exc}"]}
 
@@ -84,20 +109,31 @@ def _parse_node(state: CSVAgentState) -> dict:
 
 
 def _summarize_node(state: CSVAgentState) -> dict:
-    """Node 3 — Chỉ tính summary cho 3 cột số chuẩn schema."""
+    """Node 3 — Tính summary cho các cột số, hỗ trợ alias revenue."""
     rows    = state.get("rows")    or []
 
     summary: dict[str, dict] = {}
     for col in _CSV_NUMERIC_FIELDS:
         values: list[float] = []
+        headers = state.get("headers") or []
+        # Ưu tiên field chính; fallback alias
+        actual_col = col if col in headers else None
+        if actual_col is None:
+            for alias in _REVENUE_COLUMN_ALIASES:
+                if alias in headers:
+                    actual_col = alias
+                    break
+        if actual_col is None:
+            continue
         for row in rows:
             try:
-                values.append(float(str(row.get(col, "")).replace(",", "").strip()))
+                values.append(float(str(row.get(actual_col, "")).replace(",", "").strip()))
             except ValueError:
                 pass
         if not values:
             continue
         total = sum(values)
+        # Lưu dưới key "revenue" để aggregate_node đọc được
         summary[col] = {
             "count": len(values),
             "sum":   _as_num(total),
@@ -138,14 +174,23 @@ def _normalize_csv_row(row: dict) -> dict:
     """
     Chuẩn hóa mỗi dòng CSV theo field.md (CSV doanh thu).
     Field thiếu/blank sẽ trả về 'N/A'.
+    Hỗ trợ alias: revenue_raw → revenue, amount → revenue, v.v.
     """
     out: dict = {}
     for field in _CSV_OUTPUT_FIELDS:
+        # Ưu tiên field chính; fallback sang các alias
         raw = row.get(field)
+        if field in _CSV_NUMERIC_FIELDS:
+            # Nếu field chính không có, thử alias
+            if raw is None or str(raw).strip() == "":
+                for alias in _REVENUE_COLUMN_ALIASES:
+                    if alias != field:
+                        raw = row.get(alias)
+                        if raw is not None and str(raw).strip() != "":
+                            break
         if raw is None or str(raw).strip() == "":
             out[field] = "N/A"
             continue
-
         if field in _CSV_NUMERIC_FIELDS:
             parsed = _to_number(raw)
             out[field] = parsed if parsed is not None else "N/A"

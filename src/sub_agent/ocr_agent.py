@@ -39,30 +39,21 @@ _MIME: dict[str, str] = {
 _MAX_PDF_PAGES = 4
 
 _PDF_OUTPUT_FIELDS = (
-    "doc_type",
+    "document_category",
+    "document_type",
     "source_file",
     "ocr_debug_file",
     "page_count",
-    "document_type",
-    "form_no",
-    "symbol",
-    "document_no",
-    "issue_date",
-    "withholding_org_name",
-    "withholding_org_tax_code",
-    "withholding_org_address",
-    "withholding_org_phone",
+    "amount",
+    "revenue",
+    "transaction_date",
+    "counterparty",
+    "order_id",
     "seller_name",
     "seller_tax_code",
-    "nationality",
-    "contact",
-    "id_no",
-    "issue_place",
-    "tax_breakdown",
-    "revenue",
-    "vat_tax",
-    "pit_tax",
-    "total_tax",
+    "items",
+    "confidence",
+    "needs_review",
     "warnings",
     "is_valid",
 )
@@ -76,44 +67,37 @@ _VLM_SYSTEM = (
 )
 
 _VLM_PROMPT = """\
-Trích xuất toàn bộ thông tin từ hóa đơn / chứng từ và trả về JSON theo đúng cấu trúc sau:
+Phân tích ảnh/PDF và xác định loại chứng từ, sau đó trích xuất thông tin phù hợp.
 
+Các loại chứng từ hỗ trợ:
+1. HÓA ĐƠN BÁN HÀNG (sales_invoice): hóa đơn bán hàng thông thường, phiếu thu
+2. CHỨNG TỪ HOÀN TRẢ (return_document): biên bản trả hàng, phiếu hoàn tiền
+3. CHỨNG TỪ CHIẾT KHẤU (deduction_document): biên bản chiết khấu thương mại
+4. SCREENSHOT GIAO DỊCH (transaction_screenshot): ảnh chụp giao dịch chuyển khoản
+
+Trả về JSON theo cấu trúc:
 {
-  "vendor":           "tên tổ chức phát hành hóa đơn",
-  "vendor_tax_code":  "mã số thuế tổ chức phát hành",
-  "vendor_address":   "địa chỉ tổ chức phát hành",
-  "invoice_number":   "số hóa đơn",
-  "invoice_symbol":   "ký hiệu hóa đơn",
-  "date":             "ngày phát hành dạng YYYY-MM-DD",
-  "seller_name":      "tên người bán / hộ kinh doanh",
-  "seller_tax_code":  "mã số thuế người bán",
-  "buyer_name":       "tên người mua",
-  "buyer_tax_code":   "mã số thuế người mua",
+  "document_category": "sales_invoice | return_document | deduction_document | transaction_screenshot",
+  "document_type": "tên loại chứng từ bằng tiếng Việt",
+  "amount": <tổng tiền VND, số nguyên>,
+  "revenue": <doanh thu VND, số nguyên — thường bằng amount nếu không có thuế>,
+  "transaction_date": "YYYY-MM-DD",
+  "counterparty": "tên khách hàng / đối tác (nếu có)",
+  "order_id": "mã đơn hàng (nếu có)",
+  "seller_name": "tên người bán / hộ kinh doanh",
+  "seller_tax_code": "mã số thuế (nếu có)",
   "items": [
-    {
-      "description": "tên hàng hóa / dịch vụ",
-      "quantity":    <số lượng dạng số>,
-      "unit":        "đơn vị tính",
-      "unit_price":  <đơn giá VND dạng số nguyên>,
-      "amount":      <thành tiền VND dạng số nguyên>
-    }
+    {"description": "tên hàng hóa", "quantity": <số lượng>, "unit_price": <đơn giá>, "amount": <thành tiền>}
   ],
-  "subtotal":    <tổng trước thuế VND dạng số nguyên>,
-  "vat_rate":    <thuế suất GTGT dạng số thập phân, vd 0.10>,
-  "vat_amount":  <CHỈ tiền thuế GTGT/VAT: nhãn "Thuế GTGT", "VAT", "Tiền thuế GTGT" — KHÔNG ghi số thuế TNCN vào đây>,
-  "pit_amount":  <CHỈ tiền thuế TNCN/khấu trừ TNC: nhãn "Thuế TNCN", "TNC", "Thuế thu nhập cá nhân", "Thu nhập cá nhân từ TMĐT" — KHÔNG ghi số thuế GTGT vào đây>,
-  "total_tax":   <tổng thuế GTGT+TNCN đã khấu trừ trên chứng từ (VND, số nguyên) — thường bằng vat_amount+pit_amount>,
-  "total":       <chỉ dùng cho hóa đơn bán hàng: tổng thanh toán; trên mẫu 01/CTKT-TMĐT hoặc chứng từ khấu trừ TMĐT thì để null hoặc bằng total_tax — KHÔNG nhầm tổng thuế khấu trừ với doanh thu>,
-  "revenue":     <tùy chọn, bằng subtotal nếu là chứng từ khấu trừ: doanh thu chịu thuế / doanh thu báo cáo trên CT>,
-  "industry_rows": [ { "industry_group": "...", "revenue": 0, "gtgt": 0, "tncn": 0, "total": 0 } ],
-  "currency":    "VND"
+  "confidence": <0.0-1.0>,
+  "needs_review": <true/false>
 }
 
 Quy tắc:
-- Mọi số tiền phải là số nguyên (bỏ dấu phẩy, bỏ chữ "VND").
-- Với chứng từ khấu trừ thuế TMĐT (vd. 01/CTKT-TMĐT): subtotal/revenue = doanh thu báo cáo trên chứng từ; total_tax = tổng thuế đã khấu trừ; không điền số thuế vào trường total như thể đó là doanh thu.
-- Trên chứng từ khấu trừ TMĐT, thường có HAI dòng thuế riêng: GTGT và TNCN — phải gán đúng trường JSON, không đảo vat_amount với pit_amount.
-- Trường nào không có trong tài liệu thì để null.
+- Mọi số tiền phải là số nguyên VND (bỏ dấu phẩy, bỏ chữ "VND")
+- Nếu không xác định được loại chứng từ, để document_category = "unknown"
+- Nếu ảnh mờ, thiếu thông tin, set confidence thấp và needs_review = true
+- Trường nào không có trong tài liệu thì để null
 - Trả về JSON thuần, KHÔNG dùng code fence, KHÔNG giải thích.\
 """
 
@@ -293,8 +277,9 @@ def _parse_json_node(state: OCRAgentState) -> dict:
     try:
         extracted = json.loads(text)
         logger.info(
-            "[OCRAgent] Parse JSON — vendor: %s | date: %s",
-            extracted.get("vendor"), extracted.get("date"),
+            "[OCRAgent] Parse JSON — seller_name: %s | transaction_date: %s",
+            extracted.get("seller_name"),
+            extracted.get("transaction_date") or extracted.get("date"),
         )
         return {"extracted": extracted}
     except json.JSONDecodeError as exc:
@@ -316,10 +301,16 @@ def _build_result_node(state: OCRAgentState) -> dict:
         "warnings": data.get("warnings", []),
     }
 
+    d = result["data"]
+    rev = d.get("revenue")
+    try:
+        rev_n = float(rev) if rev is not None else 0.0
+    except (TypeError, ValueError):
+        rev_n = 0.0
     logger.info(
-        "[OCRAgent] build_result — vendor=%s | subtotal=%s VND | is_valid=%s",
-        result["data"]["vendor"],
-        f"{result['data']['subtotal']:,.0f}",
+        "[OCRAgent] build_result — seller_name=%s | revenue=%s VND | is_valid=%s",
+        d.get("seller_name") or d.get("counterparty") or "N/A",
+        f"{rev_n:,.0f}",
         result["is_valid"],
     )
     return {"result": result}
@@ -368,84 +359,47 @@ def _maybe_unswap_vlm_gtgt_tncn(
 
 def _normalize_pdf_output(ext: dict, state: OCRAgentState, errors: list[str]) -> dict:
     """
-    Chuẩn hóa output OCR theo schema PDF trong field.md.
+    Chuẩn hóa output OCR theo schema mới cho nền tảng không có chức năng thanh toán.
     Field thiếu sẽ trả về 'N/A'.
-    Đồng thời giữ alias để aggregate_node/main.py đọc được.
     """
-    issue_date = _n_a(ext.get("issue_date") or ext.get("date"))
-    symbol = _n_a(ext.get("symbol") or ext.get("invoice_symbol"))
-    document_no = _n_a(ext.get("document_no") or ext.get("invoice_number"))
-    revenue = _as_num_or_na(ext.get("revenue") or ext.get("subtotal"))
-    raw_vat = _to_float(ext.get("vat_tax"))
-    if raw_vat is None:
-        raw_vat = _to_float(ext.get("vat_amount"))
-    raw_pit = _to_float(ext.get("pit_tax"))
-    if raw_pit is None:
-        raw_pit = _to_float(ext.get("pit_amount"))
-    raw_vat, raw_pit = _maybe_unswap_vlm_gtgt_tncn(raw_vat, raw_pit)
-    vat_tax = _as_num_or_na(raw_vat)
-    pit_tax = _as_num_or_na(raw_pit)
-    tt_from_ext = _to_float(ext.get("total_tax"))
-    if tt_from_ext is not None and tt_from_ext > 0:
-        combined_wh = float(tt_from_ext)
-    else:
-        combined_wh = (raw_vat or 0.0) + (raw_pit or 0.0)
-    total_tax = _as_num_or_na(combined_wh) if combined_wh > 0 else _as_num_or_na(ext.get("total_tax"))
-
-    industry_rows = ext.get("industry_rows") if isinstance(ext.get("industry_rows"), list) else []
     page_count = len(state.get("pages_b64") or [])
 
+    # Xác định loại chứng từ
+    doc_category = str(ext.get("document_category") or "unknown").lower()
+    doc_type = _n_a(ext.get("document_type"))
+
+    # Trích xuất các field chính
+    amount = _as_num_or_na(ext.get("amount"))
+    revenue = _as_num_or_na(ext.get("revenue") or ext.get("amount"))
+    transaction_date = _n_a(ext.get("transaction_date") or ext.get("date"))
+    counterparty = _n_a(ext.get("counterparty"))
+    order_id = _n_a(ext.get("order_id"))
+    seller_name = _n_a(ext.get("seller_name"))
+    seller_tax_code = _n_a(ext.get("seller_tax_code"))
+    confidence = _to_float(ext.get("confidence")) or 0.0
+    needs_review = bool(ext.get("needs_review", False))
+
+    items = ext.get("items") if isinstance(ext.get("items"), list) else []
+
     data = {
-        "doc_type": "tax_withholding_certificate",
+        # Schema mới
+        "document_category": doc_category,
+        "document_type": doc_type,
         "source_file": state.get("file_path") or "N/A",
         "ocr_debug_file": "N/A",
         "page_count": page_count if page_count > 0 else "N/A",
-        "document_type": _n_a(ext.get("document_type")),
-        "form_no": _n_a(ext.get("form_no")),
-        "symbol": symbol,
-        "document_no": document_no,
-        "issue_date": issue_date,
-        "withholding_org_name": _n_a(ext.get("withholding_org_name") or ext.get("vendor")),
-        "withholding_org_tax_code": _n_a(ext.get("withholding_org_tax_code") or ext.get("vendor_tax_code")),
-        "withholding_org_address": _n_a(ext.get("withholding_org_address") or ext.get("vendor_address")),
-        "withholding_org_phone": _n_a(ext.get("withholding_org_phone")),
-        "seller_name": _n_a(ext.get("seller_name")),
-        "seller_tax_code": _n_a(ext.get("seller_tax_code")),
-        "nationality": _n_a(ext.get("nationality")),
-        "contact": _n_a(ext.get("contact")),
-        "id_no": _n_a(ext.get("id_no")),
-        "issue_place": _n_a(ext.get("issue_place")),
-        "tax_breakdown": ext.get("tax_breakdown") if isinstance(ext.get("tax_breakdown"), dict) else "N/A",
-        "revenue": revenue,
-        "vat_tax": vat_tax,
-        "pit_tax": pit_tax,
-        "total_tax": total_tax,
-        # Schema TMĐT / 01-CTKT: đồng bộ với UI & đối soát
-        "revenue_reported": revenue,
-        "withheld_gtgt": vat_tax,
-        "withheld_tncn": pit_tax,
-        "withheld_total": total_tax,
-        "issuer_name": _n_a(ext.get("withholding_org_name") or ext.get("vendor")),
-        "issuer_tax_code": _n_a(ext.get("withholding_org_tax_code") or ext.get("vendor_tax_code")),
-        "taxpayer_name": _n_a(ext.get("seller_name")),
-        "taxpayer_tax_code": _n_a(ext.get("seller_tax_code")),
-        "industry_rows": industry_rows,
+        "amount": amount if amount != "N/A" else 0.0,
+        "revenue": revenue if revenue != "N/A" else 0.0,
+        "transaction_date": transaction_date,
+        "counterparty": counterparty,
+        "order_id": order_id,
+        "seller_name": seller_name,
+        "seller_tax_code": seller_tax_code,
+        "items": items,
+        "confidence": confidence,
+        "needs_review": needs_review,
         "warnings": errors if errors else [],
-        "is_valid": not errors and bool(ext),
-        # Aliases for main.py backward compatibility
-        "vendor": _n_a(ext.get("vendor") or ext.get("withholding_org_name")),
-        "vendor_tax_code": _n_a(ext.get("vendor_tax_code") or ext.get("withholding_org_tax_code")),
-        "vendor_address": _n_a(ext.get("vendor_address") or ext.get("withholding_org_address")),
-        "invoice_number": document_no,
-        "invoice_symbol": symbol,
-        "date": issue_date,
-        "items": ext.get("items") if isinstance(ext.get("items"), list) else [],
-        "subtotal": revenue if revenue != "N/A" else 0.0,
-        "vat_rate": _to_float(ext.get("vat_rate")) or 0.0,
-        "vat_amount": vat_tax if vat_tax != "N/A" else 0.0,
-        "pit_amount": pit_tax if pit_tax != "N/A" else 0.0,
-        "total": _as_num_or_na(ext.get("total")),
-        "currency": _n_a(ext.get("currency") or "VND"),
+        "is_valid": not errors and bool(ext) and doc_category != "unknown",
     }
 
     # Đảm bảo mọi field khai báo đều tồn tại
@@ -531,9 +485,11 @@ class OCRAgent:
         result = final.get("result") or {
             "source":   "image_ocr",
             "data": {
-                "vendor": "N/A", "invoice_number": "N/A", "date": "N/A",
-                "subtotal": 0.0, "vat_amount": 0.0, "pit_amount": 0.0,
-                "total_tax": 0.0, "total": 0.0, "currency": "VND", "items": [],
+                "document_category": "unknown", "document_type": "N/A",
+                "amount": 0.0, "revenue": 0.0, "transaction_date": "N/A",
+                "counterparty": "N/A", "order_id": "N/A",
+                "seller_name": "N/A", "seller_tax_code": "N/A",
+                "items": [], "confidence": 0.0, "needs_review": True,
             },
             "is_valid": False,
             "warnings": errors,
