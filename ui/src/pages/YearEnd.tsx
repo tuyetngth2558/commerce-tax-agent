@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   ClipboardCheck,
   Clock,
@@ -24,9 +25,10 @@ const glass =
 
 type YearEndProps = {
   currentUser?: AuthUser | null;
+  onNavigate?: (id: string, search?: string) => void;
 };
 
-export default function YearEnd({ currentUser }: YearEndProps) {
+export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
   const [summary, setSummary] = useState<YearEndSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -117,12 +119,12 @@ export default function YearEnd({ currentUser }: YearEndProps) {
         <div className={`${glass} flex flex-col justify-between p-5 sm:p-6`}>
           <div>
             <p className="mb-1 text-[11px] font-bold uppercase tracking-widest text-secondary">
-              Thuế đã khấu trừ
+              Giá trị đã ghi nhận
             </p>
             <p className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
               {formatVnd(summary?.deducted_tax_amount ?? 0)}
             </p>
-            <p className="mt-2 text-xs text-outline">Tổng thuế đã được khấu trừ</p>
+            <p className="mt-2 text-xs text-outline">Tổng giá trị đã ghi nhận trong hồ sơ</p>
           </div>
           <div className="mt-4 flex justify-end">
             <div className="rounded-lg bg-sky-100 p-3 text-sky-800">
@@ -145,6 +147,15 @@ export default function YearEnd({ currentUser }: YearEndProps) {
               <Check className="size-3.5 shrink-0" />
               {readiness}% sẵn sàng kiểm toán
             </p>
+            <button
+              type="button"
+              onClick={() => onNavigate?.('documents')}
+              disabled={!onNavigate}
+              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-bold text-emerald-900 transition-colors hover:border-emerald-400 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Hồ sơ / Chứng từ
+              <ArrowRight className="size-3.5 shrink-0" />
+            </button>
           </div>
           <div className="mt-4 flex justify-end">
             <div className="rounded-lg bg-emerald-100 p-3 text-emerald-800">
@@ -305,7 +316,8 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                 className="justify-center gap-2"
                 disabled={!latestDocument?.pdf_url}
                 onClick={() => {
-                  if (latestDocument?.pdf_url) window.open(latestDocument.pdf_url, '_blank', 'noopener,noreferrer');
+                  const url = latestDocument?.pdf_url;
+                  if (typeof url === 'string' && url) window.open(url, '_blank', 'noopener,noreferrer');
                 }}
                 title={!latestDocument?.pdf_url ? 'Chưa có bộ hồ sơ/PDF để xuất' : undefined}
               >
@@ -339,7 +351,7 @@ export default function YearEnd({ currentUser }: YearEndProps) {
                   Số CT: {latestDocumentName}
                 </p>
                 <p className="text-[10px] text-outline">
-                  {latestDocument?.pdf_url ? 'Có file chứng từ/PDF đính kèm' : latestDocument ? 'Đã ghi nhận chứng từ' : 'Chưa có chứng từ gần đây'}
+                  {latestDocument?.pdf_url ? 'Có file đính kèm trong hồ sơ' : latestDocument ? 'Đã ghi nhận chứng cứ' : 'Chưa có file gần đây'}
                 </p>
               </div>
             </div>

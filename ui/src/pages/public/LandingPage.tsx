@@ -93,7 +93,7 @@ function DashboardMock() {
                 <p className="font-display text-[10px] font-bold uppercase tracking-wider text-secondary">
                   Lệch dữ liệu
                 </p>
-                <p className="mt-1 text-[10px] text-outline">CSV sàn vs Chứng từ</p>
+                <p className="mt-1 text-[10px] text-outline">Dữ liệu bán hàng vs Chứng cứ</p>
                 <p className="mt-2 font-display text-2xl font-black tabular-nums tracking-tight text-red-600">
                   2 Cảnh báo
                 </p>
@@ -108,7 +108,7 @@ function DashboardMock() {
                     Phát hiện bất thường
                   </p>
                   <p className="mt-1 text-[10px] leading-relaxed text-outline">
-                    Phí nền tảng tháng này cao hơn 15% so với mức trung bình. Cần tải lại chứng từ hoàn đơn để tính toán lại.
+                    Dữ liệu tháng này đang lệch giữa nguồn bán hàng và chứng cứ giao dịch. Cần tải lại file liên quan để tính toán lại.
                   </p>
                 </div>
               </div>
@@ -181,8 +181,8 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0 }}
               className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 font-display text-xs font-bold uppercase tracking-[0.16em] backdrop-blur-sm"
             >
-              <Sparkles className="size-4 text-amber-200" />
-              Compliance Copilot & Data Room
+               <Sparkles className="size-4 text-amber-200" />
+               Đối soát dữ liệu đa nguồn
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
@@ -191,9 +191,10 @@ export default function LandingPage() {
               className="font-display text-4xl font-black leading-[1.2] tracking-tight md:text-5xl lg:text-[3.5rem] xl:text-6xl flex flex-col"
             >
               <span>Scaify</span>
-              <span>Đối soát tự động</span>
+              Đối soát thông minh
+        
               <span className="bg-gradient-to-r from-amber-200 to-amber-400 bg-clip-text text-transparent">
-                Thuế rõ từng đồng
+              Quyết toán nhẹ tênh
               </span>
             </motion.h1>
             <motion.div
@@ -202,14 +203,15 @@ export default function LandingPage() {
               transition={{ delay: 0.1 }}
               className="mt-8 max-w-xl"
             >
-              <p className="text-lg font-medium text-white/90 mb-4">Nền tảng giúp shop TMĐT:</p>
+              <p className="text-lg font-medium text-white/90 mb-4">Scaify giúp shop TMĐT:</p>
               <ul className="space-y-3">
                 {[
-                  'Upload dữ liệu từ sàn',
-                  'Đối soát chứng từ',
-                  'Phát hiện lệch dữ liệu',
-                  'Theo dõi trạng thái tuân thủ',
-                  'Sửa dữ liệu và tính lại ngay'
+                  'Gom dữ liệu từ nhiều nguồn (CSV, ảnh, PDF)',
+                  'Đối soát chứng cứ giao dịch với doanh thu',
+                  'Phát hiện lệch và thiếu dữ liệu theo kỳ',
+                  'Theo dõi trạng thái hồ sơ theo tháng và theo kỳ',
+                  'Sửa dữ liệu và kiểm tra nhanh trước khi kê khai',
+                  'Chuẩn bị hồ sơ để tự khai hoặc bàn giao',
                 ].map((item, idx) => (
                   <li key={idx} className="flex items-center gap-3 text-white/80">
                     <CheckCircle2 className="size-5 text-emerald-400 shrink-0" />
@@ -253,8 +255,8 @@ export default function LandingPage() {
                 <h3 className="font-display text-xl font-bold mb-4 text-primary">Người bán TMĐT thường phải xử lý nhiều nguồn dữ liệu cùng lúc:</h3>
                 <ul className="space-y-4">
                   {[
-                    { icon: FileSpreadsheet, text: 'CSV từ sàn (Shopee, TikTok, Lazada...)' },
-                    { icon: Upload, text: 'Ảnh / PDF chứng từ chi phí' },
+                    { icon: FileSpreadsheet, text: 'CSV/Excel từ website, Facebook, Zalo hoặc sàn nhỏ' },
+                    { icon: Upload, text: 'Ảnh / PDF chứng cứ giao dịch' },
                     { icon: FileText, text: 'File báo cáo rời rạc từ các bộ phận' },
                     { icon: Clock, text: 'Lịch sử chỉnh sửa không được lưu lại' }
                   ].map((item, idx) => (
@@ -288,7 +290,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 3. Scaify giải quyết gì & 8. Định vị sản phẩm */}
+      {/* 3. Scaify giải quyết gì & Định vị sản phẩm */}
       <section className="py-20 sm:py-28 bg-[#f7f6fb] border-b border-outline-variant/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-4xl mx-auto">
@@ -297,16 +299,16 @@ export default function LandingPage() {
               Một nơi để hiểu toàn bộ dữ liệu <br className="hidden md:block"/> tài chính của shop
             </h2>
             <p className="mt-6 text-xl text-outline leading-relaxed">
-              Scaify không chỉ tính thuế. Scaify là <strong className="text-primary">Compliance Copilot</strong> & <strong className="text-primary">Data Room</strong> cho shop TMĐT.
+              Scaify là lớp <strong className="text-primary">Đối soát & Kiểm soát thuế</strong> cho shop TMĐT - giúp dữ liệu sạch trước khi kê khai
             </p>
           </div>
           
           <div className="mt-16 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { title: 'Lưu trữ & Chuẩn bị', desc: 'Dữ liệu được lưu lại và chuẩn bị thành hồ sơ sẵn sàng cho cuối năm.' },
-              { title: 'Đối soát', desc: 'Đối soát tự động CSV với chứng từ để tìm ra khác biệt.' },
-              { title: 'Giải thích', desc: 'Cảnh báo dữ liệu bất thường và giải thích vì sao bị cảnh báo.' },
-              { title: 'Sửa đổi linh hoạt', desc: 'Cho phép người dùng sửa dữ liệu sai và tính lại thuế ngay lập tức.' }
+              { title: 'Thu thập dữ liệu', desc: 'Thu thập dữ liệu từ nhiều nguồn và chuẩn bị thành hồ sơ sẵn sàng cho cuối năm.' },
+              { title: 'Đối soát tự động', desc: 'Đối soát dữ liệu bán hàng với chứng cứ giao dịch để tìm ra khác biệt.' },
+              { title: 'Cảnh báo sớm', desc: 'Cảnh báo dữ liệu bất thường sớm và giải thích vì sao bị cảnh báo.' },
+              { title: 'Chuẩn bị hồ sơ', desc: 'Cho phép người dùng sửa dữ liệu sai, tính lại ngay và chuẩn bị hồ sơ sẵn sàng cho kỳ kê khai.' }
             ].map((feature, i) => (
               <div key={i} className="bg-white rounded-2xl p-6 shadow-sm border border-outline-variant/40 hover:border-primary/30 transition-colors">
                 <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black font-display mb-4">
@@ -330,13 +332,13 @@ export default function LandingPage() {
           </div>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {[
-              { title: '1. Upload dữ liệu', desc: 'Upload CSV settlement và ảnh / PDF chứng từ trong một luồng.', icon: Upload },
-              { title: '2. Đối soát tự động', desc: 'Hệ thống so sánh dữ liệu giữa CSV và chứng từ để phát hiện lệch.', icon: CheckSquare },
-              { title: '3. Tax preview', desc: 'Hiển thị doanh thu thuần, doanh thu quy đổi năm, GTGT, TNCN preview và phần đã khấu trừ tại nguồn.', icon: PieChart },
+              { title: '1. Upload dữ liệu', desc: 'Upload dữ liệu bán hàng và chứng cứ giao dịch trong một luồng.', icon: Upload },
+              { title: '2. Đối soát tự động', desc: 'Hệ thống so sánh dữ liệu giữa nguồn bán hàng và chứng cứ để phát hiện lệch.', icon: CheckSquare },
+              { title: '3. Thuế tham khảo', desc: 'Hiển thị doanh thu thuần, doanh thu quy đổi năm, GTGT, TNCN tham khảo và phần thuế đã ghi nhận.', icon: PieChart },
               { title: '4. Explain warnings', desc: 'Mỗi cảnh báo đều có giải thích ngắn gọn, dễ hiểu, có dữ liệu làm căn cứ.', icon: HelpCircle },
               { title: '5. Correction + recalculate', desc: 'Người dùng sửa dữ liệu sai, hệ thống tính lại ngay và cập nhật dashboard.', icon: RotateCcw },
               { title: '6. Monthly report', desc: 'Có báo cáo theo tháng để user quay lại theo dõi thường xuyên.', icon: BarChart3 },
-              { title: '7. Compliance score', desc: 'Cho biết hồ sơ đang ổn hay còn nhiều rủi ro.', icon: Shield },
+              { title: '7. Mức sẵn sàng', desc: 'Cho biết hồ sơ đang ổn hay còn nhiều rủi ro cần xử lý.', icon: Shield },
               { title: '8. Audit log', desc: 'Lưu lại mọi thay đổi để dễ kiểm tra và đối chiếu.', icon: Lock },
             ].map((feat, idx) => (
               <div key={idx} className="bg-surface rounded-2xl p-6 border border-outline-variant/50 hover:shadow-md transition-shadow">
@@ -349,7 +351,94 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 5. Flow sử dụng */}
+      {/* 5. Trợ lý giải thích căn cứ pháp lý */}
+      <section className="py-20 sm:py-28 bg-[#f7f6fb] border-b border-outline-variant/30">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
+            <div>
+              <p className="font-display text-sm font-bold uppercase tracking-[0.2em] text-primary mb-4">TRỢ LÝ GIẢI THÍCH CĂN CỨ</p>
+              <h2 className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl mb-6">
+                Không chỉ biết <span className="text-primary">có lệch</span>,<br/>
+                mà còn hiểu <span className="text-primary">vì sao</span>
+              </h2>
+              <p className="text-lg text-outline leading-relaxed mb-8">
+                Mỗi cảnh báo, mỗi con số thuế đều có thể được giải thích bằng ngôn ngữ tự nhiên. 
+                Hỏi trực tiếp hệ thống, nhận câu trả lời có căn cứ pháp lý — không cần đoán hay tra Google.
+              </p>
+              <div className="space-y-5">
+                {[
+                  { title: 'Hỏi bằng ngôn ngữ tự nhiên', desc: 'Gõ câu hỏi như đang hỏi bạn bè. Hệ thống hiểu và trả lời theo đúng ngữ cảnh hồ sơ của bạn.' },
+                  { title: 'Giải thích cảnh báo & quy định áp dụng', desc: '"Tại sao tôi bị cảnh báo này?", "Thuế suất áp dụng là bao nhiêu?" — đều có giải thích kèm căn cứ pháp lý.' },
+                  { title: 'Gắn với dữ liệu thực tế của shop', desc: 'Bot trả lời dựa trên dữ liệu shop, kỳ kê khai, chứng từ đã upload — không phải câu trả lời chung chung.' },
+                  { title: 'Hỏi lại khi thiếu dữ kiện', desc: 'Nếu bạn hỏi "Trường hợp của tôi thì sao?" mà chưa đủ thông tin, bot sẽ hỏi lại ngắn gọn hoặc hiển thị form điền nhanh.' }
+                ].map((item, idx) => (
+                  <div key={idx} className="flex items-start gap-4 p-4 rounded-xl bg-white border border-outline-variant/40 shadow-sm">
+                    <div className="mt-1 shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black font-display text-sm">
+                      {idx + 1}
+                    </div>
+                    <div>
+                      <h4 className="font-bold font-display text-base">{item.title}</h4>
+                      <p className="text-sm text-outline mt-1">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="relative">
+              <div className="bg-white rounded-3xl p-8 border border-outline-variant/40 shadow-lg">
+                <div className="flex items-center gap-3 border-b border-outline-variant/30 pb-4 mb-6">
+                  <div className="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center">
+                    <BookOpen className="size-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-display text-sm font-bold">Trợ lý Scaify</p>
+                    <p className="text-xs text-outline">Trả lời dựa trên căn cứ pháp lý</p>
+                  </div>
+                </div>
+                <div className="space-y-4">
+                  <div className="bg-surface rounded-2xl p-4 rounded-bl-sm">
+                    <p className="text-sm text-outline">Tôi bị cảnh báo lệch doanh thu tháng này, vì sao vậy?</p>
+                  </div>
+                  <div className="bg-primary/8 rounded-2xl p-4 rounded-br-sm ml-6">
+                    <p className="text-sm text-on-surface font-medium mb-2">Cảnh báo lệch doanh thu tháng 05/2026</p>
+                    <p className="text-sm text-outline mb-2">
+                      Dữ liệu CSV ghi nhận 45.200.000 đ, nhưng tổng chứng từ chỉ 44.800.000 đ. Chênh lệch 400.000 đ (0.9%) nằm trong ngưỡng cho phép, nhưng bạn nên kiểm tra lại các giao dịch ngày 15-18/05.
+                    </p>
+                    <div className="text-xs text-primary font-medium">
+                      Căn cứ: Nghị định 1-41/2026, Thông tư 40/2021/TT-BTC
+                    </div>
+                  </div>
+                  <div className="bg-surface rounded-2xl p-4 rounded-bl-sm mt-2">
+                    <p className="text-sm text-outline">Trường hợp của tôi có cần làm gì thêm không?</p>
+                  </div>
+                  <div className="bg-emerald-500/8 border border-emerald-200/50 rounded-2xl p-4 rounded-br-sm ml-6">
+                    <p className="text-sm text-outline">
+                      Mình cần thêm 2 thông tin để trả lời đúng trường hợp của bạn:
+                    </p>
+                    <ol className="mt-2 space-y-1 text-sm text-outline list-decimal list-inside">
+                      <li>Shop đang bán trên nền tảng nào? Có chức năng thanh toán không?</li>
+                      <li>Doanh thu 12 tháng gần nhất khoảng bao nhiêu?</li>
+                    </ol>
+                  </div>
+                </div>
+                <div className="mt-6 pt-4 border-t border-outline-variant/30">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      readOnly
+                      value="Nhập câu hỏi về cảnh báo, thuế suất, quy định..."
+                      className="w-full rounded-xl border border-outline-variant/50 bg-surface px-4 py-3 text-sm text-outline"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-primary font-bold text-sm cursor-default">Gửi</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Flow sử dụng */}
       <section id="flow" className="py-20 sm:py-28 bg-[#1a1535] text-white border-b border-outline-variant/30 relative">
         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5"></div>
         <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
@@ -364,7 +453,7 @@ export default function LandingPage() {
             <ol className="relative border-l-2 border-white/20 ml-4 md:ml-6 space-y-8">
               {[
                 'Đăng nhập và Chọn shop',
-                'Upload CSV và chứng từ',
+                'Upload dữ liệu bán hàng và chứng cứ',
                 'Hệ thống lưu lại dữ liệu & Đối soát',
                 'Hệ thống báo rủi ro (Explain warnings)',
                 'Người dùng sửa dữ liệu nếu cần',
@@ -384,7 +473,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 6. Lợi ích */}
+      {/* 7. Lợi ích */}
       <section className="py-20 sm:py-28 bg-white border-b border-outline-variant/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
@@ -412,7 +501,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 7. Dành cho ai */}
+      {/* 8. Dành cho ai */}
       <section className="py-20 sm:py-28 bg-[#f7f6fb]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
@@ -422,9 +511,9 @@ export default function LandingPage() {
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { title: 'Chủ shop TMĐT', desc: 'Bán hàng trên nhiều sàn, cần kiểm soát dòng tiền.', icon: Store },
+              { title: 'Chủ shop TMĐT', desc: 'Bán hàng trên nền tảng phi thanh toán (website, Facebook, Zalo...).', icon: Store },
               { title: 'Người quản lý', desc: 'Cần theo dõi dữ liệu tài chính hàng tháng chặt chẽ.', icon: LineChart },
-              { title: 'Nhà bán hàng', desc: 'Muốn hồ sơ rõ ràng, minh bạch, dễ dàng đối soát.', icon: Target },
+              { title: 'Nhà bán hàng', desc: 'Cần hồ sơ rõ ràng, minh bạch để chủ động tuân thủ thuế.', icon: Target },
               { title: 'Kế toán / Dịch vụ thuế', desc: 'Cần dữ liệu sạch để xử lý và khai báo nhanh hơn.', icon: HeartHandshake }
             ].map((audience, idx) => (
               <div key={idx} className="bg-white rounded-3xl p-8 text-center border border-outline-variant/30 shadow-sm hover:shadow-xl transition-shadow duration-300">
@@ -457,7 +546,7 @@ export default function LandingPage() {
             </Link>
             <Link to="/login" className="w-full sm:w-auto">
               <button type="button" className="inline-flex w-full sm:w-auto items-center justify-center rounded-2xl border-2 border-white/50 bg-white/10 px-10 py-5 font-display text-lg font-bold text-white backdrop-blur-sm transition-all hover:bg-white/20">
-                Xem dashboard mẫu
+                Xem cách hoạt động
               </button>
             </Link>
             <a href="mailto:support@scaify.app" className="w-full sm:w-auto text-white/70 hover:text-white font-medium px-4 py-4 underline underline-offset-4 text-center">

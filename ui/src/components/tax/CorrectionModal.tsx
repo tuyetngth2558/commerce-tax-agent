@@ -16,24 +16,16 @@ type CorrectionModalProps = {
 
 type FormState = {
   revenue_raw: string;
-  platform_fees: string;
-  refunds: string;
   industry: string;
   period: string;
-  tax_withheld_gtgt: string;
-  tax_withheld_tncn: string;
   total_amount: string;
   issue_date: string;
 };
 
 const emptyForm = (): FormState => ({
   revenue_raw: '',
-  platform_fees: '',
-  refunds: '',
   industry: 'other',
   period: '',
-  tax_withheld_gtgt: '',
-  tax_withheld_tncn: '',
   total_amount: '',
   issue_date: '',
 });
@@ -52,26 +44,10 @@ function diffPayload(initial: FormState, current: FormState): CorrectionPayload 
     const v = parseNum(current.revenue_raw);
     if (v !== undefined) out.revenue_raw = v;
   }
-  if (changed(current.platform_fees, initial.platform_fees)) {
-    const v = parseNum(current.platform_fees);
-    if (v !== undefined) out.platform_fees = v;
-  }
-  if (changed(current.refunds, initial.refunds)) {
-    const v = parseNum(current.refunds);
-    if (v !== undefined) out.refunds = v;
-  }
   if (current.industry !== initial.industry) out.industry = current.industry;
   if (current.period.trim() !== initial.period.trim()) {
     const p = current.period.trim();
     if (p) out.period = p;
-  }
-  if (changed(current.tax_withheld_gtgt, initial.tax_withheld_gtgt)) {
-    const v = parseNum(current.tax_withheld_gtgt);
-    if (v !== undefined) out.tax_withheld_gtgt = v;
-  }
-  if (changed(current.tax_withheld_tncn, initial.tax_withheld_tncn)) {
-    const v = parseNum(current.tax_withheld_tncn);
-    if (v !== undefined) out.tax_withheld_tncn = v;
   }
   if (changed(current.total_amount, initial.total_amount)) {
     const v = parseNum(current.total_amount);
@@ -119,24 +95,16 @@ export default function CorrectionModal({
         const ocrData = ocr?.data as Record<string, unknown> | undefined;
 
         const rev = csvSummary?.revenue_raw?.sum ?? csv?.revenue_raw;
-        const fees = csvSummary?.platform_fees?.sum ?? csv?.platform_fees;
-        const ref = csvSummary?.refunds?.sum ?? csv?.refunds;
         const ocrTotal = ocrData?.total ?? ocr?.total;
         const ocrDate = ocrData?.issue_date ?? ocr?.issue_date;
 
         const next: FormState = {
           revenue_raw: rev != null ? String(rev) : '',
-          platform_fees: fees != null ? String(fees) : '',
-          refunds: ref != null ? String(ref) : '',
           industry:
             typeof csv?.industry === 'string' && csv.industry !== 'N/A'
               ? csv.industry
               : 'other',
           period: typeof csv?.period === 'string' && csv.period !== 'N/A' ? csv.period : '',
-          tax_withheld_gtgt:
-            tr?.tax_withheld_gtgt != null ? String(tr.tax_withheld_gtgt) : '',
-          tax_withheld_tncn:
-            tr?.tax_withheld_tncn != null ? String(tr.tax_withheld_tncn) : '',
           total_amount: ocrTotal != null ? String(ocrTotal) : '',
           issue_date:
             typeof ocrDate === 'string' && ocrDate !== 'N/A'
@@ -257,11 +225,11 @@ export default function CorrectionModal({
                 {!loadingData && (
                   <>
                     <div className="grid gap-6 md:grid-cols-2">
-                      {/* Cột OCR / VLM */}
+                      {/* Cột chứng cứ giao dịch */}
                       <div className="space-y-4">
                         <div className="rounded-2xl border border-outline-variant bg-primary/5 p-4">
                           <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-                            Giá trị OCR / VLM hiện tại
+                            Giá trị chứng cứ giao dịch hiện tại
                           </p>
                           <p className="mt-1 font-display text-xl font-bold text-primary">
                             {formatVnd(parseNum(initial.total_amount) ?? 0)}
@@ -272,73 +240,41 @@ export default function CorrectionModal({
                         </div>
                         
                         <p className="text-[11px] font-bold uppercase tracking-wider text-outline border-b border-outline-variant pb-1">
-                          Chứng từ (VLM)
+                          Chứng từ / ảnh / PDF
                         </p>
-                        <Input
-                          label="Tổng tiền (VND)"
-                          name="total_amount"
-                          inputMode="decimal"
-                          value={form.total_amount}
-                          onChange={(e) => update('total_amount', e.target.value)}
-                        />
                         <Input
                           label="Ngày chứng từ (YYYY-MM-DD)"
                           name="issue_date"
                           value={form.issue_date}
                           onChange={(e) => update('issue_date', e.target.value)}
                         />
-                        
-                        <p className="pt-4 text-[11px] font-bold uppercase tracking-wider text-outline border-b border-outline-variant pb-1">
-                          Thuế khấu trừ (Nếu có)
-                        </p>
                         <Input
-                          label="GTGT đã khấu trừ"
-                          name="tax_withheld_gtgt"
+                          label="Tổng tiền trên chứng cứ (VND)"
+                          name="total_amount"
                           inputMode="decimal"
-                          value={form.tax_withheld_gtgt}
-                          onChange={(e) => update('tax_withheld_gtgt', e.target.value)}
-                        />
-                        <Input
-                          label="TNCN đã khấu trừ"
-                          name="tax_withheld_tncn"
-                          inputMode="decimal"
-                          value={form.tax_withheld_tncn}
-                          onChange={(e) => update('tax_withheld_tncn', e.target.value)}
+                          value={form.total_amount}
+                          onChange={(e) => update('total_amount', e.target.value)}
                         />
                       </div>
 
-                      {/* Cột CSV */}
+                      {/* Cột dữ liệu bán hàng */}
                       <div className="space-y-4">
                         <div className="rounded-2xl border border-primary/20 bg-surface-container-low/90 p-4 text-sm">
                           <p className="font-bold text-primary">⚡ Tự động tính lại</p>
                           <p className="mt-1 leading-relaxed text-[11px] text-outline">
-                            Sau khi Lưu, hệ thống sẽ tính lại Doanh thu, Thuế GTGT/TNCN và cập nhật bảng Tax Preview phía sau lập tức.
+                            Sau khi Lưu, hệ thống tính lại doanh thu, đối soát chứng cứ và cập nhật bảng tổng hợp ngay.
                           </p>
                         </div>
                         
                         <p className="text-[11px] font-bold uppercase tracking-wider text-outline border-b border-outline-variant pb-1">
-                          Settlement (CSV)
+                          Dữ liệu bán hàng (CSV)
                         </p>
                         <Input
-                          label="Doanh thu gộp (VND)"
+                          label="Doanh thu (VND)"
                           name="revenue_raw"
                           inputMode="decimal"
                           value={form.revenue_raw}
                           onChange={(e) => update('revenue_raw', e.target.value)}
-                        />
-                        <Input
-                          label="Phí sàn (VND)"
-                          name="platform_fees"
-                          inputMode="decimal"
-                          value={form.platform_fees}
-                          onChange={(e) => update('platform_fees', e.target.value)}
-                        />
-                        <Input
-                          label="Hoàn trả (VND)"
-                          name="refunds"
-                          inputMode="decimal"
-                          value={form.refunds}
-                          onChange={(e) => update('refunds', e.target.value)}
                         />
 
                         <div className="space-y-1.5">
@@ -350,15 +286,15 @@ export default function CorrectionModal({
                             value={form.industry}
                             onChange={(e) => update('industry', e.target.value)}
                           >
-                            <option value="goods">Phân phối, cung cấp hàng hóa</option>
-                            <option value="services">Dịch vụ, xây dựng (không bao thầu NVL)</option>
-                            <option value="manufacturing">Sản xuất, vận tải, dịch vụ gắn hàng hóa</option>
-                            <option value="other">Hoạt động kinh doanh khác</option>
+                            <option value="goods">Phân phối, hàng hóa</option>
+                            <option value="services">Dịch vụ, xây dựng</option>
+                            <option value="manufacturing">Sản xuất, vận tải</option>
+                            <option value="other">Kinh doanh khác</option>
                           </select>
                         </div>
 
                         <Input
-                          label="Kỳ (VD: 2026-03)"
+                          label="Kỳ (VD: 2026-01)"
                           name="period"
                           value={form.period}
                           onChange={(e) => update('period', e.target.value)}

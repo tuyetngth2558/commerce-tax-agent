@@ -27,6 +27,7 @@ from .routes import (
     stores,
     audit_logs,
     summaries,
+    documents,
     auth,
     admin,
     feedback,
@@ -87,6 +88,7 @@ app.include_router(database.router,   prefix="/api", tags=["7. Database"])
 app.include_router(stores.router,     prefix="/api", tags=["8. Stores"])
 app.include_router(audit_logs.router, prefix="/api", tags=["9. Audit Logs"])
 app.include_router(summaries.router,  prefix="/api", tags=["10. Summaries"])
+app.include_router(documents.router,  prefix="/api", tags=["10b. Documents"])
 app.include_router(auth.router,       prefix="/api", tags=["11. Auth"])
 app.include_router(admin.router,      prefix="/api", tags=["12. Admin"])
 app.include_router(feedback.router,   prefix="/api", tags=["13. Feedback"])

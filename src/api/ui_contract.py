@@ -26,7 +26,7 @@ def build_dashboard_payload(
     pct_of_threshold = float(dash.get("pct_of_threshold", 0) or 0)
 
     if pct_of_threshold == 0 and annualized_revenue > 0:
-        pct_of_threshold = round(annualized_revenue / 500_000_000 * 100, 2)
+        pct_of_threshold = round(annualized_revenue / 1_000_000_000 * 100, 2)
 
     if risk_level == "N/A":
         levels = {str(item.get("level", "")) for item in alert_items if isinstance(item, dict)}
@@ -68,8 +68,8 @@ def build_legal_basis(tax_result: dict[str, Any] | None) -> list[str]:
     industry = str(tr.get("industry", "other"))
 
     basis = [
-        "Ngưỡng doanh thu năm 500.000.000 VND được theo dõi trên doanh thu quy đổi năm.",
-        "Thuế preview trên doanh thu thuần sau phí sàn và hoàn trả; trừ thuế đã khấu trừ chỉ khi chứng từ OCR đủ điều kiện.",
+        "Ngưỡng doanh thu năm 1.000.000.000 VND được theo dõi trên doanh thu quy đổi năm.",
+        "Thuế preview trên doanh thu thuần; không offset thuế đã khấu trừ do không có chứng từ khấu trừ trong scope non-payment.",
     ]
     if gtgt_rate > 0 or tncn_rate > 0:
         basis.insert(1, f"Nhóm ngành {industry} áp dụng GTGT {gtgt_rate:.0f}% và TNCN {tncn_rate:.1f}%.")
@@ -109,7 +109,7 @@ def build_data_tags(
         "Net Revenue",
         "Annualized Revenue",
         f"Industry: {tr.get('industry', 'other')}",
-        f"Withholding: {format_number_vi((tr.get('tax_withheld_gtgt', 0) or 0) + (tr.get('tax_withheld_tncn', 0) or 0))}",
+        f"Document Amount: {format_number_vi(tr.get('document_amount', 0) or 0)}",
     ]
 
     explanation = first_explanation or {}

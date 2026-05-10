@@ -37,7 +37,7 @@ def get_tax(job_id: str):
     Trả về:
     - `tax_result`: doanh thu thuần, doanh thu quy đổi năm, GTGT/TNCN phải nộp,
       thuế đã khấu trừ, tổng thuế còn phải nộp.
-    - `dashboard`: mức rủi ro, % ngưỡng 500 triệu, số cảnh báo.
+    - `dashboard`: mức rủi ro, % ngưỡng 1 tỷ, số cảnh báo.
     - `alerts`: danh sách cảnh báo với level (`WARNING` / `CONFIRM`) và mô tả.
     """
     session = get_session(job_id)
@@ -68,13 +68,11 @@ def get_tax(job_id: str):
         job_id     = job_id,
         status     = "done",
         tax_result = {
-            "net_revenue":         tr.get("net_revenue", 0),
-            "annualized_revenue":  tr.get("annualized_revenue", 0),
-            "gtgt_due":            tr.get("gtgt_due", 0),
-            "tncn_due":            tr.get("tncn_due", 0),
-            "total_tax_due":       tr.get("total_tax_due", 0),
-            "tax_withheld_gtgt":   tr.get("tax_withheld_gtgt", 0),
-            "tax_withheld_tncn":   tr.get("tax_withheld_tncn", 0),
+            "net_revenue":        tr.get("net_revenue", 0),
+            "annualized_revenue": tr.get("annualized_revenue", 0),
+            "gtgt_due":           tr.get("gtgt_due", 0),
+            "tncn_due":           tr.get("tncn_due", 0),
+            "total_tax_due":      tr.get("total_tax_due", 0),
         },
         dashboard  = build_dashboard_payload(tr, dash, raw_alerts),
         alerts = alerts,

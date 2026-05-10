@@ -2,62 +2,69 @@ import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Calendar,
+  ArrowRight,
+  Check,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   FileText,
+  FolderOpen,
   Info,
+  Loader2,
   PlusCircle,
+  RefreshCw,
   Sparkles,
   Store,
+  Upload,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
-import { getComplianceSummary, getHealth, getStores } from '../api/client';
-import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../api/types';
+import {
+  getComplianceSummary,
+  getDocuments,
+  getHealth,
+  getStores,
+  getYearEndSummary,
+  resolvePublicFileUrl,
+} from '../api/client';
+import type {
+  AuthUser,
+  ComplianceSummaryResponse,
+  DocumentItem,
+  StoreSummary,
+  YearEndSummaryResponse,
+} from '../api/types';
 import { formatVnd } from '../lib/format';
 import TrendChart from '../components/charts/TrendChart';
-import TaxPreviewChart from '../components/charts/TaxPreviewChart';
-import MultiShopCompareChart from '../components/charts/MultiShopCompareChart';
-import ComplianceScoreChart from '../components/charts/ComplianceScoreChart';
+import { useJobs } from '../hooks/useJobs';
 
-// ── Sidebar data ─────────────────────────────────────────────────────────────
-
-const UPDATES = [
+const PRODUCT_UPDATES = [
   {
     tag: 'Mới',
     tagColor: 'bg-primary text-white',
-    date: '03/05/2026',
-    title: 'Ra mắt đối soát tự động CSV x chứng từ',
+    date: '05/2026',
+    title: 'Kho Hồ sơ / Chứng từ: gom file theo kỳ, shop và loại chứng từ sau upload',
   },
   {
-    tag: 'Mới',
-    tagColor: 'bg-primary text-white',
-    date: '25/04/2026',
-    title: 'Hỗ trợ thêm TikTok Shop & Lazada',
+    tag: 'Trọng tâm',
+    tagColor: 'bg-sky-100 text-sky-800',
+    date: '05/2026',
+    title: 'Đối soát CSV doanh thu với chứng cứ (ảnh/PDF) — hỗ trợ chuẩn bị hồ sơ, không thay kê khai chính thức',
   },
   {
-    tag: 'Cải tiến',
+    tag: 'Quy trình',
     tagColor: 'bg-emerald-100 text-emerald-700',
-    date: '20/04/2026',
-    title: 'Cải thiện độ chính xác phát hiện lệch dữ liệu',
+    date: '05/2026',
+    title: 'Chọn shop → chọn kỳ & loại phiên upload → theo dõi phiên tại Lịch sử và sức khỏe hồ sơ',
   },
 ];
-
-const ACTIVITY = [
-  { actor: 'Scaify', action: 'Khởi tạo hồ sơ tài khoản', time: '03/05 10:00' },
-  { actor: 'Scaify', action: 'Kích hoạt module đối soát', time: '03/05 10:01' },
-  { actor: 'Scaify', action: 'Cập nhật bộ luật thuế 2026', time: '02/05 08:30' },
-];
-
-// ── Types ────────────────────────────────────────────────────────────────────
 
 type HomeProps = {
   onNavigate?: (id: string, search?: string) => void;
   currentUser?: AuthUser | null;
+  /** Mở lại modal hướng dẫn (đăng ký / chào mừng) */
+  onShowWelcome?: () => void;
 };
-
-// ── Empty state ──────────────────────────────────────────────────────────────
 
 function EmptyChart({ message }: { message: string }) {
   return (
@@ -68,42 +75,15 @@ function EmptyChart({ message }: { message: string }) {
   );
 }
 
-// ── Mock data (demo preview) ─────────────────────────────────────────────
-
-const MOCK_TREND = [
-  { period: 'T10/25', revenue: 180_000_000, tax: 7_200_000 },
-  { period: 'T11/25', revenue: 240_000_000, tax: 9_600_000 },
-  { period: 'T12/25', revenue: 310_000_000, tax: 12_400_000 },
-  { period: 'T01/26', revenue: 275_000_000, tax: 11_000_000 },
-  { period: 'T02/26', revenue: 330_000_000, tax: 13_200_000 },
-  { period: 'T03/26', revenue: 420_000_000, tax: 16_800_000 },
-];
-
-const MOCK_TAX = {
-  gtgt: 14_700_000,
-  tncn: 4_200_000,
-  withheldGtgt: 5_000_000,
-  withheldTncn: 0,
-};
-
-const MOCK_MULTI_REVENUE = [
-  { name: 'Shopee', revenue: 420_000_000, tax: 16_800_000 },
-  { name: 'TikTok Shop', revenue: 310_000_000, tax: 12_400_000 },
-  { name: 'Lazada', revenue: 190_000_000, tax: 7_600_000 },
-];
-
-const MOCK_SCORES = [
-  { name: 'Shopee', score: 85, alertCount: 0 },
-  { name: 'TikTok Shop', score: 63, alertCount: 2 },
-  { name: 'Lazada', score: 42, alertCount: 4 },
-];
-
-const MOCK_ALERTS = [
-  { code: 'ABOVE_THRESHOLD', level: 'WARNING', message: 'Doanh thu quy đổi năm vượt ngưỡng 500 triệu VND. Cần kê khai thuế.' },
-  { code: 'HIGH_REFUND_RATIO', level: 'INFO', message: 'Tỷ lệ hoàn trả cao bất thường (>15%). Kiểm tra lại dữ liệu sàn.' },
-];
-
-// ── Home ─────────────────────────────────────────────────────────────────────
+function countDocumentBuckets(docs: DocumentItem[]) {
+  let confirmed = 0;
+  let review = 0;
+  for (const d of docs) {
+    if (d.status === 'Đã xác nhận') confirmed++;
+    else if (d.status === 'Cần xem lại' || d.status === 'Thiếu thông tin') review++;
+  }
+  return { confirmed, review };
+}
 
 function persistActiveStore(id: string) {
   try {
@@ -117,28 +97,82 @@ function storeIdSearchParam(id: string) {
   return `store_id=${encodeURIComponent(id)}`;
 }
 
-export default function Home({ onNavigate, currentUser }: HomeProps) {
+function extractStoreComplianceScore(est: Record<string, unknown> | null | undefined): number {
+  if (!est) return 0;
+  const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
+  const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
+  const v = Number(dash?.compliance_score ?? 0);
+  return Number.isFinite(v) ? v : 0;
+}
+
+function extractStoreAlertsCount(est: Record<string, unknown> | null | undefined): number {
+  if (!est) return 0;
+  const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
+  const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
+  const fromDash = Number(dash?.alerts_count ?? 0);
+  if (Number.isFinite(fromDash) && fromDash > 0) return fromDash;
+  const alerts = cd?.alerts;
+  return Array.isArray(alerts) ? alerts.length : 0;
+}
+
+function shopHasNoFiles(s: StoreSummary): boolean {
+  const est = s.latest_estimation;
+  const rep = s.latest_report;
+  const hasEst = est && typeof est === 'object' && Object.keys(est).length > 0;
+  const hasRep = rep && typeof rep === 'object' && Object.keys(rep).length > 0;
+  return !hasEst && !hasRep;
+}
+
+export default function Home({ onNavigate, currentUser, onShowWelcome }: HomeProps) {
   const go = useCallback((id: string, search?: string) => onNavigate?.(id, search), [onNavigate]);
 
-  const [useMock, setUseMock] = useState(false);
-  const [mockMode, setMockMode] = useState<'A' | 'B'>('A');
-  const [apiOk, setApiOk] = useState<boolean | null>(null);
+  const { jobs: sessionJobs, loading: sessionJobsLoading } = useJobs(12_000, currentUser?.id ?? null);
+
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
+  const [yearEnd, setYearEnd] = useState<YearEndSummaryResponse | null>(null);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showOnlyMissing, setShowOnlyMissing] = useState(false);
 
-  useEffect(() => {
+  const refetchCore = useCallback(async () => {
     setLoading(true);
-    void getHealth()
-      .then(() => setApiOk(true))
-      .catch(() => setApiOk(false));
-    Promise.allSettled([
-      getStores(currentUser?.id).then((d) => setStores(d.stores)),
-      getComplianceSummary(currentUser?.id).then((d) => setSummary(d)),
-    ]).finally(() => setLoading(false));
+    void getHealth().catch(() => undefined);
+    try {
+      const [stRes, comp, ye] = await Promise.all([
+        getStores(currentUser?.id),
+        getComplianceSummary(currentUser?.id),
+        getYearEndSummary(undefined, currentUser?.id),
+      ]);
+      setStores(stRes.stores);
+      setSummary(comp);
+      setYearEnd(ye);
+    } finally {
+      setLoading(false);
+    }
   }, [currentUser?.id]);
 
-  // ── Derived data ────────────────────────────────────────────────────────
+  useEffect(() => {
+    void refetchCore();
+  }, [refetchCore]);
+
+  useEffect(() => {
+    if (!currentUser?.id || stores.length !== 1 || !stores[0]?.id) {
+      setDocuments([]);
+      return;
+    }
+    let alive = true;
+    void getDocuments({
+      user_id: currentUser.id,
+      store_id: stores[0].id,
+      limit: 400,
+    }).then((d) => {
+      if (alive) setDocuments(d.documents);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.id, stores]);
 
   const latest = summary?.latest_estimation ?? {};
   const detail =
@@ -150,47 +184,21 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     : [];
 
   const hasRealData = Boolean(summary?.has_data) || stores.length > 0;
-  // showMock is always allowed — demo can overlay even when real data exists
-  const showMock = useMock;
-  const isMultiShop = showMock ? mockMode === 'B' : stores.length >= 2;
+  const isMultiShop = stores.length >= 2;
+  const isSingleShopLayout = !isMultiShop;
 
-  const mockComplianceScore = mockMode === 'B'
-    ? Math.round(MOCK_SCORES.reduce((sum, row) => sum + row.score, 0) / Math.max(MOCK_SCORES.length, 1))
-    : 72;
+  const primaryStoreId = stores.length === 1 && stores[0]?.id ? stores[0].id : null;
 
-  const hasDbTax = showMock || Boolean(summary?.has_data);
-  const complianceScore = showMock ? mockComplianceScore : (summary?.score ?? null);
-  const alerts = showMock ? MOCK_ALERTS : rawAlerts;
-
-  // Trend data for Mode A
   const trendData = useMemo(() => {
-    if (showMock && mockMode === 'A') return MOCK_TREND;
     if (!summary?.trend || summary.trend.length < 2) return null;
     return summary.trend.map((t) => ({
       period: t.period ?? '',
       revenue: Number(t.total_revenue ?? 0),
       tax: Number(t.payable_tax ?? 0),
     }));
-  }, [summary, showMock, mockMode]);
+  }, [summary]);
 
-  // Tax detail for Mode A
-  const taxDetail = useMemo(() => {
-    if (showMock && mockMode === 'A') return MOCK_TAX;
-    const tr = (detail.tax_result ?? detail) as Record<string, unknown>;
-    const gtgt = Number(tr.gtgt_due ?? 0);
-    const tncn = Number(tr.tncn_due ?? 0);
-    if (gtgt === 0 && tncn === 0) return null;
-    return {
-      gtgt,
-      tncn,
-      withheldGtgt: Number(tr.tax_withheld_gtgt ?? 0),
-      withheldTncn: Number(tr.tax_withheld_tncn ?? 0),
-    };
-  }, [detail, showMock, mockMode]);
-
-  // Mode B shop comparison data
   const shopCompareData = useMemo(() => {
-    if (showMock && mockMode === 'B') return MOCK_MULTI_REVENUE;
     if (stores.length < 2) return null;
     const rows = stores.map((s) => {
       const report = s.latest_report as Record<string, unknown> | null | undefined;
@@ -198,59 +206,17 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       return {
         name: s.store_name?.trim() || s.store_code || 'Shop',
         revenue: Number(
-          est?.total_revenue ??
-            report?.net_revenue ??
-            report?.taxable_revenue ??
-            0
+          est?.total_revenue ?? report?.net_revenue ?? report?.taxable_revenue ?? 0
         ),
         tax: Number(est?.payable_tax ?? 0),
       };
     });
     return rows.some((r) => r.revenue > 0) ? rows : null;
-  }, [stores, showMock, mockMode]);
-
-  /** Một shop thật hoặc demo 1-shop: dòng tóm tắt dưới biểu đồ */
-  const singleShopSummaryRow = useMemo(() => {
-    if (isMultiShop) return null;
-    if (showMock && mockMode === 'A') {
-      return {
-        name: stores[0]?.store_name?.trim() || stores[0]?.store_code || 'Shop (demo)',
-        revenue: MOCK_TREND[MOCK_TREND.length - 1]?.revenue ?? 0,
-      };
-    }
-    if (stores.length !== 1) return null;
-    const s = stores[0];
-    const report = s.latest_report as Record<string, unknown> | null | undefined;
-    const est = s.latest_estimation as Record<string, unknown> | null | undefined;
-    const name = s.store_name?.trim() || s.store_code || 'Shop';
-    const revenue = Number(
-      est?.total_revenue ?? report?.net_revenue ?? report?.taxable_revenue ?? 0
-    );
-    return { name, revenue };
-  }, [isMultiShop, showMock, mockMode, stores]);
-
-  function extractStoreComplianceScore(est: Record<string, unknown> | null | undefined): number {
-    if (!est) return 0;
-    const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
-    const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
-    const v = Number(dash?.compliance_score ?? 0);
-    return Number.isFinite(v) ? v : 0;
-  }
-
-  function extractStoreAlertsCount(est: Record<string, unknown> | null | undefined): number {
-    if (!est) return 0;
-    const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
-    const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
-    const fromDash = Number(dash?.alerts_count ?? 0);
-    if (Number.isFinite(fromDash) && fromDash > 0) return fromDash;
-    const alerts = cd?.alerts;
-    return Array.isArray(alerts) ? alerts.length : 0;
-  }
+  }, [stores]);
 
   const shopScoreData = useMemo(() => {
-    if (showMock && mockMode === 'B') return MOCK_SCORES;
     if (stores.length < 2) return null;
-    const rows = stores.map((s) => {
+    return stores.map((s) => {
       const est = s.latest_estimation as Record<string, unknown> | null | undefined;
       return {
         name: s.store_name?.trim() || s.store_code || 'Shop',
@@ -258,18 +224,14 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
         alertCount: extractStoreAlertsCount(est),
       };
     });
-    return rows.some((r) => r.score > 0) ? rows : null;
-  }, [stores, showMock, mockMode]);
+  }, [stores]);
 
   const shopScoreSortedAsc = useMemo(() => {
     if (!shopScoreData?.length) return null;
-    return [...shopScoreData].sort((a, b) => a.score - b.score);
-  }, [shopScoreData]);
-
-  const shopScoreByName = useMemo(() => {
-    const m = new Map<string, { score: number; alertCount: number }>();
-    (shopScoreData ?? []).forEach((r) => m.set(r.name, { score: r.score, alertCount: r.alertCount }));
-    return m;
+    return [...shopScoreData].sort((a, b) => {
+      if (a.score !== b.score) return a.score - b.score;
+      return b.alertCount - a.alertCount;
+    });
   }, [shopScoreData]);
 
   const riskiestShop = shopScoreSortedAsc?.[0] ?? null;
@@ -283,7 +245,16 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     return m;
   }, [stores]);
 
-  const primaryStoreId = stores.length === 1 && stores[0]?.id ? stores[0].id : null;
+  const goComplianceForShopName = useCallback(
+    (name: string) => {
+      const id = storeIdByDisplayName.get(name);
+      if (id) {
+        persistActiveStore(id);
+        go('compliance', storeIdSearchParam(id));
+      } else go('compliance');
+    },
+    [go, storeIdByDisplayName]
+  );
 
   const goUploadForShopName = useCallback(
     (name: string) => {
@@ -296,178 +267,92 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
     [go, storeIdByDisplayName]
   );
 
-  const goComplianceForShopName = useCallback(
-    (name: string) => {
-      const id = storeIdByDisplayName.get(name);
-      if (id) {
-        persistActiveStore(id);
-        go('compliance', storeIdSearchParam(id));
-      } else go('compliance');
-    },
-    [go, storeIdByDisplayName]
+  const latestPeriod = summary?.trend?.length
+    ? summary.trend[summary.trend.length - 1]?.period
+    : null;
+
+  const docBuckets = useMemo(() => countDocumentBuckets(documents), [documents]);
+  const missingChecklistItems =
+    yearEnd?.checklist?.filter((r) => !r.done).length ?? null;
+
+  const shopsTracked = stores.length;
+  const shopsNeedingAction = useMemo(
+    () =>
+      stores.filter((s) => {
+        const est = s.latest_estimation as Record<string, unknown> | undefined;
+        const score = extractStoreComplianceScore(est);
+        const ac = extractStoreAlertsCount(est);
+        return (score > 0 && score < 70) || ac > 0;
+      }).length,
+    [stores]
   );
 
-  const goShopsWorkspaceForShopName = useCallback(
-    (name: string) => {
-      const id = storeIdByDisplayName.get(name);
-      if (id) {
-        persistActiveStore(id);
-        go('shops', storeIdSearchParam(id));
-      } else go('shops');
-    },
-    [go, storeIdByDisplayName]
+  const shopsMissingFiles = useMemo(() => stores.filter(shopHasNoFiles).length, [stores]);
+
+  const riskiestRevenue = useMemo(() => {
+    if (!riskiestShop || !shopCompareData) return null;
+    return shopCompareData.find((r) => r.name === riskiestShop.name)?.revenue ?? null;
+  }, [riskiestShop, shopCompareData]);
+
+  const checklistRows = yearEnd?.checklist ?? [];
+
+  const sessionJobsError = useMemo(
+    () => sessionJobs.filter((j) => j.status === 'error'),
+    [sessionJobs]
+  );
+  const sessionJobsProcessing = useMemo(
+    () => sessionJobs.filter((j) => j.status === 'processing').slice(0, 4),
+    [sessionJobs]
   );
 
-  const latestPeriod = showMock
-    ? 'T03/26'
-    : summary?.trend?.length
-      ? summary.trend[summary.trend.length - 1]?.period
-      : null;
+  const openUploadForJob = useCallback(
+    (jobId: string, storeId: string | null | undefined) => {
+      const qs = new URLSearchParams();
+      if (storeId) qs.set('store_id', storeId);
+      qs.set('job_id', jobId);
+      go('upload', qs.toString());
+    },
+    [go]
+  );
 
-  // ── KPI cards ──────────────────────────────────────────────────────────
+  const recentDoc = useMemo(() => {
+    const sorted = [...documents].sort(
+      (a, b) =>
+        new Date(b.uploaded_at || 0).getTime() - new Date(a.uploaded_at || 0).getTime()
+    );
+    if (sorted[0]) return { type: 'item' as const, item: sorted[0] };
+    const ld = yearEnd?.latest_document;
+    if (ld && typeof ld === 'object') return { type: 'legacy' as const, item: ld as Record<string, unknown> };
+    return null;
+  }, [documents, yearEnd?.latest_document]);
 
-  const mismatchCount = (alerts ?? []).filter((a) => String(a.code ?? '').includes('MISMATCH')).length;
-  const confirmCount = (alerts ?? []).filter((a) => String(a.level ?? '').toUpperCase() === 'CONFIRM').length;
-  const readinessPct =
-    complianceScore != null && Number.isFinite(Number(complianceScore))
-      ? Math.max(0, Math.min(100, Number(complianceScore)))
-      : null;
-  const readinessLabel =
-    readinessPct == null
-      ? 'Chưa có dữ liệu'
-      : readinessPct >= 85
-        ? 'Sẵn sàng kê khai'
-        : readinessPct >= 70
-          ? 'Cần kiểm tra'
-          : 'Rủi ro dữ liệu';
-
-  const kpiCards = useMemo(() => {
-    type Card = {
-      label: string;
-      value: string;
-      note?: string;
-      accent?: boolean;
-      ctaLabel: string;
-      ctaTo: string;
-      ctaSearch?: string;
-      ctaOnClick?: () => void;
-    };
-
-    if (isMultiShop) {
-      const cards: Card[] = [
-        {
-          label: 'Shop đang theo dõi',
-          value: showMock ? (mockMode === 'B' ? '3' : '1') : String(stores.length),
-          note: stores.length > 0 ? (latestPeriod ? `Kỳ gần nhất: ${latestPeriod}` : 'Đã kết nối shop') : 'Chưa có shop',
-          accent: !showMock && stores.length === 0,
-          ctaLabel: 'Mở danh mục shop',
-          ctaTo: 'shops',
-        },
-        {
-          label: 'Chứng từ chờ xác nhận',
-          value: hasDbTax ? String(confirmCount) : '—',
-          note: hasDbTax ? 'Các phiên cần bạn xác nhận lại' : 'Chưa có phiên xử lý',
-          accent: confirmCount > 0,
-          ctaLabel: 'Mở chứng từ',
-          ctaTo: 'history',
-          ctaSearch: 'filter=pending',
-        },
-        {
-          label: 'Chênh lệch cần xử lý',
-          value: hasDbTax ? String(mismatchCount) : '—',
-          note: mismatchCount > 0 ? 'Có lệch giữa CSV và chứng từ' : hasDbTax ? 'Chưa phát hiện lệch lớn' : '',
-          accent: mismatchCount > 0,
-          ctaLabel: 'Xem chi tiết',
-          ctaTo: 'compliance',
-          ctaOnClick: () => {
-            if (mismatchCount > 0 && riskiestShop) {
-              goComplianceForShopName(riskiestShop.name);
-            } else go('compliance');
-          },
-        },
-        {
-          label: 'Shop rủi ro nhất',
-          value: riskiestShop?.name ?? '—',
-          note: riskiestShop ? 'Cần kiểm tra trước' : 'Chạy đối soát để xếp hạng shop',
-          accent: Boolean(riskiestShop && (riskiestShop.score < 70 || riskiestShop.alertCount > 0)),
-          ctaLabel: 'Xem lý do',
-          ctaTo: 'compliance',
-          ctaOnClick: () => {
-            if (riskiestShop) goComplianceForShopName(riskiestShop.name);
-            else go('compliance');
-          },
-        },
-      ];
-      return cards;
+  const recentDocTitle = (() => {
+    if (!recentDoc) return null;
+    if (recentDoc.type === 'item') {
+      return recentDoc.item.filename?.trim() || recentDoc.item.document_type || 'Chứng từ';
     }
+    const n = recentDoc.item.document_number;
+    if (typeof n === 'string' && n.trim()) return n.trim();
+    const url = recentDoc.item.pdf_url;
+    if (typeof url === 'string' && url.trim()) {
+      const last = url.split('/').pop() ?? url;
+      return decodeURIComponent(last);
+    }
+    return 'Chứng từ gần nhất';
+  })();
 
-    const cards: Card[] = [
-      {
-        label: 'Shop đang theo dõi',
-        value: showMock ? '1' : String(stores.length),
-        note:
-          stores.length === 1
-            ? latestPeriod
-              ? `Kỳ gần nhất: ${latestPeriod}`
-              : stores[0].store_name ?? 'Đã kết nối shop'
-            : stores.length > 0
-              ? latestPeriod
-                ? `Kỳ gần nhất: ${latestPeriod}`
-                : 'Đã kết nối shop'
-              : 'Chưa có shop',
-        accent: !showMock && stores.length === 0,
-        ctaLabel: stores.length > 0 ? 'Xem shop' : 'Thêm shop',
-        ctaTo: 'shops',
-        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
-      },
-      {
-        label: 'Chứng từ chờ xác nhận',
-        value: hasDbTax ? String(confirmCount) : '—',
-        note: hasDbTax ? 'Các phiên cần bạn xác nhận lại' : 'Chưa có phiên xử lý',
-        accent: confirmCount > 0,
-        ctaLabel: 'Mở chứng từ',
-        ctaTo: 'history',
-        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
-      },
-      {
-        label: 'Chênh lệch cần xử lý',
-        value: hasDbTax ? String(mismatchCount) : '—',
-        note: mismatchCount > 0 ? 'Có lệch giữa CSV và chứng từ' : hasDbTax ? 'Chưa phát hiện lệch lớn' : '',
-        accent: mismatchCount > 0,
-        ctaLabel: 'Xem lý do',
-        ctaTo: 'compliance',
-        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
-      },
-      {
-        label: 'Mức sẵn sàng kê khai',
-        value: readinessPct == null ? '—' : `${Math.round(readinessPct)}/100`,
-        note: readinessLabel,
-        accent: readinessPct != null && readinessPct < 70,
-        ctaLabel: 'Xem hồ sơ tháng',
-        ctaTo: 'reports',
-        ctaSearch: primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined,
-      },
-    ];
-    return cards;
-  }, [
-    isMultiShop,
-    showMock,
-    mockMode,
-    stores,
-    latestPeriod,
-    hasDbTax,
-    confirmCount,
-    mismatchCount,
-    riskiestShop,
-    readinessPct,
-    readinessLabel,
-    primaryStoreId,
-    storeIdByDisplayName,
-    goUploadForShopName,
-    go,
-  ]);
-
-  // ── Render ──────────────────────────────────────────────────────────────
+  const openRecentFile = () => {
+    if (!recentDoc) return;
+    if (recentDoc.type === 'item') {
+      const u = resolvePublicFileUrl(recentDoc.item.file_url);
+      if (u) window.open(u, '_blank', 'noopener,noreferrer');
+      else go('documents', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined);
+      return;
+    }
+    const url = recentDoc.item.pdf_url ?? recentDoc.item.file_url;
+    const u = typeof url === 'string' ? resolvePublicFileUrl(url) : null;
+    if (u) window.open(u, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <motion.div
@@ -475,360 +360,397 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
       animate={{ opacity: 1 }}
       className="flex items-start gap-6 xl:gap-8"
     >
-      {/* ── Main content ── */}
       <div className="min-w-0 flex-1 space-y-8">
-
-        {/* Demo banner — always available, hidden while loading */}
-        {!loading && (
-          <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 transition-colors ${
-            showMock
-              ? 'border-amber-300 bg-amber-50'
-              : 'border-outline-variant/60 bg-surface'
-          }`}>
-            <div className="flex items-center gap-2">
-              <span className="text-base">{showMock ? '🧪' : '📊'}</span>
-              <div>
-                <p className="text-xs font-bold text-on-surface">
-                  {showMock
-                    ? 'Đang xem dữ liệu demo — không phải số liệu thực của bạn'
-                    : hasRealData
-                      ? 'Đang hiển thị dữ liệu thực từ hệ thống'
-                      : 'Chưa có dữ liệu — thêm shop và tải CSV để bắt đầu'}
+        {currentUser && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-white to-sky-50/40 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <Sparkles className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-primary/80">Chào mừng</p>
+                <p className="mt-1 font-display text-lg font-bold text-on-surface">
+                  Xin chào,{' '}
+                  <span className="text-primary">{currentUser.full_name?.trim() || 'bạn'}</span>
                 </p>
-                <p className="text-[11px] text-outline">
-                  {showMock ? 'Tắt demo để xem trạng thái thực' : 'Bật demo để xem trước giao diện khi có dữ liệu'}
+                <p className="mt-1 max-w-prose text-xs leading-relaxed text-outline">
+                  Bắt đầu từ shop → upload CSV & chứng cứ → theo dõi phiên và đối soát. Bạn có thể mở lại hướng dẫn
+                  nhanh bất cứ lúc nào.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              {showMock && (
-                <>
-                  <span className="text-[11px] font-bold text-amber-700">Chế độ:</span>
-                  <button
-                    type="button"
-                    onClick={() => setMockMode('A')}
-                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                      mockMode === 'A' ? 'bg-primary text-white' : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
-                    }`}
-                  >
-                    1 Shop
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMockMode('B')}
-                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                      mockMode === 'B' ? 'bg-primary text-white' : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
-                    }`}
-                  >
-                    Đa Shop
-                  </button>
-                </>
+            <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
+              {onShowWelcome && (
+                <Button type="button" variant="primary" size="sm" className="gap-2" onClick={() => onShowWelcome()}>
+                  Hướng dẫn các bước
+                </Button>
               )}
-              <button
-                type="button"
-                onClick={() => setUseMock((v) => !v)}
-                className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                  showMock
-                    ? 'bg-amber-200 text-amber-800 hover:bg-amber-300'
-                    : 'bg-surface-container border border-outline-variant text-outline hover:border-primary hover:text-primary'
-                }`}
-              >
-                {showMock ? 'Tắt xem trước' : 'Xem trước dữ liệu đối soát'}
-              </button>
+              <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => go('history')}>
+                Lịch sử phiên
+              </Button>
             </div>
           </div>
         )}
 
+        {!loading && !hasRealData && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-outline-variant/60 bg-surface px-4 py-3">
+            <div>
+              <p className="text-xs font-bold text-on-surface">Chưa có dữ liệu đối soát</p>
+              <p className="text-[11px] text-outline">
+                Thêm cửa hàng, tải CSV và chứng cứ — KPI và checklist cập nhật sau khi có phiên xử lý.
+              </p>
+            </div>
+            <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => go('shops')}>
+              Thêm shop
+            </Button>
+          </div>
+        )}
 
-        {/* Header — căn trên + nút đồng chiều cao; mobile xếp dọc full width */}
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6 xl:gap-8">
-          <div className="min-w-0 flex-1 lg:max-w-2xl xl:max-w-3xl">
+        {/* Hero — tránh flex-row ép khối mô tả còn vài px (chữ xuống dòng từng từ) */}
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between xl:gap-8">
+          <div className="w-full min-w-0 xl:min-w-[min(100%,22rem)] xl:flex-1 xl:max-w-2xl">
             <p className="text-[11px] font-black uppercase tracking-[0.22em] text-outline">
-              {isMultiShop
-                ? 'Trung tâm đối soát đa shop'
-                : stores.length === 1
-                  ? 'Kiểm soát shop'
-                  : 'Trung tâm đối soát'}
+              {isMultiShop ? 'Đa cửa hàng' : 'Một cửa hàng'}
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold leading-tight text-balance text-on-surface sm:text-3xl">
-              Chào mừng, {currentUser?.full_name ?? 'bạn'}
+              {isMultiShop ? 'Quản lý nhiều shop' : 'Chuẩn bị hồ sơ kỳ này'}
             </h1>
-            <p className="mt-2 max-w-prose text-sm leading-relaxed text-outline">
+            <p className="mt-2 w-full max-w-prose text-sm leading-relaxed text-outline">
               {isMultiShop
-                ? `Đang quản lý ${showMock && mockMode === 'B' ? 3 : stores.length} shop — xem shop nào lệch, thiếu chứng từ và cần xử lý trước.`
+                ? `Theo dõi ${stores.length} shop — ưu tiên shop rủi ro và bổ sung chứng từ thiếu.`
                 : stores.length === 1
-                  ? `${stores[0].store_name ?? 'Shop'} — gom CSV, đọc chứng từ khấu trừ và đối soát trước khi kê khai.`
-                  : 'Thêm shop và tải dữ liệu để bắt đầu đối soát.'}
+                  ? latestPeriod
+                    ? `${stores[0].store_name ?? 'Shop'} · kỳ gần nhất ${latestPeriod}`
+                    : `${stores[0].store_name ?? 'Shop'} — gom CSV, chứng cứ và đối soát cho hồ sơ kỳ này.`
+                  : 'Thêm shop và tải dữ liệu để bắt đầu.'}
             </p>
           </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row sm:flex-wrap lg:mt-0.5 lg:w-auto lg:flex-nowrap lg:justify-end">
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              className="w-full gap-2 border-2 border-transparent shadow-md shadow-primary/15 sm:w-auto"
-              onClick={() => {
-                if (stores.length === 0) go('shops');
-                else if (primaryStoreId) {
-                  persistActiveStore(primaryStoreId);
-                  go('upload', storeIdSearchParam(primaryStoreId));
-                } else go('upload');
-              }}
-            >
-              <ClipboardCheck size={16} />
-              Đối soát ngay
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              className="w-full gap-2 sm:w-auto"
-              onClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-            >
-              <FileText size={16} />
-              Hồ sơ tháng
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              className="w-full gap-2 sm:w-auto"
-              onClick={() => go('yearend', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-            >
-              <Calendar size={16} />
-              Chuẩn bị hồ sơ năm
-            </Button>
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:flex-row xl:w-auto xl:justify-end">
+            {isMultiShop ? (
+              <>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  className="w-full gap-2 shadow-md shadow-primary/15 sm:w-auto"
+                  onClick={() => go('shops')}
+                >
+                  <Store size={16} />
+                  Mở danh mục shop
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  className="w-full gap-2 sm:w-auto"
+                  onClick={() => go('documents')}
+                >
+                  <FolderOpen size={16} />
+                  Xem hồ sơ
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  className="w-full gap-2 shadow-md shadow-primary/15 sm:w-auto"
+                  onClick={() => {
+                    if (stores.length === 0) go('shops');
+                    else if (primaryStoreId) {
+                      persistActiveStore(primaryStoreId);
+                      go('upload', storeIdSearchParam(primaryStoreId));
+                    } else go('upload');
+                  }}
+                >
+                  <Upload size={16} />
+                  Upload dữ liệu
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  className="w-full gap-2 sm:w-auto"
+                  onClick={() =>
+                    go('documents', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)
+                  }
+                >
+                  <FolderOpen size={16} />
+                  Mở hồ sơ
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* KPI Row */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {kpiCards.map((card) => (
-            <div
-              key={card.label}
-              className={`rounded-2xl border p-4 shadow-sm ${
-                card.accent
-                  ? 'border-red-200 bg-red-50'
-                  : 'border-outline-variant bg-white'
-              }`}
-            >
-              <p className="text-[10px] font-bold uppercase tracking-wider text-outline">
-                {card.label}
-              </p>
-              <p
-                className={`mt-2 font-display text-xl font-bold sm:text-2xl ${
-                  card.accent ? 'text-red-600' : 'text-primary'
-                }`}
-              >
-                {card.value}
-              </p>
-              {card.note && (
-                <p className="mt-1 text-[11px] text-outline">{card.note}</p>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (card.ctaOnClick) card.ctaOnClick();
-                  else go(card.ctaTo, card.ctaSearch);
-                }}
-                className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-              >
-                {card.ctaLabel} <ChevronRight size={14} />
-              </button>
-            </div>
-          ))}
+        {/* KPI — 3 ô */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {isMultiShop ? (
+            <>
+              <KpiTile
+                label="Shop đang theo dõi"
+                value={String(shopsTracked)}
+                note={latestPeriod ? `Kỳ gần nhất: ${latestPeriod}` : 'Đã kết nối'}
+                accent={shopsTracked === 0}
+                onAction={() => go('shops')}
+                actionLabel="Mở danh mục shop"
+              />
+              <KpiTile
+                label="Shop cần xử lý"
+                value={shopsTracked ? String(shopsNeedingAction) : '—'}
+                note="Điểm thấp hoặc có cảnh báo đối soát"
+                accent={shopsNeedingAction > 0}
+                onAction={() => (riskiestShop ? goComplianceForShopName(riskiestShop.name) : go('compliance'))}
+                actionLabel="Xem chi tiết"
+              />
+              <KpiTile
+                label="Shop thiếu file"
+                value={shopsTracked ? String(shopsMissingFiles) : '—'}
+                note="Chưa có báo cáo / ước tính từ phiên"
+                accent={shopsMissingFiles > 0}
+                onAction={() => go('upload')}
+                actionLabel="Tải dữ liệu"
+              />
+            </>
+          ) : (
+            <>
+              <KpiTile
+                label="File đã xác nhận"
+                value={primaryStoreId ? String(docBuckets.confirmed) : '—'}
+                note="Trong kho Hồ sơ / Chứng từ"
+                accent={false}
+                onAction={() =>
+                  go('documents', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)
+                }
+                actionLabel="Mở kho"
+              />
+              <KpiTile
+                label="File cần xem lại"
+                value={primaryStoreId ? String(docBuckets.review) : '—'}
+                note="Trạng thái cần xem lại hoặc thiếu thông tin"
+                accent={docBuckets.review > 0}
+                onAction={() =>
+                  go('documents', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)
+                }
+                actionLabel="Xem trong kho"
+              />
+              <KpiTile
+                label="Hồ sơ còn thiếu"
+                value={missingChecklistItems == null ? '—' : String(missingChecklistItems)}
+                note="Mục checklist chưa đạt (tổng hợp năm)"
+                accent={missingChecklistItems != null && missingChecklistItems > 0}
+                onAction={() => go('yearend', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
+                actionLabel="Chi tiết checklist"
+              />
+            </>
+          )}
         </div>
 
-        {/* ── Mode A: Single shop ── */}
-        {!isMultiShop && (
-          <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                Xu hướng doanh thu &amp; đối soát chứng từ khấu trừ
-              </h2>
-              {showMock && (
-                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
-                  Demo preview
-                </span>
-              )}
-              {stores.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => go('shops')}
-                  className="flex items-center gap-1 text-xs font-bold text-primary hover:underline"
-                >
-                  <PlusCircle size={13} /> Thêm shop
-                </button>
-              )}
-            </div>
+        {/* ── 1 shop: checklist + chứng từ gần nhất ── */}
+        {isSingleShopLayout && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+            <section className="lg:col-span-8">
+              <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
+                <div className="flex flex-col gap-3 border-b border-outline-variant/60 bg-surface/50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                  <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
+                    <ClipboardCheck className="size-5 text-primary" />
+                    Checklist hồ sơ
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-outline hover:border-primary/40 hover:text-primary"
+                      onClick={() => setShowOnlyMissing((v) => !v)}
+                    >
+                      {showOnlyMissing ? 'Xem tất cả' : 'Chỉ mục còn thiếu'}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary hover:underline"
+                      onClick={() => void refetchCore()}
+                    >
+                      <RefreshCw className="size-4" />
+                      Làm mới
+                    </button>
+                  </div>
+                </div>
+                <ul className="divide-y divide-outline-variant/40">
+                  {checklistRows.length === 0 && (
+                    <li className="p-5 text-sm text-outline">
+                      Chưa có checklist tổng hợp. Sau khi có dữ liệu phiên và báo cáo năm, các mục sẽ hiển thị tại đây.
+                    </li>
+                  )}
+                  {(showOnlyMissing ? checklistRows.filter((r) => !r.done) : checklistRows).map((row) => (
+                    <li
+                      key={row.title}
+                      className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+                    >
+                      <div className="flex items-start gap-4">
+                        <div
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
+                            row.done ? 'bg-emerald-100' : 'bg-slate-200'
+                          }`}
+                        >
+                          {row.done ? (
+                            <Check className="size-4 text-emerald-600" strokeWidth={3} />
+                          ) : (
+                            <Clock className="size-4 text-slate-500" />
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-on-surface">{row.title}</p>
+                          <p className="text-xs text-outline">{row.sub}</p>
+                        </div>
+                      </div>
+                      {row.meta && (
+                        <span className="shrink-0 font-mono text-[11px] text-outline sm:text-right">
+                          {row.meta}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
 
-            {trendData ? (
-              <div className="grid gap-4 lg:grid-cols-2">
-                <TrendChart
-                  data={trendData}
-                  onChartClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-                />
-                {taxDetail ? (
-                  <TaxPreviewChart
-                    {...taxDetail}
-                    onChartClick={() => go('compliance', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-                  />
+            <aside className="lg:col-span-4">
+              <div className="rounded-2xl border border-outline-variant bg-white p-5 shadow-sm">
+                <h3 className="font-display text-base font-bold text-on-surface">Chứng từ gần nhất</h3>
+                {!recentDoc || !recentDocTitle ? (
+                  <p className="mt-3 text-sm text-outline">Chưa có chứng từ trong kho. Upload để thấy bản ghi mới nhất.</p>
                 ) : (
-                  <EmptyChart message="Chưa có dữ liệu đối soát thuế (tạm tính). Hãy tải CSV và chứng từ rồi chạy đối soát." />
+                  <div className="mt-4 space-y-3">
+                    <p className="text-sm font-semibold text-on-surface break-words">{recentDocTitle}</p>
+                    {recentDoc.type === 'item' && (
+                      <ul className="space-y-1.5 text-[11px] text-outline">
+                        {recentDoc.item.period && (
+                          <li>
+                            <span className="font-bold text-on-surface">Kỳ:</span> {recentDoc.item.period}
+                          </li>
+                        )}
+                        <li>
+                          <span className="font-bold text-on-surface">Loại:</span> {recentDoc.item.document_type}
+                        </li>
+                        <li>
+                          <span className="font-bold text-on-surface">Trạng thái:</span> {recentDoc.item.status}
+                        </li>
+                      </ul>
+                    )}
+                    <div className="flex flex-col gap-2 pt-2">
+                      <Button type="button" variant="outline" size="sm" className="gap-2" onClick={openRecentFile}>
+                        <FileText size={14} />
+                        Mở file
+                      </Button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                        onClick={() =>
+                          go('documents', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)
+                        }
+                      >
+                        Xem toàn bộ kho <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
-            ) : (
-              <EmptyChart message="Chưa có dữ liệu trend (cần ít nhất 2 kỳ). Tải dữ liệu để xem biểu đồ." />
-            )}
-
-            {!isMultiShop && singleShopSummaryRow && (hasRealData || showMock) && (
-              <div className="mt-4 overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
-                <div className="border-b border-outline-variant/40 bg-surface px-4 py-2.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-outline">Tóm tắt shop / kỳ</p>
-                </div>
-                <table className="w-full text-sm">
-                  <tbody>
-                    <tr className="hover:bg-surface/60">
-                      <td className="px-4 py-3 font-semibold text-on-surface">{singleShopSummaryRow.name}</td>
-                      <td className="px-4 py-3 text-right font-mono text-primary">
-                        {singleShopSummaryRow.revenue > 0 ? formatVnd(singleShopSummaryRow.revenue) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          className="text-xs font-bold text-primary hover:underline"
-                          onClick={() => goUploadForShopName(singleShopSummaryRow.name)}
-                        >
-                          Đối soát
-                        </button>
-                        <span className="mx-2 text-outline">·</span>
-                        <button
-                          type="button"
-                          className="text-xs font-bold text-primary hover:underline"
-                          onClick={() => go('reports', primaryStoreId ? storeIdSearchParam(primaryStoreId) : undefined)}
-                        >
-                          Hồ sơ tháng
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+            </aside>
+          </div>
         )}
 
-        {/* ── Mode B: Multi-shop ── */}
+        {/* ── Đa shop: shop rủi ro nhất + tổng hợp theo kỳ ── */}
         {isMultiShop && (
-          <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-base font-bold text-on-surface">
-                So sánh shop &amp; mức sẵn sàng kê khai
-              </h2>
-              {showMock && (
-                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
-                  Demo preview
-                </span>
-              )}
-              {latestPeriod && (
-                <span className="rounded-full border border-outline-variant/60 px-2.5 py-0.5 text-[11px] font-medium text-outline">
-                  Kỳ gần nhất: {latestPeriod}
-                </span>
-              )}
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              {shopCompareData ? (
-                <MultiShopCompareChart
-                  data={shopCompareData}
-                  period={latestPeriod ?? undefined}
-                  onChartClick={() => go('shops')}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+            <section className="lg:col-span-5">
+              <div className="rounded-2xl border-2 border-red-100 bg-gradient-to-b from-red-50/50 to-white p-5 shadow-sm sm:p-6">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-red-700">Shop rủi ro nhất</p>
+                {riskiestShop ? (
+                  <>
+                    <p className="mt-2 font-display text-xl font-bold text-on-surface">{riskiestShop.name}</p>
+                    <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+                      <span className="rounded-full bg-white px-2.5 py-1 font-bold text-on-surface shadow-sm">
+                        Điểm: {riskiestShop.score}/100
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-2.5 py-1 font-bold text-amber-800">
+                        Cảnh báo: {riskiestShop.alertCount}
+                      </span>
+                    </div>
+                    {riskiestRevenue != null && riskiestRevenue > 0 && (
+                      <p className="mt-3 text-sm text-outline">
+                        Doanh thu tham chiếu:{' '}
+                        <span className="font-mono font-semibold text-primary">{formatVnd(riskiestRevenue)}</span>
+                      </p>
+                    )}
+                    <p className="mt-3 text-xs text-outline">
+                      Ưu tiên đối soát và bổ sung chứng cứ cho shop này trước.
+                    </p>
+                    <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="md"
+                        className="gap-2"
+                        onClick={() => goComplianceForShopName(riskiestShop.name)}
+                      >
+                        Sức khỏe hồ sơ
+                        <ArrowRight className="size-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="md"
+                        className="gap-2"
+                        onClick={() => goUploadForShopName(riskiestShop.name)}
+                      >
+                        <Upload size={16} />
+                        Upload thêm
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-3 text-sm text-outline">
+                    Chưa đủ dữ liệu để xếp hạng. Chạy đối soát cho từng shop.
+                  </p>
+                )}
+              </div>
+            </section>
+            <section className="lg:col-span-7">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-on-surface">Tổng hợp theo kỳ</h2>
+                {latestPeriod && (
+                  <span className="rounded-full border border-outline-variant/60 px-2.5 py-0.5 text-[11px] font-medium text-outline">
+                    Kỳ gần nhất: {latestPeriod}
+                  </span>
+                )}
+              </div>
+              {trendData ? (
+                <TrendChart
+                  data={trendData}
+                  onChartClick={() => go('reports')}
                 />
               ) : (
-                <EmptyChart message="Chưa có dữ liệu doanh thu để so sánh giữa các shop." />
+                <EmptyChart message="Chưa có đủ kỳ để vẽ xu hướng (cần ít nhất 2 kỳ có dữ liệu)." />
               )}
-              {shopScoreData ? (
-                <ComplianceScoreChart data={shopScoreData} onShopBarClick={(name) => goComplianceForShopName(name)} />
-              ) : (
-                <EmptyChart message="Chưa có mức sẵn sàng kê khai theo shop. Hãy chạy đối soát cho từng shop." />
-              )}
-            </div>
-
-            {/* Summary table */}
-            {shopCompareData && (
-              <div className="mt-4 overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-outline-variant/40 bg-surface text-left">
-                      <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-outline">Cửa hàng</th>
-                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">Doanh thu</th>
-                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">
-                        Thuế (tham chiếu)
-                      </th>
-                      <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-outline">
-                        Mức sẵn sàng
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shopCompareData.map((row) => {
-                      const score = shopScoreByName.get(row.name)?.score;
-                      return (
-                        <tr
-                          key={row.name}
-                          role="button"
-                          tabIndex={0}
-                          className="cursor-pointer border-b border-outline-variant/20 last:border-0 hover:bg-surface/60"
-                          onClick={() => goShopsWorkspaceForShopName(row.name)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              goShopsWorkspaceForShopName(row.name);
-                            }
-                          }}
-                        >
-                          <td className="px-4 py-3 font-semibold text-on-surface">{row.name}</td>
-                          <td className="px-4 py-3 text-right font-mono text-primary">
-                            {row.revenue > 0 ? formatVnd(row.revenue) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-outline">
-                            {row.tax > 0 ? formatVnd(row.tax) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            {score != null && score > 0 ? (
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                                  score >= 80
-                                    ? 'bg-emerald-100 text-emerald-700'
-                                    : score >= 60
-                                      ? 'bg-amber-100 text-amber-700'
-                                      : 'bg-red-100 text-red-600'
-                                }`}
-                              >
-                                {score}/100
-                              </span>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+            </section>
+          </div>
         )}
 
-        {/* ── Alerts section ── */}
-        {alerts.length > 0 && (
-          <section>
-            <h2 className="mb-3 font-display text-base font-bold text-on-surface">
-              Cảnh báo cần xử lý
-            </h2>
+        <section>
+          <h2 className="mb-3 font-display text-base font-bold text-on-surface">
+            Cảnh báo đối soát (ước tính gần nhất)
+          </h2>
+          {rawAlerts.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-outline-variant/70 bg-surface/40 px-4 py-3 text-sm text-outline">
+              Chưa có cảnh báo từ bản ghi ước tính thuế mới nhất. Sau khi upload và chạy đối soát, các mã như lệch
+              CSV/chứng từ hoặc ngưỡng doanh thu sẽ hiển thị tại đây.{' '}
+              <button type="button" className="font-bold text-primary hover:underline" onClick={() => go('compliance')}>
+                Mở Sức khỏe hồ sơ
+              </button>
+            </p>
+          ) : (
             <div className="space-y-2">
-              {alerts.slice(0, 4).map((alert) => (
+              {rawAlerts.slice(0, 4).map((alert) => (
                 <button
                   key={`${alert.code}-${alert.message}`}
                   type="button"
@@ -847,9 +769,7 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
                     <p className="text-sm font-semibold text-on-surface">
                       {alert.message ?? 'Cần kiểm tra hồ sơ'}
                     </p>
-                    <p className="mt-1 text-[11px] font-bold text-primary">
-                      Bấm để xem sức khỏe kiểm soát / phiên liên quan →
-                    </p>
+                    <p className="mt-1 text-[11px] font-bold text-primary">Mở đối soát chi tiết →</p>
                   </div>
                   <StatusBadge
                     status={alert.level === 'WARNING' ? 'error' : 'processing'}
@@ -858,59 +778,101 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
                 </button>
               ))}
             </div>
+          )}
+        </section>
+
+        {/* Phiên xử lý (job in-memory) — đặt dưới cảnh báo đối soát */}
+        {currentUser?.id && (
+          <section className="rounded-2xl border border-outline-variant/80 bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-on-surface">Cảnh báo phiên xử lý</h2>
+              <button
+                type="button"
+                className="text-[11px] font-bold uppercase tracking-wider text-primary hover:underline"
+                onClick={() => go('history')}
+              >
+                Xem tất cả phiên →
+              </button>
+            </div>
+            {sessionJobsLoading ? (
+              <div className="flex items-center gap-2 text-sm text-outline">
+                <Loader2 className="size-4 animate-spin" />
+                Đang tải trạng thái phiên…
+              </div>
+            ) : sessionJobsError.length === 0 && sessionJobsProcessing.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-outline-variant/70 bg-surface/40 px-4 py-3 text-sm text-outline">
+                Không có phiên lỗi hoặc đang xử lý trong phiên làm việc hiện tại. Danh sách đầy đủ nằm ở{' '}
+                <button type="button" className="font-bold text-primary hover:underline" onClick={() => go('history')}>
+                  Lịch sử phiên
+                </button>
+                .
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {sessionJobsError.map((j) => (
+                  <li key={j.job_id}>
+                    <button
+                      type="button"
+                      onClick={() => openUploadForJob(j.job_id, j.store_id)}
+                      className="flex w-full items-start gap-3 rounded-xl border border-red-200 bg-red-50/90 p-3 text-left transition-colors hover:border-red-300"
+                    >
+                      <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-600" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-red-700">Phiên lỗi</p>
+                        <p className="mt-0.5 truncate font-mono text-xs text-outline">{j.filename ?? j.job_id}</p>
+                        <p className="mt-1 text-sm font-semibold text-on-surface">
+                          {j.error?.trim() || 'Pipeline không hoàn tất. Mở để xem chi tiết hoặc tải lại.'}
+                        </p>
+                        <p className="mt-1 text-[11px] font-bold text-primary">Mở Upload / Review →</p>
+                      </div>
+                      <StatusBadge status="error" label="Lỗi" />
+                    </button>
+                  </li>
+                ))}
+                {sessionJobsProcessing.map((j) => (
+                  <li key={j.job_id}>
+                    <button
+                      type="button"
+                      onClick={() => openUploadForJob(j.job_id, j.store_id)}
+                      className="flex w-full items-start gap-3 rounded-xl border border-sky-200 bg-sky-50/80 p-3 text-left transition-colors hover:border-sky-300"
+                    >
+                      <Clock className="mt-0.5 size-5 shrink-0 text-sky-700" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-sky-800">Đang xử lý</p>
+                        <p className="mt-0.5 truncate font-mono text-xs text-outline">{j.filename ?? j.job_id}</p>
+                        <p className="mt-1 text-sm text-on-surface">
+                          Phiên vẫn chạy trong phiên làm việc này — mở trang Tải dữ liệu để theo dõi.
+                        </p>
+                      </div>
+                      <StatusBadge status="processing" label="Chạy" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 
-        {/* ── Add shop CTA (no shops) ── */}
         {stores.length === 0 && !loading && (
           <div className="space-y-5 rounded-2xl border-2 border-dashed border-outline-variant p-6 text-center">
             <div className="flex flex-col items-center gap-3">
               <Store size={36} className="text-outline/40" />
-              <p className="font-display font-bold text-on-surface">Bắt đầu với 3 bước đơn giản</p>
+              <p className="font-display font-bold text-on-surface">Bắt đầu với cửa hàng đầu tiên</p>
               <p className="max-w-xl text-sm text-outline">
-                Thêm cửa hàng, tải dữ liệu và xem kết quả để theo dõi tình trạng hồ sơ ngay trên hệ thống.
+                Thêm shop, upload CSV và chứng cứ — checklist và kho hồ sơ sẽ cập nhật theo từng phiên.
               </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[
-                { step: 'Bước 1', title: 'Thêm cửa hàng', sub: 'Khai báo shop bạn muốn theo dõi', target: 'shops' },
-                { step: 'Bước 2', title: 'Tải dữ liệu', sub: 'Tải CSV và chứng từ', target: 'upload' },
-                { step: 'Bước 3', title: 'Đối soát & hồ sơ', sub: 'Xem báo cáo tháng và mức sẵn sàng', target: 'reports' },
-              ].map((item) => (
-                <button
-                  key={item.step}
-                  type="button"
-                  onClick={() => go(item.target)}
-                  className="rounded-xl border border-outline-variant bg-white p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
-                >
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{item.step}</p>
-                  <p className="mt-1 text-sm font-semibold text-on-surface">{item.title}</p>
-                  <p className="mt-1 text-xs text-outline">{item.sub}</p>
-                </button>
-              ))}
-            </div>
-            <div className="flex justify-center">
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                className="mt-1 gap-2"
-                onClick={() => go('shops')}
-              >
-                <PlusCircle size={16} /> Thêm cửa hàng đầu tiên
-              </Button>
-            </div>
+            <Button type="button" variant="primary" size="md" className="gap-2" onClick={() => go('shops')}>
+              <PlusCircle size={16} /> Thêm cửa hàng
+            </Button>
           </div>
         )}
       </div>
 
-      {/* ── Right sidebar ── */}
-      <aside className="hidden xl:flex w-72 shrink-0 flex-col gap-4 sticky top-4">
+      <aside className="sticky top-4 hidden w-72 shrink-0 flex-col gap-4 xl:flex">
         <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-outline">
-          Thông tin phụ trợ
+          Thông tin phụ trợ cho hồ sơ
         </p>
-
-        {/* Gợi ý từ Scaify */}
         <div className="rounded-2xl border border-primary/15 bg-gradient-to-b from-primary/5 to-white p-4 shadow-sm">
           <div className="mb-3 flex items-center gap-2">
             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -920,67 +882,94 @@ export default function Home({ onNavigate, currentUser }: HomeProps) {
           </div>
           <div className="space-y-2.5 text-[11px] leading-relaxed text-on-surface">
             <p>
-              <span className="font-bold text-primary">Tôi đang lệch ở đâu?</span>{' '}
-              Xem cảnh báo, đối soát CSV với chứng từ khấu trừ và nhật ký kiểm toán.
+              <span className="font-bold text-primary">File đã xác nhận</span> là chứng từ đã vào kho với trạng thái phù
+              hợp; <span className="font-bold text-primary">cần xem lại</span> gồm mục thiếu thông tin hoặc cần kiểm tra.
             </p>
             <p>
-              <span className="font-bold text-primary">Tôi cần làm gì tiếp theo?</span>{' '}
-              Dùng các nút hành động trên từng thẻ và biểu đồ — mỗi thẻ dẫn tới bước xử lý cụ thể.
+              Checklist lấy từ tổng hợp năm (API); có thể mở Chi tiết checklist để xem trang Chuẩn bị hồ sơ cuối năm.
             </p>
           </div>
         </div>
-
-        {/* Scaify Update */}
         <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="font-display text-sm font-bold text-on-surface">Scaify Update</h3>
             <ChevronRight size={14} className="text-outline" />
           </div>
           <div className="space-y-3">
-            {UPDATES.map((u) => (
-              <button
-                key={u.title}
-                type="button"
-                className="block w-full rounded-xl p-2 text-left transition-colors hover:bg-surface"
-              >
+            {PRODUCT_UPDATES.map((u) => (
+              <div key={u.title} className="rounded-xl p-2">
                 <div className="mb-1 flex items-center gap-2">
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${u.tagColor}`}>
-                    {u.tag}
-                  </span>
+                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${u.tagColor}`}>{u.tag}</span>
                   <span className="text-[10px] text-outline">{u.date}</span>
                 </div>
                 <p className="text-xs font-semibold leading-snug text-on-surface">{u.title}</p>
-              </button>
+              </div>
             ))}
           </div>
         </div>
-
-        {/* Nhật ký hoạt động */}
         <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display text-sm font-bold text-on-surface">Nhật ký hoạt động</h3>
+            <h3 className="font-display text-sm font-bold text-on-surface">Đi nhanh</h3>
             <ChevronRight size={14} className="text-outline" />
           </div>
-          <div className="space-y-3">
-            {ACTIVITY.map((a, i) => (
-              <div key={i} className="flex gap-2">
-                <div className="mt-1.5 flex flex-col items-center">
-                  <span className="size-2 rounded-full bg-primary" />
-                  {i < ACTIVITY.length - 1 && (
-                    <span className="mt-1 w-px flex-1 bg-outline-variant/40" />
-                  )}
-                </div>
-                <div className="min-w-0 pb-2">
-                  <p className="text-xs text-on-surface">
-                    <span className="font-bold text-primary">{a.actor}</span> {a.action}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-outline">{a.time}</p>
-                </div>
-              </div>
+          <div className="space-y-2">
+            {[
+              { title: 'Hồ sơ / Chứng từ', sub: 'Kho file theo kỳ và shop', page: 'documents' as const },
+              { title: 'Tải dữ liệu', sub: 'CSV, chứng cứ, chọn ngữ cảnh kỳ', page: 'upload' as const },
+              { title: 'Lịch sử phiên', sub: 'Theo dõi job đã xử lý', page: 'history' as const },
+            ].map((item) => (
+              <button
+                key={item.page}
+                type="button"
+                onClick={() => go(item.page)}
+                className="block w-full rounded-xl border border-transparent p-2.5 text-left transition-colors hover:border-primary/25 hover:bg-primary/5"
+              >
+                <p className="text-xs font-semibold text-on-surface">{item.title}</p>
+                <p className="mt-0.5 text-[11px] text-outline">{item.sub}</p>
+              </button>
             ))}
           </div>
         </div>
       </aside>
     </motion.div>
+  );
+}
+
+function KpiTile({
+  label,
+  value,
+  note,
+  accent,
+  actionLabel,
+  onAction,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  accent: boolean;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <div
+      className={`rounded-2xl border p-4 shadow-sm ${
+        accent ? 'border-red-200 bg-red-50' : 'border-outline-variant bg-white'
+      }`}
+    >
+      <p className="text-[10px] font-bold uppercase tracking-wider text-outline">{label}</p>
+      <p
+        className={`mt-2 font-display text-xl font-bold sm:text-2xl ${accent ? 'text-red-600' : 'text-primary'}`}
+      >
+        {value}
+      </p>
+      <p className="mt-1 text-[11px] text-outline">{note}</p>
+      <button
+        type="button"
+        onClick={onAction}
+        className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+      >
+        {actionLabel} <ChevronRight size={14} />
+      </button>
+    </div>
   );
 }

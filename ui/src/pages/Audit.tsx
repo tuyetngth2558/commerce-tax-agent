@@ -103,7 +103,7 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
       <header className="mb-8 flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
         <div className="space-y-4">
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Nhật ký Kiểm toán
+            Nhật ký thay đổi dữ liệu
           </h1>
           <p className="max-w-xl text-sm leading-relaxed text-outline">
             Theo dõi ai đã làm gì, với đối tượng nào và lúc nào. Dùng để truy vết thay đổi khi cần đối soát.
@@ -213,7 +213,7 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
         )}
         {!loading && !error && entries.length === 0 && (
           <div className="p-8 text-center text-sm text-outline">
-            Chưa có audit log trong database.
+            Chưa có nhật ký thay đổi trong database.
           </div>
         )}
         {!loading && !error && entries.length > 0 && filteredEntries.length === 0 && (

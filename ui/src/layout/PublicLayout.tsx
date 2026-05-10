@@ -21,7 +21,7 @@ export default function PublicLayout() {
       <div className="border-b border-outline-variant/30 bg-gradient-to-r from-primary/90 via-primary to-secondary/90 text-white">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-2 text-center sm:flex-row sm:text-left sm:px-6 lg:px-8">
           <p className="font-display text-[11px] font-semibold tracking-wide sm:text-xs">
-            Nền tảng trợ lý thuế & đối soát TMĐT — minh bạch luận chứng.
+            Nền tảng đối soát & kiểm soát thuế TMĐT — dữ liệu sạch trước khi kê khai.
           </p>
           <Link
             to="/register"
@@ -41,7 +41,7 @@ export default function PublicLayout() {
             <div className="hidden leading-tight sm:block">
               <span className="font-display text-base font-black tracking-tight text-primary">Scaify</span>
               <p className="font-display text-[9px] font-bold uppercase tracking-[0.18em] text-outline">
-                Trợ lý thuế AI
+                Đối soát & Kiểm soát thuế
               </p>
             </div>
           </Link>
@@ -205,10 +205,11 @@ export default function PublicLayout() {
           <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 text-center text-xs text-white/45 sm:flex-row sm:text-left">
             <div className="flex items-center gap-2">
               <Logo className="h-8 w-auto opacity-90" />
-              <span>© {new Date().getFullYear()} Scaify</span>
+              <span>© {new Date().getFullYear()} Scaify AI Intelligence</span>
+
             </div>
             <p className="text-center sm:text-right">
-              Trợ lý thuế AI — hỗ trợ đối soát & giải thích; không thay thế kiểm toán / đại lý thuế.
+              Scaify — Lớp đối soát & kiểm soát thuế TMĐT; không thay thế kế toán / đại lý thuế.
             </p>
           </div>
         </div>

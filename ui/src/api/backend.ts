@@ -59,8 +59,6 @@ export interface CorrectionPayload {
   total_amount?: number;
   issue_date?: string;
   revenue_raw?: number;
-  platform_fees?: number;
-  refunds?: number;
 }
 
 export interface CorrectionResponse {

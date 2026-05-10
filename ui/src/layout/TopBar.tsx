@@ -21,6 +21,7 @@ export default function TopBar({
     home: 'Trang chủ',
     shops: 'Quản lý cửa hàng',
     upload: 'Tải dữ liệu',
+    documents: 'Hồ sơ / Chứng từ',
     history: 'Lịch sử phiên',
     compliance: 'Sức khỏe tuân thủ',
     reports: 'Báo cáo tháng',

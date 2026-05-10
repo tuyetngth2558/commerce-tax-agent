@@ -82,6 +82,8 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
 def aggregate_node(state: AgentState) -> dict:
     """
     Gộp kết quả từ worker_results thành financial_summary.
+    Scope mới (non-payment platform): CSV chỉ có revenue, OCR là chứng từ giao dịch.
+
     Chạy SAU KHI cả hai worker hoàn thành (LangGraph tự đợi).
     """
     results = state.get("worker_results", [])
@@ -101,45 +103,33 @@ def aggregate_node(state: AgentState) -> dict:
 
         if source == "image_ocr":
             data = result.get("data", {})
-            # Ưu tiên schema mới (revenue/vat_tax), fallback về alias cũ (subtotal/vat_amount)
-            revenue_total = _safe_float(data.get("revenue"), _safe_float(data.get("subtotal"), 0.0))
-            vat_tax       = _safe_float(data.get("vat_tax"), _safe_float(data.get("vat_amount"), 0.0))
-            total_amount  = _safe_float(data.get("total"), 0.0)
+            # Schema mới: document_category, amount, revenue
+            revenue_total = _safe_float(data.get("revenue"), _safe_float(data.get("amount"), 0.0))
+            amount        = _safe_float(data.get("amount"), 0.0)
 
             summary["total_revenue"] += revenue_total
             summary["ocr_detail"] = {
-                "vendor":         data.get("withholding_org_name") or data.get("vendor"),
-                "invoice_number": data.get("document_no") or data.get("invoice_number"),
-                "date":           data.get("issue_date") or data.get("date"),
-                "subtotal":       revenue_total,
-                "vat_amount":     vat_tax,
-                "total":          total_amount,
-                "currency":       data.get("currency", "VND"),
-                "items":          data.get("items", []),
+                "document_category": data.get("document_category", "unknown"),
+                "amount":            amount,
+                "revenue":           revenue_total,
+                "transaction_date":  data.get("transaction_date") or "N/A",
+                "counterparty":      data.get("counterparty") or "N/A",
+                "order_id":          data.get("order_id") or "N/A",
+                "seller_name":       data.get("seller_name") or "N/A",
+                "seller_tax_code":   data.get("seller_tax_code") or "N/A",
+                "confidence":        data.get("confidence", 0.0),
+                "needs_review":      data.get("needs_review", False),
+                "items":             data.get("items", []),
             }
 
         elif source == "csv_extractor":
             data = result.get("data", {})
             stat = data.get("summary", {})
 
-            # Cột ưu tiên cho doanh thu (revenue)
-            _REVENUE_COLS  = ("revenue_raw", "revenue", "sales", "doanh_thu")
-            # Cột ưu tiên cho chi phí (expense)
-            _EXPENSE_COLS  = ("amount", "total", "unit_price", "platform_fees",
-                              "refunds", "expense", "chi_phi")
+            # Schema mới: chỉ có revenue (bỏ platform_fees, refunds)
+            revenue_total = _safe_float(stat.get("revenue", {}).get("sum", 0))
 
-            revenue_total = 0.0
-            for col in _REVENUE_COLS:
-                if col in stat:
-                    revenue_total = _safe_float(stat[col].get("sum", 0))
-                    break
-
-            expense_total = 0.0
-            for col in _EXPENSE_COLS:
-                if col in stat:
-                    expense_total += _safe_float(stat[col].get("sum", 0))
-
-            # Nếu không tìm được cột doanh thu, dùng cột số lớn nhất làm revenue
+            # Nếu không tìm được cột revenue, dùng cột số lớn nhất
             if revenue_total == 0.0 and stat:
                 revenue_total = max(
                     (_safe_float(v.get("sum", 0)) for v in stat.values()),
@@ -147,19 +137,15 @@ def aggregate_node(state: AgentState) -> dict:
                 )
 
             summary["total_revenue"]  += revenue_total
-            summary["total_expenses"] += expense_total
             summary["csv_detail"] = {
                 "row_count":   data.get("row_count", 0) or len(data.get("records") or []),
                 "columns":     data.get("headers", []),
-                "expense_sum": expense_total,
                 "totals": {col: v.get("sum", 0) for col, v in stat.items()},
             }
 
-    summary["taxable_income"] = summary["total_revenue"] - summary["total_expenses"]
+    summary["taxable_income"] = summary["total_revenue"]  # không có expense ở cấp CSV
     print(
-        f"✅[Aggregate] Doanh thu: {summary['total_revenue']:,.0f} | "
-        f"Chi phí: {summary['total_expenses']:,.0f} | "
-        f"Chịu thuế: {summary['taxable_income']:,.0f} VND"
+        f"✅[Aggregate] Doanh thu: {summary['total_revenue']:,.0f} VND"
     )
     return {"financial_summary": summary}
 
@@ -226,13 +212,17 @@ def _build_prompt(result: dict[str, Any]) -> str:
             for it in (ocr.get("items") or [])
         )
         ocr_block = f"""
-[KẾT QUẢ OCR — HÓA ĐƠN ẢNH]
-  Nhà cung cấp   : {ocr.get('vendor', 'N/A')}
-  Số hóa đơn     : {ocr.get('invoice_number', 'N/A')}
-  Ngày           : {ocr.get('date', 'N/A')}
-  Doanh thu      : {fmt(ocr.get('subtotal', 0))}
-  VAT trên HĐ    : {fmt(ocr.get('vat_amount', 0))}
-  Tổng HĐ        : {fmt(ocr.get('total', 0))}
+[KẾT QUẢ OCR — CHỨNG TỪ GIAO DỊCH]
+  Loại chứng từ         : {ocr.get('document_category', 'N/A')}
+  Số tiền (amount)      : {fmt(ocr.get('amount', 0))}
+  Doanh thu (revenue)   : {fmt(ocr.get('revenue', 0))}
+  Ngày giao dịch        : {ocr.get('transaction_date', 'N/A')}
+  Mã số thuế người bán  : {ocr.get('seller_tax_code', 'N/A')}
+  Tên người bán         : {ocr.get('seller_name', 'N/A')}
+  Đơn hàng              : {ocr.get('order_id', 'N/A')}
+  Đối tác               : {ocr.get('counterparty', 'N/A')}
+  Confidence            : {ocr.get('confidence', 0.0)}
+  Cần review            : {ocr.get('needs_review', False)}
   Danh mục hàng:
 {items}"""
 
@@ -250,12 +240,11 @@ def _build_prompt(result: dict[str, Any]) -> str:
                 f"  Lý do          : {clf.get('reasoning', 'N/A')}\n"
             )
         csv_block = f"""
-[KẾT QUẢ CSV — FILE GIAO DỊCH]
+[KẾT QUẢ CSV — FILE DOANH THU]
 {clf_lines}  Số dòng        : {csv.get('row_count', 0)}
   Các cột        : {cols}
   Tổng cột số:
-{totals}
-  Tổng chi phí   : {fmt(csv.get('expense_sum', 0))}"""
+{totals}"""
 
     tax_block = format_tax_prompt_block(taxes)
 
@@ -263,35 +252,32 @@ def _build_prompt(result: dict[str, Any]) -> str:
     if errors:
         error_block = "\n[CẢNH BÁO]\n" + "\n".join(f"  ! {e}" for e in errors)
 
-    # Lấy dashboard từ tax_calculations để gắn vào prompt
     dash = taxes.get("dashboard") or {}
 
     return f"""Bạn là chuyên gia tài chính kế toán cao cấp tại Việt Nam, \
-chuyên về thuế hộ kinh doanh thương mại điện tử.
+chuyên về thuế hộ kinh doanh thương mại điện tử (nền tảng không có chức năng thanh toán).
 Dưới đây là dữ liệu tài chính trích xuất tự động từ hệ thống AI đa agent:
 
 Nguồn dữ liệu:
-  • Ảnh hóa đơn : {inputs.get('image_path') or '(không có)'}
-  • File CSV    : {inputs.get('csv_path') or '(không có)'}
+  • Ảnh chứng từ : {inputs.get('image_path') or '(không có)'}
+  • File CSV     : {inputs.get('csv_path') or '(không có)'}
 {ocr_block}
 {csv_block}
 [TÓM TẮT TÀI CHÍNH]
   Tổng doanh thu     : {fmt(summary.get('total_revenue', 0))}
-  Tổng chi phí       : {fmt(summary.get('total_expenses', 0))}
-  Thu nhập chịu thuế : {fmt(summary.get('taxable_income', 0))}
 {tax_block}
 [DASHBOARD]
   Mức rủi ro thuế    : {dash.get('risk_level', 'N/A')}
-  % ngưỡng 500 triệu : {dash.get('pct_of_threshold', 0):.1f}%
+  % ngưỡng 1 tỷ      : {dash.get('pct_of_threshold', 0):.1f}%
   Số cảnh báo        : {dash.get('alerts_count', 0)}
 {error_block}
 
 Nhiệm vụ: Viết **báo cáo tổng hợp tài chính chuyên nghiệp** bằng tiếng Việt, gồm:
-1. **Tổng quan** — doanh thu thuần, chi phí, tình trạng vượt ngưỡng thuế.
-2. **Phân tích hóa đơn** — chi tiết từ OCR (nếu có).
-3. **Phân tích doanh thu TMĐT** — chi tiết từ file CSV (theo sàn nếu có).
-4. **Nghĩa vụ thuế preview** — GTGT + TNCN phải nộp  dựa trên thu nhập chịu thuế, lưu ý đây là *tax preview*.
-5. **Cảnh báo ngưỡng** — trạng thái vượt / sắp vượt 500 triệu và rủi ro liên quan.
+1. **Tổng quan** — doanh thu, tình trạng vượt ngưỡng thuế.
+2. **Phân tích chứng từ giao dịch** — chi tiết từ OCR (nếu có).
+3. **Phân tích doanh thu CSV** — chi tiết từ file doanh thu.
+4. **Nghĩa vụ thuế preview** — GTGT + TNCN phải nộp dựa trên doanh thu, lưu ý đây là *tax preview* (không offset thuế đã khấu trừ).
+5. **Cảnh báo ngưỡng** — trạng thái vượt / sắp vượt 1 tỷ và rủi ro liên quan.
 6. **Khuyến nghị** — 2–3 khuyến nghị thực tiễn.
 
 Viết súc tích, rõ ràng, có số liệu cụ thể. Dùng Markdown."""
@@ -332,7 +318,7 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
     explain_tax = list(tax_calc.get("explain_tax") or [])
 
     annualized = _safe_float(tr.get("annualized_revenue"), 0.0)
-    threshold = _safe_float(tr.get("threshold_annual"), 500_000_000.0)
+    threshold = _safe_float(tr.get("threshold_annual"), 1_000_000_000.0)
     is_above = bool(tr.get("is_above_threshold", False))
     threshold_msg = (
         f"Doanh thu quy doi nam {annualized:,.0f} VND vuot nguong {threshold:,.0f} VND."
@@ -341,10 +327,11 @@ def _build_final_tax_output(tax_calc: dict[str, Any]) -> dict[str, Any]:
     )
 
     law_explain = (
-        "hộ kinh doanh được theo dõi ngưỡng doanh thu nam 500 triệu VND; "
+        "Hộ kinh doanh được theo dõi ngưỡng doanh thu năm 1 tỷ VND (theo Nghị định 1-41/2026); "
         "khi vượt ngưỡng thì cảnh báo nghiệp vụ thuế được kích hoạt. "
-        "Thuế preview được tính trên doanh thu thuần (revenue_raw - platform_fees - refunds) "
-        "với tỷ lệ GTGT/TNCN theo nhóm ngành; offset thuế đã khấu trừ chỉ khi chứng từ OCR đủ điều kiện."
+        "Thuế preview được tính trên revenue_raw (đối với nền tảng không có chức năng thanh toán, "
+        "CSV chỉ chứa doanh thu) với tỷ lệ GTGT/TNCN theo nhóm ngành; "
+        "không offset thuế đã khấu trừ do không có chứng từ khấu trừ."
     )
 
     merged_dashboard = dict(dashboard)
@@ -554,7 +541,7 @@ def _print_output(result: dict[str, Any]) -> None:
 
     # ── 1. CSV RESULT ───────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  1. KẾT QUẢ CSV (csv_extractor)")
+    print("  1. KẾT QUẢ CSV (csv_extractor) — non-payment platform")
     print(sep)
     csv_data = csv_out.get("data") if isinstance(csv_out.get("data"), dict) else {}
     csv_sum  = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
@@ -562,22 +549,26 @@ def _print_output(result: dict[str, Any]) -> None:
     first    = records[0] if records else {}
 
     print(f"  Ngành                : {first.get('industry', 'N/A')}")
-    print(f"  Doanh thu gộp (revenue_raw)  : {_fmt((csv_sum.get('revenue_raw') or {}).get('sum', 0))}")
-    print(f"  Phí sàn (platform_fees)      : {_fmt((csv_sum.get('platform_fees') or {}).get('sum', 0))}")
-    print(f"  Hoàn trả (refunds)           : {_fmt((csv_sum.get('refunds') or {}).get('sum', 0))}")
+    print(f"  Doanh thu (revenue)  : {_fmt((csv_sum.get('revenue') or {}).get('sum', 0))}")
+    print(f"  Row count            : {csv_data.get('row_count', 0)}")
 
     # ── 2. OCR RESULT ───────────────────────────────────────────────────────
     print("\n" + sep)
-    print("  2. KẾT QUẢ OCR (image_ocr)")
+    print("  2. KẾT QUẢ OCR (image_ocr) — chứng từ giao dịch")
     print(sep)
     if ocr_out:
         ocr_data = ocr_out.get("data") if isinstance(ocr_out.get("data"), dict) else {}
-        print(f"  Tổng tiền chứng từ   : {_fmt(ocr_data.get('total', 0))}")
-        print(f"  Ngày chứng từ        : {ocr_data.get('issue_date', 'N/A')}")
-        print(f"  Mã số thuế           : {ocr_data.get('withholding_org_tax_code', 'N/A')}")
+        print(f"  Loại chứng từ        : {ocr_data.get('document_category', 'N/A')}")
+        print(f"  Số tiền (amount)     : {_fmt(ocr_data.get('amount', 0))}")
+        print(f"  Doanh thu (revenue)  : {_fmt(ocr_data.get('revenue', 0))}")
+        print(f"  Ngày giao dịch       : {ocr_data.get('transaction_date', 'N/A')}")
+        print(f"  Mã số thuế người bán : {ocr_data.get('seller_tax_code', 'N/A')}")
+        print(f"  Tên người bán        : {ocr_data.get('seller_name', 'N/A')}")
+        print(f"  Đơn hàng             : {ocr_data.get('order_id', 'N/A')}")
+        print(f"  Confidence           : {ocr_data.get('confidence', 0.0)}")
+        print(f"  Cần review           : {ocr_data.get('needs_review', False)}")
     else:
         print("  (Không có dữ liệu OCR)")
-
     # ── 3. KẾT QUẢ TÍNH THUẾ ───────────────────────────────────────────────
     print("\n" + sep)
     print("  3. KẾT QUẢ TÍNH THUẾ")
@@ -586,9 +577,7 @@ def _print_output(result: dict[str, Any]) -> None:
     print(f"  Doanh thu quy đổi năm : {_fmt(tr.get('annualized_revenue', 0))}")
     print(f"  Thuế GTGT phải nộp    : {_fmt(tr.get('gtgt_due', 0))}")
     print(f"  Thuế TNCN phải nộp    : {_fmt(tr.get('tncn_due', 0))}")
-    print(f"  Thuế GTGT đã khấu trừ : {_fmt(tr.get('tax_withheld_gtgt', 0))}")
-    print(f"  Thuế TNCN đã khấu trừ : {_fmt(tr.get('tax_withheld_tncn', 0))}")
-    print(f"  Tổng thuế còn phải nộp: {_fmt(tr.get('total_tax_due', 0))}")
+    print(f"  Tổng thuế phải nộp    : {_fmt(tr.get('total_tax_due', 0))}")
     print(f"  Mức rủi ro            : {dash.get('risk_level', 'N/A')}")
     print(f"  Số cảnh báo           : {dash.get('alerts_count', 0)}")
 

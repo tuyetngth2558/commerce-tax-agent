@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Store,
   UploadCloud,
+  FolderOpen,
 } from 'lucide-react';
 import Logo from '../components/Logo';
 import { Button } from '../components/ui/Button';
@@ -22,6 +23,7 @@ export const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ', icon: LayoutDashboard },
   { id: 'shops', label: 'Quản lý cửa hàng', icon: Store },
   { id: 'upload', label: 'Tải dữ liệu', icon: UploadCloud },
+  { id: 'documents', label: 'Hồ sơ / Chứng từ', icon: FolderOpen },
   { id: 'history', label: 'Lịch sử phiên', icon: History },
   { id: 'compliance', label: 'Điểm tuân thủ', icon: ShieldCheck },
   { id: 'reports', label: 'Báo cáo Tháng', icon: FileText },
@@ -76,7 +78,7 @@ export default function Sidebar({
             Scaify
           </h1>
           <p className="mt-0.5 font-display text-[9px] font-bold uppercase tracking-[0.18em] text-outline">
-            Trợ lý thuế AI
+            Đối soát & Kiểm soát thuế
           </p>
         </div>
       </div>

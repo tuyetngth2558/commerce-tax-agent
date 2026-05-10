@@ -17,16 +17,20 @@ from ..ui_contract import build_dashboard_payload
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-class CorrectionBody(BaseModel):
-    revenue_raw:        Optional[float] = Field(None, description="Doanh thu gop (VND)")
-    platform_fees:      Optional[float] = Field(None, description="Phi san TMDT (VND)")
+class DeductionsBody(BaseModel):
+    trade_discounts:    Optional[float] = Field(None, description="Chiet khau thuong mai (VND)")
+    payment_discounts:  Optional[float] = Field(None, description="Chiet khau thanh toan (VND)")
+    promotions:         Optional[float] = Field(None, description="Khuyen mai (VND)")
     refunds:            Optional[float] = Field(None, description="Hoan tra / hoan hang (VND)")
+
+
+class CorrectionBody(BaseModel):
+    revenue_raw:        Optional[float] = Field(None, description="Doanh thu (VND)")
     industry:           Optional[str]   = Field(None, description="goods | services | manufacturing | transport | other")
     period:             Optional[str]   = Field(None, description="YYYY-MM | YYYY-QN | YYYY")
-    tax_withheld_gtgt:  Optional[float] = Field(None, description="Thue GTGT da khau tru (VND)")
-    tax_withheld_tncn:  Optional[float] = Field(None, description="Thue TNCN da khau tru (VND)")
-    total_amount:       Optional[float] = Field(None, description="Tong tien hoa don / VLM value (VND)")
-    issue_date:         Optional[str]   = Field(None, description="Ngay hoa don (YYYY-MM-DD)")
+    total_amount:       Optional[float] = Field(None, description="Tong tien tren chung cu giao dich (VND)")
+    issue_date:         Optional[str]   = Field(None, description="Ngay chung tu (YYYY-MM-DD)")
+    deductions:         Optional[DeductionsBody] = Field(None, description="Cac khoan giam tru doanh thu / hoan tra")
 
 
 class AlertItem(BaseModel):
@@ -84,20 +88,18 @@ def _csv_inputs_from_result(result: dict[str, Any]) -> dict[str, Any]:
 def _ocr_inputs_from_result(result: dict[str, Any]) -> dict[str, Any]:
     ocr_r = result.get("ocr_result") or {}
     ocr_data = ocr_r.get("data") if isinstance(ocr_r.get("data"), dict) else {}
-    tr = result.get("tax_result") or {}
     return {
-        "tax_withheld_gtgt": _ocr_field_float(ocr_data, tr, ("vat_tax", "vat_amount"), "tax_withheld_gtgt"),
-        "tax_withheld_tncn": _ocr_field_float(ocr_data, tr, ("pit_tax", "pit_amount"), "tax_withheld_tncn"),
-        "revenue_extracted": _safe_float(ocr_data.get("revenue") or ocr_data.get("subtotal"), 0.0),
-        "total_amount": _safe_float(ocr_data.get("total"), 0.0),
-        "confidence": ocr_data.get("confidence") if isinstance(ocr_data.get("confidence"), dict) else {},
-        "vendor": ocr_data.get("withholding_org_name") or ocr_data.get("vendor", "N/A"),
-        "document_no": ocr_data.get("document_no") or ocr_data.get("invoice_number", "N/A"),
-        "issue_date": ocr_data.get("issue_date") or ocr_data.get("date", "N/A"),
+        "revenue_extracted": _safe_float(ocr_data.get("revenue") or ocr_data.get("revenue_reported") or ocr_data.get("amount"), 0.0),
+        "total_amount": _safe_float(ocr_data.get("total") or ocr_data.get("amount"), 0.0),
+        "confidence": _safe_float(ocr_data.get("confidence"), 0.0),
+        "document_category": ocr_data.get("document_category") or "unknown",
         "document_type": ocr_data.get("document_type") or "N/A",
-        "withholding_org_tax_code": ocr_data.get("withholding_org_tax_code") or ocr_data.get("vendor_tax_code") or "N/A",
-        "seller_tax_code": ocr_data.get("seller_tax_code") or "N/A",
-        "doc_type": ocr_data.get("doc_type") or "N/A",
+        "document_no": ocr_data.get("document_no") or ocr_data.get("invoice_number", "N/A"),
+        "seller_name": ocr_data.get("seller_name") or ocr_data.get("issuer_name") or ocr_data.get("vendor", "N/A"),
+        "seller_tax_code": ocr_data.get("seller_tax_code") or ocr_data.get("issuer_tax_code") or ocr_data.get("vendor_tax_code") or "N/A",
+        "counterparty": ocr_data.get("counterparty") or "N/A",
+        "order_id": ocr_data.get("order_id") or "N/A",
+        "issue_date": ocr_data.get("issue_date") or ocr_data.get("date") or "N/A",
         "extraction_quality": ocr_data.get("extraction_quality") or "N/A",
         "found": bool(ocr_data),
     }
@@ -116,18 +118,26 @@ def _apply_ui_correction(
         ocr_inputs["total_amount"] = new_total
         ocr_inputs["revenue_extracted"] = new_total
 
-        # UI correction drawer currently edits VLM total and expects tax preview to change.
+        # UI correction drawer edits chứng cứ giao dịch; giữ cho doanh thu tương ứng đồng bộ.
         if "revenue_raw" not in updates:
             csv_inputs["revenue_raw"] = max(0.0, _safe_float(csv_inputs.get("revenue_raw"), 0.0) + delta)
 
     if "issue_date" in updates and updates["issue_date"]:
         ocr_inputs["issue_date"] = updates["issue_date"]
 
+    # Xử lý deductions — lưu vào csv_inputs dưới key "deductions"
+    if "deductions" in updates and isinstance(updates["deductions"], dict):
+        csv_inputs["deductions"] = {}
+        for k in ("refunds", "trade_discounts", "payment_discounts", "promotions"):
+            v = updates["deductions"].get(k)
+            if v is not None:
+                csv_inputs["deductions"][k] = _safe_float(v, 0.0)
+
     for field_name, value in updates.items():
-        if field_name in ("tax_withheld_gtgt", "tax_withheld_tncn"):
-            ocr_inputs[field_name] = _safe_float(value, 0.0)
-        elif field_name in ("revenue_raw", "platform_fees", "refunds", "industry", "period"):
+        if field_name in ("revenue_raw", "industry", "period"):
             csv_inputs[field_name] = value
+        elif field_name in ("total_amount", "issue_date"):
+            ocr_inputs[field_name] = value
 
 
 def _recalculate(
@@ -144,30 +154,15 @@ def _recalculate(
         _parse_period_months,
         _reconciliation_discrepancy_ratio,
         _vlm_needs_confirmation,
-        _withholding_offset_eligible,
         calculate_tax,
     )
-
-    explicit_wh = any(k in changed_fields for k in ("tax_withheld_gtgt", "tax_withheld_tncn"))
-    if explicit_wh:
-        tax_withheld_gtgt = _safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0)
-        tax_withheld_tncn = _safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0)
-    elif _withholding_offset_eligible(ocr_inputs):
-        tax_withheld_gtgt = _safe_float(ocr_inputs.get("tax_withheld_gtgt"), 0.0)
-        tax_withheld_tncn = _safe_float(ocr_inputs.get("tax_withheld_tncn"), 0.0)
-    else:
-        tax_withheld_gtgt = 0.0
-        tax_withheld_tncn = 0.0
 
     period_months = _parse_period_months(csv_inputs.get("period"))
     core = calculate_tax(
         revenue_raw=csv_inputs["revenue_raw"],
-        platform_fees=csv_inputs["platform_fees"],
-        refunds=csv_inputs["refunds"],
         industry=csv_inputs["industry"],
         period_months=period_months,
-        tax_withheld_gtgt=tax_withheld_gtgt,
-        tax_withheld_tncn=tax_withheld_tncn,
+        deductions=csv_inputs.get("deductions"),
     )
 
     validation, alerts = _build_validation(csv_inputs, core, ocr_inputs)
@@ -250,7 +245,7 @@ def _update_result_cache(
         csv_data = csv_result.get("data") if isinstance(csv_result.get("data"), dict) else {}
         summary = csv_data.get("summary") if isinstance(csv_data.get("summary"), dict) else {}
         records = csv_data.get("records") if isinstance(csv_data.get("records"), list) else []
-        for key in ("revenue_raw", "platform_fees", "refunds"):
+        for key in ("revenue_raw",):
             if key in updates and isinstance(summary.get(key), dict):
                 summary[key]["sum"] = _safe_float(csv_inputs.get(key), 0.0)
         if records:
@@ -331,8 +326,6 @@ def post_correction(job_id: str, body: CorrectionBody):
             "gtgt_due": tr.get("gtgt_due", 0),
             "tncn_due": tr.get("tncn_due", 0),
             "total_tax_due": tr.get("total_tax_due", 0),
-            "tax_withheld_gtgt": tr.get("tax_withheld_gtgt", 0),
-            "tax_withheld_tncn": tr.get("tax_withheld_tncn", 0),
         },
         dashboard=build_dashboard_payload(tr, dash, raw_alerts),
         alerts=alerts,

@@ -17,7 +17,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
@@ -27,20 +27,22 @@ import { useLatestCompletedTax } from '../hooks/useLatestCompletedTax';
 import ExplainTaxModal from '../components/tax/ExplainTaxModal';
 import CorrectionModal from '../components/tax/CorrectionModal';
 import UploadReviewPanel from '../components/upload/UploadReviewPanel';
+import { EVIDENCE_DOCUMENT_TYPE_OPTIONS, archiveFilterSelectClass } from '../lib/documentArchiveFilters';
 import {
   deleteJob,
   getStores,
   reportDownloadUrl,
-  uploadSettlementFiles,
+  uploadDataFiles,
   waitForExtraction,
   getAuditLogs,
+  type UploadSessionKind,
 } from '../api/client';
 import type {
   AuthUser,
   StoreSummary,
   AuditLogSummary,
   CorrectionResponse,
-  ECommerceWithholdingDocument,
+  ECommerceEvidenceDocument,
   ExtractionResponse,
   TaxResponse,
 } from '../api/types';
@@ -55,6 +57,10 @@ import {
 } from '../components/ui/Table';
 
 const IMG_EXT = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tiff', 'tif']);
+
+type UploadMode = UploadSessionKind;
+
+const REPORT_YEAR_OPTIONS = Array.from({ length: 11 }, (_, i) => 2020 + i);
 
 function extOf(name: string): string {
   const i = name.lastIndexOf('.');
@@ -152,8 +158,12 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   const [selectedStoreId, setSelectedStoreId] = useState('');
   const [uploadZoneCollapsed, setUploadZoneCollapsed] = useState(false);
   const lastAutoCollapsedJobIdRef = useRef<string | null>(null);
+  const [uploadMode, setUploadMode] = useState<UploadMode>('bundle');
+  const [periodMonth, setPeriodMonth] = useState(() => new Date().getMonth() + 1);
+  const [periodYear, setPeriodYear] = useState(() => new Date().getFullYear());
+  const [evidenceCategory, setEvidenceCategory] = useState('chứng cứ giao dịch');
   const [demoPreview, setDemoPreview] = useState(false);
-  const [demoScenario, setDemoScenario] = useState<'match' | 'revenue_mismatch' | 'withheld_mismatch'>('match');
+  const [demoScenario, setDemoScenario] = useState<'match' | 'revenue_mismatch'>('match');
   const [demoExplainOpen, setDemoExplainOpen] = useState(false);
   const [demoCorrectionOpen, setDemoCorrectionOpen] = useState(false);
 
@@ -198,51 +208,38 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
 
   const demoData = (() => {
     const csv = {
-      filename: 'settlement_2026-04_shopee.csv',
+      filename: 'doanhthu_2026-04_shopee.csv',
       period: '2026-04',
-      industry: 'Dịch vụ, xây dựng',
-      revenue_raw: 850_000_000,
-      platform_fees: 38_000_000,
-      refunds: 12_000_000,
+      industry: 'goods',
+      revenue: 850_000_000,
+      platform: 'Facebook',
     };
     const docBase = {
-      filename: 'CTKT_TMĐT_000601_SHP-2026.pdf',
-      document_no: '000601',
-      symbol: 'SHP/2026',
-      issuer_name: 'CÔNG TY TNHH SHOPEE',
-      issuer_tax_code: '0313654543',
-      taxpayer_name: 'Nguyễn Văn Hùng',
-      issue_date: '2026-03-01',
+      filename: 'Hoa_don_000601_2026.pdf',
+      document_category: 'sales_invoice',
+      document_type: 'Hóa đơn bán hàng',
+      amount: 850_000_000,
       revenue_reported: 850_000_000,
-      withheld_gtgt: 8_500_000,
-      withheld_tncn: 4_250_000,
-      withheld_total: 12_750_000,
+      transaction_date: '2026-03-01',
+      counterparty: 'Nguyễn Văn Hùng',
+      order_id: 'FB-001',
+      seller_name: 'CÔNG TY TNHH ABC',
+      seller_tax_code: '0313654543',
     };
     const doc =
       demoScenario === 'revenue_mismatch'
         ? { ...docBase, revenue_reported: 820_000_000 }
         : docBase;
-    const systemWithheld =
-      demoScenario === 'withheld_mismatch'
-        ? { gtgt: 6_800_000, tncn: 3_400_000 }
-        : { gtgt: 8_500_000, tncn: 4_250_000 };
 
-    const deltaRevenue = Math.abs(csv.revenue_raw - doc.revenue_reported);
-    const revenueMismatch = deltaRevenue >= 5_000_000 || (deltaRevenue / Math.max(csv.revenue_raw, 1)) >= 0.05;
-    const totalWithheldSystem = systemWithheld.gtgt + systemWithheld.tncn;
-    const deltaWithheld = Math.abs(doc.withheld_total - totalWithheldSystem);
-    const withheldTol = Math.max(50_000, 0.02 * Math.max(doc.withheld_total, totalWithheldSystem, 1));
-    const withheldMismatch = deltaWithheld >= withheldTol;
+    const csvRev = csv.revenue;
+    const deltaRevenue = Math.abs(csvRev - doc.revenue_reported);
+    const revenueMismatch = deltaRevenue >= 5_000_000 || (deltaRevenue / Math.max(csvRev, 1)) >= 0.05;
 
     return {
       csv,
       doc,
-      systemWithheld,
-      totalWithheldSystem,
       deltaRevenue,
       revenueMismatch,
-      deltaWithheld,
-      withheldMismatch,
     };
   })();
 
@@ -292,7 +289,30 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
     }
   }, [stagedCsvs.length, stagedInvoices.length]);
 
-  const buildUploadBatches = () => {
+  useEffect(() => {
+    setStagedCsvs([]);
+    setStagedInvoices([]);
+    setMessage(null);
+  }, [uploadMode]);
+
+  const uploadMeta = useMemo(
+    () => ({
+      periodMonth,
+      periodYear,
+      uploadKind: uploadMode,
+      evidenceCategory:
+        uploadMode === 'sales_csv' ? undefined : evidenceCategory.trim() || undefined,
+    }),
+    [periodMonth, periodYear, uploadMode, evidenceCategory]
+  );
+
+  const buildUploadBatches = (): { csv: File | null; invoice: File | null }[] => {
+    if (uploadMode === 'sales_csv') {
+      return stagedCsvs.map((csv) => ({ csv, invoice: null as File | null }));
+    }
+    if (uploadMode === 'evidence') {
+      return stagedInvoices.map((invoice) => ({ csv: null as File | null, invoice }));
+    }
     if (stagedCsvs.length === 1 && stagedInvoices.length === 1) {
       return [{ csv: stagedCsvs[0], invoice: stagedInvoices[0] }];
     }
@@ -305,7 +325,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   const runPipelines = async () => {
     const batches = buildUploadBatches();
     if (batches.length === 0) {
-      setError('Chọn ít nhất một file CSV hoặc chứng từ (ảnh/PDF).');
+      setError('Chọn ít nhất một file dữ liệu bán hàng hoặc chứng cứ (ảnh/PDF).');
       return;
     }
     if (!currentUser?.id) {
@@ -313,7 +333,11 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       return;
     }
     if (!selectedStoreId) {
-      setError('Chon cua hang truoc khi upload file doanh thu.');
+      setError('Chọn cửa hàng trước khi upload.');
+      return;
+    }
+    if (uploadMode !== 'sales_csv' && !evidenceCategory.trim()) {
+      setError('Chọn loại chứng từ cho file chứng cứ.');
       return;
     }
     setBusy(true);
@@ -322,9 +346,13 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
     try {
       const uploads = await Promise.all(
         batches.map((batch) =>
-          uploadSettlementFiles(batch.csv, batch.invoice, {
+          uploadDataFiles(batch.csv, batch.invoice, {
             userId: currentUser.id,
             storeId: selectedStoreId,
+            periodMonth: uploadMeta.periodMonth,
+            periodYear: uploadMeta.periodYear,
+            uploadKind: uploadMeta.uploadKind,
+            evidenceCategory: uploadMeta.evidenceCategory ?? null,
           })
         )
       );
@@ -335,7 +363,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       setMessage(
         failed > 0
           ? `Hoàn tất ${uploads.length - failed}/${uploads.length} phiên; ${failed} phiên cần kiểm tra lại.`
-          : `Hoàn tất ${uploads.length} phiên: CSV/VLM -> đối soát -> tax preview.`
+          : `Hoàn tất ${uploads.length} phiên: dữ liệu bán hàng → trích xuất → đối soát.`
       );
       setStagedCsvs([]);
       setStagedInvoices([]);
@@ -343,8 +371,9 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       void refetchLogs();
       if (failed === 0 && uploads.length > 0) {
         setUploadZoneCollapsed(true);
-        setMessage('Đã xử lý xong. Đang chuyển sang Lịch sử để xem kết quả...');
-        setTimeout(() => onNavigate?.('history'), 1200);
+        setMessage(
+          'Đã xử lý xong. Dữ liệu đã được ghi vào kho hồ sơ theo kỳ và loại bạn chọn. Xem đối soát bên dưới hoặc mở « Hồ sơ / Chứng từ ».'
+        );
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Tải lên thất bại');
@@ -359,12 +388,19 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       setError('Vui lòng chọn hoặc thêm cửa hàng trước.');
       return;
     }
-    const dummyCsv = new File(['mock_revenue,fee\n150000000,1000000'], 'demo_settlement.csv', { type: 'text/csv' });
-    const dummyImg = new File(['mock_image_data'], 'demo_invoice.jpg', { type: 'image/jpeg' });
+    const dummyCsv = new File(['mock_revenue,fee\n150000000,1000000'], 'demo_doanhthu.csv', { type: 'text/csv' });
+    const dummyImg = new File(['mock_image_data'], 'demo_giaodich.jpg', { type: 'image/jpeg' });
     
     setBusy(true);
     try {
-        const upload = await uploadSettlementFiles(dummyCsv, dummyImg, { userId: currentUser!.id, storeId: selectedStoreId });
+        const upload = await uploadDataFiles(dummyCsv, dummyImg, {
+          userId: currentUser!.id,
+          storeId: selectedStoreId,
+          periodMonth,
+          periodYear,
+          uploadKind: 'bundle',
+          evidenceCategory: evidenceCategory.trim() || undefined,
+        });
         setReviewFocusJobId(upload.job_id);
         await waitForExtraction(upload.job_id);
         setUploadZoneCollapsed(true);
@@ -380,12 +416,22 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   const onSubmitStaged = () => void runPipelines();
 
   const onCsvChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (uploadMode === 'evidence') {
+      setError('Chế độ hiện tại chỉ nhận chứng cứ (ảnh/PDF). Đổi sang « CSV doanh thu » hoặc « Gói đối soát » để tải CSV.');
+      e.target.value = '';
+      return;
+    }
     const { csvs } = partitionFiles(e.target.files);
     if (csvs.length) setStagedCsvs((current) => appendUniqueFiles(current, csvs));
     e.target.value = '';
   };
 
   const onInvoiceChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (uploadMode === 'sales_csv') {
+      setError('Chế độ hiện tại chỉ nhận CSV doanh thu. Đổi sang « Chứng cứ » hoặc « Gói đối soát » để tải ảnh/PDF.');
+      e.target.value = '';
+      return;
+    }
     const { invoices } = partitionFiles(e.target.files);
     if (invoices.length) setStagedInvoices((current) => appendUniqueFiles(current, invoices));
     e.target.value = '';
@@ -405,18 +451,48 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
 
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
-    const { csvs, invoices } = partitionFiles(e.dataTransfer.files);
-    if (csvs.length || invoices.length) {
+    let { csvs, invoices } = partitionFiles(e.dataTransfer.files);
+    if (uploadMode === 'sales_csv') {
+      if (invoices.length) {
+        setError('Đã bỏ qua file không phải CSV — chế độ này chỉ nhận dữ liệu bán hàng (.csv).');
+      }
+      invoices = [];
+    } else if (uploadMode === 'evidence') {
+      if (csvs.length) {
+        setError('Đã bỏ qua file CSV — chế độ này chỉ nhận chứng cứ (ảnh/PDF).');
+      }
+      csvs = [];
+    }
+    const n = csvs.length + invoices.length;
+    if (n > 0) {
+      setError(null);
       setStagedCsvs((current) => appendUniqueFiles(current, csvs));
       setStagedInvoices((current) => appendUniqueFiles(current, invoices));
-      setMessage(
-        `Đã nhận ${csvs.length + invoices.length} file từ kéo thả. Kiểm tra danh sách bên dưới rồi bấm Xử lý.`
-      );
+      setMessage(`Đã nhận ${n} file từ kéo thả. Kiểm tra danh sách bên dưới rồi bấm Xử lý.`);
     }
   };
 
   const recentJobs = jobs.slice(0, 10);
-  const selectionValid = !!(stagedCsvs.length || stagedInvoices.length) && !!selectedStoreId;
+  const selectionValid = useMemo(() => {
+    if (!selectedStoreId) return false;
+    if (uploadMode === 'sales_csv') return stagedCsvs.length > 0;
+    if (uploadMode === 'evidence') return stagedInvoices.length > 0 && !!evidenceCategory.trim();
+    return (stagedCsvs.length > 0 || stagedInvoices.length > 0);
+  }, [
+    selectedStoreId,
+    uploadMode,
+    stagedCsvs.length,
+    stagedInvoices.length,
+    evidenceCategory,
+  ]);
+
+  const dropZoneHint =
+    uploadMode === 'sales_csv'
+      ? 'Chỉ nhận file CSV doanh thu (.csv), gắn với kỳ và cửa hàng đã chọn phía trên.'
+      : uploadMode === 'evidence'
+        ? 'Chỉ nhận ảnh hoặc PDF chứng cứ. Loại chứng từ đã chọn được lưu kèm vào kho hồ sơ.'
+        : 'Nhận CSV, ảnh/PDF hoặc cả hai — nhiều file sẽ tạo nhiều phiên; loại chứng từ áp dụng cho từng file chứng cứ.';
+
   const summaryParts: string[] = [];
   if (stagedCsvs.length) summaryParts.push(`${stagedCsvs.length} CSV`);
   if (stagedInvoices.length) summaryParts.push(`${stagedInvoices.length} chứng từ`);
@@ -426,8 +502,16 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
     return Number.isFinite(n) ? n : 0;
   };
 
+  function pickSummarySum(summary: Record<string, unknown> | undefined, key: string): unknown {
+    const block = summary?.[key];
+    if (block && typeof block === 'object' && !Array.isArray(block) && 'sum' in block) {
+      return (block as { sum?: unknown }).sum;
+    }
+    return undefined;
+  }
+
   const panelCsv = panelExtraction?.csv_result as Record<string, unknown> | undefined;
-  const panelOcr = panelExtraction?.ocr_result as (Record<string, unknown> & Partial<ECommerceWithholdingDocument>) | undefined;
+  const panelOcr = panelExtraction?.ocr_result as (Record<string, unknown> & Partial<ECommerceEvidenceDocument>) | undefined;
 
   const panelCsvData = panelCsv?.data as Record<string, unknown> | undefined;
   const panelCsvSummary = panelCsvData?.summary as Record<string, unknown> | undefined;
@@ -445,16 +529,13 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
             ? 'Kinh doanh khác'
             : panelIndustryRaw;
 
+  /** API có thể trả csv_result đã làm gọn (không có data.summary) hoặc đầy đủ từ pipeline — map cả revenue / revenue_raw */
   const panelRevenueCsv = num(
-    (panelCsvSummary?.revenue_raw as { sum?: unknown } | undefined)?.sum ?? panelCsv?.revenue_raw
+    pickSummarySum(panelCsvSummary, 'revenue_raw') ??
+      pickSummarySum(panelCsvSummary, 'revenue') ??
+      panelCsv?.revenue_raw ??
+      panelCsv?.revenue
   );
-  const panelFeesCsv = num(
-    (panelCsvSummary?.platform_fees as { sum?: unknown } | undefined)?.sum ?? panelCsv?.platform_fees
-  );
-  const panelRefundsCsv = num(
-    (panelCsvSummary?.refunds as { sum?: unknown } | undefined)?.sum ?? panelCsv?.refunds
-  );
-
   const panelOcrNested = panelOcr?.data as Record<string, unknown> | undefined;
   const panelRevenueDoc = num(
     panelOcr?.revenue_reported ??
@@ -462,20 +543,6 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       panelOcrNested?.revenue ??
       panelOcrNested?.subtotal
   );
-  const panelWhGtgt = num(
-    panelOcr?.withheld_gtgt ??
-      panelOcrNested?.withheld_gtgt ??
-      panelOcrNested?.vat_tax ??
-      panelOcrNested?.vat_amount
-  );
-  const panelWhTncn = num(
-    panelOcr?.withheld_tncn ??
-      panelOcrNested?.withheld_tncn ??
-      panelOcrNested?.pit_tax ??
-      panelOcrNested?.pit_amount
-  );
-  let panelWhTotal = num(panelOcr?.withheld_total ?? panelOcrNested?.withheld_total ?? panelOcrNested?.total_tax);
-  if (panelWhTotal <= 0 && (panelWhGtgt > 0 || panelWhTncn > 0)) panelWhTotal = panelWhGtgt + panelWhTncn;
 
   const panelIssueDate =
     typeof panelOcr?.issue_date === 'string'
@@ -486,9 +553,11 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   const panelMst =
     typeof panelOcr?.issuer_tax_code === 'string' && panelOcr.issuer_tax_code !== 'N/A'
       ? panelOcr.issuer_tax_code
-      : typeof panelOcrNested?.withholding_org_tax_code === 'string'
-        ? (panelOcrNested.withholding_org_tax_code as string)
-        : '—';
+      : typeof panelOcr?.seller_tax_code === 'string'
+        ? panelOcr.seller_tax_code
+        : typeof panelOcrNested?.seller_tax_code === 'string'
+          ? (panelOcrNested.seller_tax_code as string)
+          : '—';
   const panelWarnings =
     Array.isArray((panelOcr as { warnings?: unknown } | undefined)?.warnings)
       ? ((panelOcr as { warnings: string[] }).warnings ?? [])
@@ -509,7 +578,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 {demoPreview ? 'Đang xem trước dữ liệu đối soát (Demo)' : 'Xem trước luồng khi có dữ liệu'}
               </p>
               <p className="text-[11px] text-outline">
-                {demoPreview ? 'Dùng để hình dung luồng CSV → chứng từ → đối soát → xác nhận.' : 'Bật demo để xem dữ liệu mẫu.'}
+                {demoPreview ? 'Dùng để hình dung luồng dữ liệu bán hàng → chứng cứ → đối soát → xác nhận.' : 'Bật demo để xem dữ liệu mẫu.'}
               </p>
             </div>
           </div>
@@ -539,17 +608,6 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 >
                   Lệch doanh thu
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setDemoScenario('withheld_mismatch')}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                    demoScenario === 'withheld_mismatch'
-                      ? 'bg-primary text-white'
-                      : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
-                  }`}
-                >
-                  Lệch thuế KH
-                </button>
               </>
             )}
             <button
@@ -571,11 +629,12 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
         </div>
 
         <h2 className="mb-2 font-display text-2xl font-bold sm:text-3xl">
-          Dữ liệu và đối soát
+          Bộ dữ liệu kỳ
         </h2>
         <p className="text-sm leading-relaxed text-outline sm:text-base">
-          Tải CSV từ sàn và chứng từ khấu trừ thuế TMĐT để hệ thống trích xuất, đối soát và gợi ý chỗ cần xác nhận
-          trước khi lập hồ sơ tháng.
+          Trước khi kéo thả file, hãy chọn <strong className="text-on-surface">cửa hàng</strong>,{' '}
+          <strong className="text-on-surface">kỳ báo cáo</strong> và{' '}
+          <strong className="text-on-surface">loại phiên tải</strong>. Sau đó trích xuất, đối soát và lưu tự động sau khi xử lý xong.
         </p>
       </div>
 
@@ -610,31 +669,116 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       )}
 
       <div className="rounded-2xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h3 className="font-display text-base font-bold text-on-surface">
-              Chọn cửa hàng
-            </h3>
-            <p className="text-sm text-outline">
-              Kết quả xử lý sẽ được lưu theo cửa hàng.
-            </p>
+        <h3 className="font-display text-base font-bold text-on-surface">Phân loại chứng từ</h3>
+        <p className="mt-1 text-sm text-outline">
+          
+        </p>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5 sm:col-span-2">
+            <label className="ml-1 text-[10px] font-display font-bold uppercase tracking-widest text-outline">
+              Cửa hàng
+            </label>
+            <select
+              value={selectedStoreId}
+              onChange={(e) => setSelectedStoreId(e.target.value)}
+              disabled={busy || storesLoading || stores.length === 0}
+              className="min-h-12 w-full rounded-xl border border-outline-variant bg-white px-4 text-sm font-medium text-on-surface outline-none focus:border-primary focus:ring-4 focus:ring-primary/5 disabled:bg-surface disabled:text-outline"
+            >
+              <option value="">
+                {storesLoading ? 'Đang tải cửa hàng...' : 'Chọn cửa hàng'}
+              </option>
+              {stores.map((store) => (
+                <option key={store.id} value={store.id}>
+                  {store.store_name ?? store.store_code ?? store.id}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="ml-1 text-[10px] font-display font-bold uppercase tracking-widest text-outline">
+              Tháng (kỳ)
+            </label>
+            <select
+              className={archiveFilterSelectClass + ' min-h-12 text-sm'}
+              value={periodMonth}
+              onChange={(e) => setPeriodMonth(Number(e.target.value))}
+              disabled={busy}
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                <option key={m} value={m}>
+                  Tháng {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="ml-1 text-[10px] font-display font-bold uppercase tracking-widest text-outline">Năm</label>
+            <select
+              className={archiveFilterSelectClass + ' min-h-12 text-sm'}
+              value={periodYear}
+              onChange={(e) => setPeriodYear(Number(e.target.value))}
+              disabled={busy}
+            >
+              {REPORT_YEAR_OPTIONS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
-        <select
-          value={selectedStoreId}
-          onChange={(e) => setSelectedStoreId(e.target.value)}
-          disabled={busy || storesLoading || stores.length === 0}
-          className="min-h-12 w-full rounded-xl border border-outline-variant bg-white px-4 text-sm font-medium text-on-surface outline-none focus:border-primary focus:ring-4 focus:ring-primary/5 disabled:bg-surface disabled:text-outline"
-        >
-          <option value="">
-            {storesLoading ? 'Đang tải cửa hàng...' : 'Chọn cửa hàng'}
-          </option>
-          {stores.map((store) => (
-            <option key={store.id} value={store.id}>
-              {store.store_name ?? store.store_code ?? store.id}
-            </option>
-          ))}
-        </select>
+
+        <div className="mt-5 space-y-2">
+          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Loại phiên upload</p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {(
+              [
+                ['sales_csv', 'Chỉ CSV doanh thu', 'Một hoặc nhiều file .csv'],
+                ['evidence', 'Chỉ chứng cứ', 'Ảnh/PDF — chọn loại chứng từ bên dưới'],
+                ['bundle', 'Gói đối soát', 'CSV và/hoặc chứng cứ (nhiều phiên nếu nhiều file)'],
+              ] as const
+            ).map(([id, title, sub]) => (
+              <button
+                key={id}
+                type="button"
+                disabled={busy}
+                onClick={() => setUploadMode(id as UploadMode)}
+                className={`flex-1 rounded-xl border px-4 py-3 text-left transition-all sm:min-w-[200px] ${
+                  uploadMode === id
+                    ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                    : 'border-outline-variant bg-white hover:border-primary/40'
+                }`}
+              >
+                <p className="font-display text-sm font-bold text-on-surface">{title}</p>
+                <p className="mt-0.5 text-xs text-outline">{sub}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {uploadMode !== 'sales_csv' && (
+          <div className="mt-4 space-y-1.5">
+            <label className="ml-1 text-[10px] font-display font-bold uppercase tracking-widest text-outline">
+              Loại chứng từ (áp dụng cho file chứng cứ)
+            </label>
+            <select
+              className={archiveFilterSelectClass + ' min-h-12 text-sm'}
+              value={evidenceCategory}
+              onChange={(e) => setEvidenceCategory(e.target.value)}
+              disabled={busy}
+            >
+              {EVIDENCE_DOCUMENT_TYPE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-outline">
+              
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -655,7 +799,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                     Khu vực tải file đã thu gọn
                   </p>
                   <p className="mt-0.5 text-xs text-outline sm:text-sm">
-                    Bấm để mở rộng — kéo thả hoặc chọn CSV và chứng từ.
+                    Bấm để mở rộng — kéo thả hoặc chọn dữ liệu bán hàng và chứng cứ.
                   </p>
                 </div>
               </div>
@@ -681,35 +825,46 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                   )}
                 </div>
                 <h3 className="mb-1.5 font-display text-lg font-bold text-on-surface sm:text-xl">
-                  Kéo thả file vào đây
+                  Kéo thả hoặc chọn file
                 </h3>
-                <p className="mx-auto mb-4 max-w-md text-xs leading-relaxed text-outline sm:text-sm">
-                  Định dạng: <strong>CSV, JPG, PNG, PDF</strong>. Có thể chọn hoặc kéo thả nhiều file cùng lúc.
-                </p>
+                <p className="mx-auto mb-4 max-w-md text-xs leading-relaxed text-outline sm:text-sm">{dropZoneHint}</p>
                 <div className="flex flex-wrap justify-center gap-2">
-                  <Button type="button" variant="outline" disabled={busy} onClick={pickCsv}>
-                    <FileText className="size-4" />
-                    Chọn CSV từ sàn
-                  </Button>
-                  <Button type="button" variant="outline" disabled={busy} onClick={pickInvoice}>
-                    <ImageIcon className="size-4" />
-                    Chọn chứng từ (PDF/ảnh)
-                  </Button>
-                  <a
-                    href="/sample-settlement.csv"
-                    download
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-outline-variant bg-white px-4 text-sm font-semibold text-on-surface transition-colors hover:border-primary hover:text-primary"
-                  >
-                    <Download size={16} />
-                    Tải CSV mẫu
-                  </a>
+                  {uploadMode !== 'evidence' && (
+                    <Button type="button" variant="outline" disabled={busy} onClick={pickCsv}>
+                      <FileText className="size-4" />
+                      Chọn CSV doanh thu
+                    </Button>
+                  )}
+                  {uploadMode !== 'sales_csv' && (
+                    <Button type="button" variant="outline" disabled={busy} onClick={pickInvoice}>
+                      <ImageIcon className="size-4" />
+                      Chọn chứng cứ (PDF/ảnh)
+                    </Button>
+                  )}
+                  {uploadMode !== 'evidence' && (
+                    <a
+                      href="/sample-revenue.csv"
+                      download
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-outline-variant bg-white px-4 text-sm font-semibold text-on-surface transition-colors hover:border-primary hover:text-primary"
+                    >
+                      <Download size={16} />
+                      Tải file mẫu CSV
+                    </a>
+                  )}
                 </div>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {[
-                    { label: 'CSV từ sàn', icon: FileText },
-                    { label: 'Ảnh chứng từ', icon: ImageIcon },
-                    { label: 'PDF chứng từ', icon: FileCheck },
-                  ].map((tag) => (
+                  {(uploadMode === 'sales_csv'
+                    ? [{ label: 'CSV doanh thu', icon: FileText }]
+                    : uploadMode === 'evidence'
+                      ? [
+                          { label: 'Ảnh chứng cứ', icon: ImageIcon },
+                          { label: 'PDF chứng cứ', icon: FileCheck },
+                        ]
+                      : [
+                          { label: 'CSV', icon: FileText },
+                          { label: 'Ảnh/PDF', icon: ImageIcon },
+                        ]
+                  ).map((tag) => (
                     <div
                       key={tag.label}
                       className="flex items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-2.5 py-1.5 text-[11px] font-bold tracking-wide text-primary shadow-sm"
@@ -730,7 +885,15 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                     </div>
                     <StatusBadge
                       status={selectionValid ? 'synced' : 'error'}
-                      label={selectionValid ? 'Sẵn sàng xử lý' : 'Thiếu file'}
+                      label={
+                        selectionValid
+                          ? 'Sẵn sàng xử lý'
+                          : !selectedStoreId
+                            ? 'Chọn cửa hàng'
+                            : uploadMode === 'evidence'
+                              ? 'Cần chứng cứ + loại'
+                              : 'Thiếu file hoặc loại'
+                      }
                     />
                   </div>
                   <ul className="mb-4 space-y-2 text-sm">
@@ -807,9 +970,9 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
           )}
 
           <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">CSV từ sàn</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Dữ liệu bán hàng</p>
             <p className="mt-1 text-xs text-outline">
-              Dùng để lấy doanh thu, phí sàn và hoàn trả theo kỳ.
+              CSV hoặc Excel tự ghi chép — gồm doanh thu, ngày giao dịch, nguồn.
             </p>
             {demoPreview ? (
               <ul className="mt-3 space-y-2 text-sm">
@@ -826,16 +989,16 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                   <span className="font-mono text-xs">{demoData.csv.industry}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Doanh thu gộp (CSV)</span>
-                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.csv.revenue_raw)}</span>
+                  <span className="text-outline">Nguồn</span>
+                  <span className="font-mono text-xs">{demoData.csv.platform}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Phí sàn (CSV)</span>
-                  <span className="font-mono">{formatVnd(demoData.csv.platform_fees)}</span>
+                  <span className="text-outline">Doanh thu (CSV)</span>
+                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.csv.revenue)}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Hoàn trả (CSV)</span>
-                  <span className="font-mono">{formatVnd(demoData.csv.refunds)}</span>
+                  <span className="text-outline">Kỳ</span>
+                  <span className="font-mono text-xs">{demoData.csv.period}</span>
                 </li>
               </ul>
             ) : panelJobId && panelCsv ? (
@@ -845,29 +1008,29 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                   <span className="font-mono">{panelIndustry}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Doanh thu gộp (CSV)</span>
+                  <span className="text-outline">Doanh thu (CSV)</span>
                   <span className="font-mono font-semibold text-on-surface">{formatVnd(panelRevenueCsv)}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Phí sàn (CSV)</span>
-                  <span className="font-mono">{formatVnd(panelFeesCsv)}</span>
+                  <span className="text-outline">Kỳ</span>
+                  <span className="font-mono text-xs">{panelCsv?.period ?? 'N/A'}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Hoàn trả (CSV)</span>
-                  <span className="font-mono">{formatVnd(panelRefundsCsv)}</span>
+                  <span className="text-outline">Nguồn</span>
+                  <span className="font-mono text-xs">{panelCsv?.platform_name ?? panelCsv?.platform ?? 'N/A'}</span>
                 </li>
               </ul>
             ) : (
               <p className="mt-3 text-sm text-outline">
-                {panelJobId ? 'Đang chờ trích xuất CSV…' : 'Hoàn tất một phiên xử lý để xem số liệu CSV.'}
+                {panelJobId ? 'Đang chờ trích xuất dữ liệu bán hàng…' : 'Hoàn tất một phiên xử lý để xem số liệu.'}
               </p>
             )}
           </div>
 
           <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Chứng từ khấu trừ thuế TMĐT</p>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Chứng từ giao dịch</p>
             <p className="mt-1 text-xs text-outline">
-              Dùng để đọc doanh thu trên chứng từ và số thuế GTGT/TNCN đã khấu trừ.
+              Hóa đơn bán hàng, phiếu thu, ảnh chụp giao dịch — dùng để xác nhận doanh thu.
             </p>
             {demoPreview ? (
               <ul className="mt-3 space-y-2 text-sm">
@@ -876,42 +1039,30 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                   <span className="font-mono text-xs">{demoData.doc.filename}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Số chứng từ</span>
-                  <span className="font-mono text-xs">{demoData.doc.document_no}</span>
+                  <span className="text-outline">Loại chứng từ</span>
+                  <span className="font-mono text-xs">{demoData.doc.document_type}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Ký hiệu</span>
-                  <span className="font-mono text-xs">{demoData.doc.symbol}</span>
+                  <span className="text-outline">Ngày giao dịch</span>
+                  <span className="font-mono text-xs">{demoData.doc.transaction_date}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Tổ chức khấu trừ</span>
-                  <span className="max-w-[220px] truncate text-right font-mono text-xs">
-                    {demoData.doc.issuer_name} — MST {demoData.doc.issuer_tax_code}
-                  </span>
+                  <span className="text-outline">Đối tác / khách hàng</span>
+                  <span className="font-mono text-xs">{demoData.doc.counterparty}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Người nộp thuế</span>
-                  <span className="font-mono text-xs">{demoData.doc.taxpayer_name}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Ngày chứng từ</span>
-                  <span className="font-mono text-xs">{demoData.doc.issue_date}</span>
+                  <span className="text-outline">Mã đơn hàng</span>
+                  <span className="font-mono text-xs">{demoData.doc.order_id}</span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Doanh thu trên chứng từ</span>
                   <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.doc.revenue_reported)}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Thuế GTGT (khấu trừ)</span>
-                  <span className="font-mono">{formatVnd(demoData.doc.withheld_gtgt)}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Thuế TNCN (khấu trừ)</span>
-                  <span className="font-mono">{formatVnd(demoData.doc.withheld_tncn)}</span>
-                </li>
-                <li className="flex justify-between gap-2 border-t border-outline-variant/60 pt-2">
-                  <span className="text-outline">Tổng thuế đã khấu trừ</span>
-                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.doc.withheld_total)}</span>
+                  <span className="text-outline">Đơn vị phát hành</span>
+                  <span className="max-w-[220px] truncate text-right font-mono text-xs">
+                    {demoData.doc.seller_name} — MST {demoData.doc.seller_tax_code}
+                  </span>
                 </li>
               </ul>
             ) : panelJobId && panelOcr ? (
@@ -927,23 +1078,23 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                   <span className="font-mono font-semibold text-on-surface">{formatVnd(panelRevenueDoc)}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">Thuế GTGT (khấu trừ)</span>
-                  <span className="font-mono">{formatVnd(panelWhGtgt)}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Thuế TNCN (khấu trừ)</span>
-                  <span className="font-mono">{formatVnd(panelWhTncn)}</span>
-                </li>
-                <li className="flex justify-between gap-2 border-t border-outline-variant/60 pt-2">
-                  <span className="text-outline">Tổng thuế đã khấu trừ</span>
-                  <span className="font-mono font-semibold text-on-surface">{formatVnd(panelWhTotal)}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Ngày chứng từ</span>
+                  <span className="text-outline">Ngày giao dịch</span>
                   <span className="font-mono text-xs">{panelIssueDate}</span>
                 </li>
                 <li className="flex justify-between gap-2">
-                  <span className="text-outline">MST tổ chức KTT</span>
+                  <span className="text-outline">Đối tác / khách hàng</span>
+                  <span className="font-mono text-xs">{panelOcr?.counterparty ?? panelOcrNested?.counterparty ?? 'N/A'}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Mã đơn hàng</span>
+                  <span className="font-mono text-xs">{panelOcr?.order_id ?? panelOcrNested?.order_id ?? 'N/A'}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">Đơn vị phát hành</span>
+                  <span className="max-w-[160px] truncate font-mono text-xs">{panelOcr?.seller_name ?? panelOcrNested?.seller_name ?? 'N/A'}</span>
+                </li>
+                <li className="flex justify-between gap-2">
+                  <span className="text-outline">MST đơn vị trên chứng từ</span>
                   <span className="max-w-[160px] truncate font-mono text-xs">{panelMst}</span>
                 </li>
               </ul>
@@ -998,13 +1149,19 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
               <li className="flex gap-2.5">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>CSV từ sàn</strong> (doanh thu, phí sàn, hoàn trả).
+                  <strong>CSV/Excel doanh thu</strong> — tự ghi chép hoặc xuất từ kênh bán (ngày, doanh thu, nguồn).
                 </span>
               </li>
               <li className="flex gap-2.5">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>PDF/ảnh chứng từ khấu trừ TMĐT</strong> — hệ thống sẽ trích xuất và đối soát theo phiên.
+                  <strong>Hóa đơn / ảnh chụp giao dịch</strong> — hệ thống OCR để xác nhận dữ liệu.
+                </span>
+              </li>
+              <li className="flex gap-2.5">
+                <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
+                <span>
+                  <strong>Chứng từ giảm trừ</strong> (hoàn trả, chiết khấu, khuyến mại) — nếu có.
                 </span>
               </li>
               <li className="flex gap-2.5">

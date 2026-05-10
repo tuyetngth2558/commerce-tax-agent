@@ -12,14 +12,49 @@ export default function AboutPage() {
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center">
           <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-violet-300">Về Scaify</p>
           <h1 className="mt-4 font-display text-4xl font-black tracking-tight text-white md:text-5xl lg:text-6xl">
-            Trợ lý tuân thủ và đối soát <br className="hidden md:block"/> chuyên biệt cho shop TMĐT
+            Lớp đối soát & kiểm soát thuế <br className="hidden md:block"/> chuyên biệt cho shop TMĐT
           </h1>
           <p className="mt-8 mx-auto max-w-3xl text-lg text-white/80 leading-relaxed">
-            Scaify được xây dựng để giúp chủ shop quản lý dữ liệu tài chính rõ ràng hơn: từ dữ liệu sàn, chứng từ tải lên, đối soát doanh thu, đến cảnh báo rủi ro và chuẩn bị hồ sơ cuối năm.
+            Scaify là lớp đối soát và kiểm soát thuế cho người bán TMĐT. Sản phẩm giúp gom dữ liệu bán hàng đa nguồn, chứng cứ giao dịch và hóa đơn, phát hiện chênh lệch sớm, theo dõi trạng thái hồ sơ và chuẩn bị trước khi chuyển cho kế toán hoặc tự kê khai.
           </p>
           <p className="mt-4 mx-auto max-w-3xl text-lg text-white/90 font-medium">
-            Chúng tôi tin rằng người bán không chỉ cần một con số thuế, mà cần một hệ thống giúp họ hiểu dữ liệu của mình đang ở đâu, lệch ở đâu, và cần làm gì tiếp theo.
+            Scaify không thay thế kế toán, mà giúp phần dữ liệu đầu vào sạch hơn, rõ hơn và ít rủi ro hơn.
           </p>
+        </div>
+      </section>
+
+      {/* 1.5. Scaify tập trung vào 4 điều cốt lõi */}
+      <section className="py-16 sm:py-20 bg-[#f7f6fb] border-b border-outline-variant/30">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-4xl mx-auto mb-12">
+            <h2 className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl">
+              4 điều Scaify <span className="text-primary">tập trung</span> làm tốt
+            </h2>
+            <p className="mt-4 text-lg text-outline">Scaify là lớp kiểm soát và chuẩn bị dữ liệu trước khi kế toán chốt số.</p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              { icon: '01', title: 'Đối soát đa nguồn', desc: 'Gom dữ liệu từ CSV, ảnh hóa đơn, biên nhận, screenshot — đối soát tự động, phát hiện lệch sớm.' },
+              { icon: '02', title: 'Cảnh báo thông minh', desc: 'Phát hiện chênh lệch ≥5% hoặc ≥5 triệu, theo dõi ngưỡng 1 tỷ, nhắc trước khi quá muộn.' },
+              { icon: '03', title: 'Giải thích minh bạch', desc: 'Mọi cảnh báo đều có nguyên nhân, mọi con số thuế đều có căn cứ pháp lý đi kèm.' },
+              { icon: '04', title: 'Chuẩn bị hồ sơ', desc: 'Lưu trữ chứng từ theo kỳ, phân loại rõ ràng, sẵn sàng cho kế toán hoặc tự kê khai.' }
+            ].map((item, idx) => (
+              <div key={idx} className="bg-white rounded-2xl p-6 border border-primary/10 hover:border-primary/30 transition-all shadow-sm hover:shadow-md hover:-translate-y-0.5">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-black font-display text-lg mb-4">
+                  {item.icon}
+                </div>
+                <h3 className="text-lg font-bold font-display mb-2">{item.title}</h3>
+                <p className="text-sm text-outline leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 text-center">
+            <p className="text-base text-outline">
+              <strong className="text-primary"></strong><br className="sm:hidden"/>
+              <span className="hidden sm:inline"> · </span>
+              Scaify tập trung vào đối soát, cảnh báo, giải thích và chuẩn bị hồ sơ — phần cốt lõi nhất cho shop TMĐT.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -33,10 +68,10 @@ export default function AboutPage() {
               </div>
               <h2 className="font-display text-2xl font-bold mb-4">Chúng tôi phục vụ ai?</h2>
               <p className="text-lg text-outline leading-relaxed">
-                Các chủ shop TMĐT bán hàng trên nhiều sàn (Shopee, TikTok Shop, Lazada...), những người cần đối soát dữ liệu thường xuyên.
+                Các chủ shop TMĐT bán hàng trên nền tảng không có chức năng thanh toán (website, Facebook, Zalo...), những người cần đối soát dữ liệu thường xuyên.
               </p>
               <p className="mt-4 text-lg text-outline leading-relaxed">
-                Đồng thời, hệ thống cũng cung cấp một Data Room sạch sẽ, minh bạch dành cho <strong className="text-primary">Kế toán và Đơn vị dịch vụ thuế</strong> để xử lý hồ sơ nhanh chóng, dễ dàng kiểm tra.
+                Đồng thời, hệ thống cũng cung cấp một bộ hồ sơ sạch sẽ, minh bạch dành cho <strong className="text-primary">Kế toán và đơn vị dịch vụ thuế</strong> để xử lý nhanh hơn và dễ kiểm tra hơn.
               </p>
             </div>
             <div>
@@ -46,7 +81,7 @@ export default function AboutPage() {
               <h2 className="font-display text-2xl font-bold mb-4">Chúng tôi mang lại</h2>
               <ul className="space-y-4">
                 {[
-                  'Đối soát tự động giữa CSV và chứng từ',
+                  'Đối soát tự động giữa dữ liệu bán hàng và chứng cứ',
                   'Minh bạch dòng tiền, kiểm soát doanh thu thực nhận',
                   'Phát hiện cảnh báo và giải thích nguyên nhân rõ ràng',
                   'Lưu trữ hồ sơ có hệ thống, sẵn sàng cho quyết toán'
@@ -83,7 +118,7 @@ export default function AboutPage() {
             <div className="bg-white rounded-3xl p-10 border border-outline-variant/40 shadow-sm hover:shadow-md transition-shadow">
               <h3 className="font-display text-2xl font-bold mb-4 text-primary">Tầm nhìn</h3>
               <p className="text-xl font-medium mb-6">
-                Trở thành nền tảng Compliance & Data Room số 1 cho shop TMĐT tại Việt Nam.
+                Trở thành nền tảng đối soát và chuẩn bị hồ sơ số 1 cho shop TMĐT tại Việt Nam.
               </p>
               <p className="text-outline leading-relaxed text-lg mb-4">
                 Không chỉ là công cụ xử lý dữ liệu, Scaify xây dựng hệ thống giúp người bán theo dõi trạng thái hồ sơ theo tháng, có báo cáo rõ ràng và lưu lịch sử đầy đủ.

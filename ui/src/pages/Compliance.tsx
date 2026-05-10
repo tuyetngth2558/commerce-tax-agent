@@ -179,7 +179,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
   const metrics = hasTaxSession
     ? [
         {
-          label: 'Mức hiện tại so với ngưỡng 500 triệu',
+          label: 'Mức so với ngưỡng tham khảo',
           value: Math.min(100, Math.max(0, Math.round(pct))),
         },
         {
@@ -207,7 +207,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
     return [
       { label: 'Thiếu dữ liệu', value: findValue((l) => l.includes('thiếu') || l.includes('chưa cập nhật') || l.includes('dữ liệu thiếu')), to: 'upload' },
       { label: 'Lệch dữ liệu', value: findValue((l) => l.includes('lệch') || l.includes('chênh lệch')), to: 'audit' },
-      { label: 'Gần ngưỡng', value: findValue((l) => l.includes('ngưỡng') || l.includes('500 triệu')), to: 'yearend' },
+      { label: 'Gần ngưỡng', value: findValue((l) => l.includes('ngưỡng')), to: 'yearend' },
       { label: 'Cần xác nhận', value: findValue((l) => l.includes('xác nhận') || l.includes('cần xem lại') || l.includes('confirm')), to: 'reports' },
     ] as Array<{ label: string; value: number; to: string }>;
   })();
@@ -224,9 +224,9 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
     },
     {
       title: 'Mức doanh thu cần lưu ý',
-      lead: 'So với mức tham chiếu 500 triệu/năm',
+      lead: 'So với ngưỡng tham khảo',
       body: hasData
-        ? `Khoảng ${Math.round(pct)}% so với mức tham chiếu (chỉ mang tính minh họa, không thay thế tư vấn chuyên môn).`
+        ? `Khoảng ${Math.round(pct)}% so với ngưỡng tham khảo (chỉ mang tính minh họa, không thay thế tư vấn chuyên môn).`
         : 'Chưa có số liệu để hiển thị.',
       btn: 'Xem cuối năm',
       accent: 'border-l-secondary',
@@ -249,14 +249,14 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       L.includes('mức chênh lệch') ||
       L.includes('tỷ lệ') ||
       L.includes('(%)') ||
-      L.includes('so với ngưỡng 500 triệu') ||
+      L.includes('so với ngưỡng tham khảo') ||
       (L.includes('%') && !L.includes('điểm'))
     );
   }
 
   function targetPageForMetricReason(label: string): string {
     const L = label.toLowerCase();
-    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng 500 triệu')) return 'yearend';
+    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng tham khảo')) return 'yearend';
     if (L.includes('chưa cập nhật') || L.includes('dữ liệu thiếu')) return 'upload';
     if (L.includes('dữ liệu lệch') || L.includes('chênh lệch')) return 'audit';
     if (L.includes('sửa nhiều lần')) return 'history';
@@ -265,7 +265,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
 
   function targetPageForMetricImprove(label: string): string {
     const L = label.toLowerCase();
-    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng 500 triệu')) return 'yearend';
+    if (L.includes('gần ngưỡng') || L.includes('so với ngưỡng tham khảo')) return 'yearend';
     if (L.includes('chưa cập nhật') || L.includes('dữ liệu thiếu')) return 'upload';
     if (L.includes('dữ liệu lệch') || L.includes('chênh lệch')) return 'history';
     if (L.includes('sửa nhiều lần')) return 'history';
@@ -283,10 +283,10 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
-            Sức khỏe kiểm soát
+            Mức sẵn sàng hồ sơ
           </h1>
           <p className="max-w-2xl text-sm leading-relaxed text-outline">
-            Bản tổng hợp tháng để rà soát trước kê khai: thiếu dữ liệu, lệch dữ liệu, gần ngưỡng, và các mục cần xác nhận.
+            Đánh giá mức độ sẵn sàng về dữ liệu và hồ sơ cho việc tự kê khai. Dựa trên rà soát: thiếu dữ liệu, lệch dữ liệu, gần ngưỡng, và các mục cần xác nhận.
           </p>
           {storesError && (
             <p className="mt-2 text-xs text-red-600">{storesError}</p>
@@ -339,7 +339,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
           )}
           {hasData && taxVal > 0 && (
             <p className="mt-2 text-xs text-outline">
-              Thuế preview chỉ để tham khảo (không phải số kê khai chính thức):{' '}
+              Số liệu tham khảo chỉ để hỗ trợ chuẩn bị hồ sơ: {' '}
               <strong className="text-on-surface">{formatVnd(taxVal)}</strong>
             </p>
           )}
