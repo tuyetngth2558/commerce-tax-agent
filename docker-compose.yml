@@ -1,5 +1,3 @@
-version: "3.9"
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Scaify — Production Docker Compose
 #
@@ -11,7 +9,8 @@ version: "3.9"
 # External services (không container hoá):
 #   MongoDB Atlas   — set MONGO_URI trong .env
 #   Pinecone        — set PINECONE_API_KEY trong .env
-#   Google Cloud Storage — set GOOGLE_APPLICATION_CREDENTIALS trong .env
+#   Google Cloud Storage — file JSON trên HOST: set GCP_SA_KEY_HOST (đường dẫn tuyệt đối).
+#   Trong container luôn đọc tại /run/secrets/gcp-sa-key.json (xem environment bên dưới).
 # ─────────────────────────────────────────────────────────────────────────────
 
 services:
@@ -26,10 +25,13 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      - PYTHONUNBUFFERED=1
+      PYTHONUNBUFFERED: "1"
+      # Ghi đè .env: đường dẫn trong container phải absolute, khớp với volume mount.
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/gcp-sa-key.json
     volumes:
-      # Mount GCP service account key nếu dùng GCS
-      - ${GOOGLE_APPLICATION_CREDENTIALS:-/dev/null}:${GOOGLE_APPLICATION_CREDENTIALS:-/dev/null}:ro
+      # HOST: đường dẫn tuyệt đối tới file JSON (VM ví dụ: /app/secrets/gcp-sa-key.json)
+      # CONTAINER: luôn /run/secrets/gcp-sa-key.json
+      - ${GCP_SA_KEY_HOST:-/dev/null}:/run/secrets/gcp-sa-key.json:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
       interval: 30s
@@ -51,7 +53,7 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8001/"]
       interval: 30s
       timeout: 10s
       retries: 3
