@@ -1013,11 +1013,17 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Kỳ</span>
-                  <span className="font-mono text-xs">{panelCsv?.period ?? 'N/A'}</span>
+                  <span className="font-mono text-xs">{typeof panelCsv?.period === 'string' ? panelCsv.period : 'N/A'}</span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Nguồn</span>
-                  <span className="font-mono text-xs">{panelCsv?.platform_name ?? panelCsv?.platform ?? 'N/A'}</span>
+                  <span className="font-mono text-xs">
+                    {typeof panelCsv?.platform_name === 'string'
+                      ? panelCsv.platform_name
+                      : typeof panelCsv?.platform === 'string'
+                        ? panelCsv.platform
+                        : 'N/A'}
+                  </span>
                 </li>
               </ul>
             ) : (
@@ -1083,15 +1089,33 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Đối tác / khách hàng</span>
-                  <span className="font-mono text-xs">{panelOcr?.counterparty ?? panelOcrNested?.counterparty ?? 'N/A'}</span>
+                  <span className="font-mono text-xs">
+                    {typeof panelOcr?.counterparty === 'string'
+                      ? panelOcr.counterparty
+                      : typeof panelOcrNested?.counterparty === 'string'
+                        ? (panelOcrNested.counterparty as string)
+                        : 'N/A'}
+                  </span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Mã đơn hàng</span>
-                  <span className="font-mono text-xs">{panelOcr?.order_id ?? panelOcrNested?.order_id ?? 'N/A'}</span>
+                  <span className="font-mono text-xs">
+                    {typeof panelOcr?.order_id === 'string'
+                      ? panelOcr.order_id
+                      : typeof panelOcrNested?.order_id === 'string'
+                        ? (panelOcrNested.order_id as string)
+                        : 'N/A'}
+                  </span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Đơn vị phát hành</span>
-                  <span className="max-w-[160px] truncate font-mono text-xs">{panelOcr?.seller_name ?? panelOcrNested?.seller_name ?? 'N/A'}</span>
+                  <span className="max-w-[160px] truncate font-mono text-xs">
+                    {typeof panelOcr?.seller_name === 'string'
+                      ? panelOcr.seller_name
+                      : typeof panelOcrNested?.seller_name === 'string'
+                        ? (panelOcrNested.seller_name as string)
+                        : 'N/A'}
+                  </span>
                 </li>
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">MST đơn vị trên chứng từ</span>
