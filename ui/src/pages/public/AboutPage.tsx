@@ -32,7 +32,7 @@ export default function AboutPage() {
             transition={{ duration: 0.95, delay: 0.12, ease: 'easeOut' }}
             className="mt-4 font-display text-4xl font-black tracking-tight text-white md:text-5xl lg:text-6xl"
           >
-            Trợ lý tuân thủ và đối soát <br className="hidden md:block"/> chuyên biệt cho shop TMĐT
+            Trợ lý đối soát và thuế cho <br className="hidden md:block"/> HKD nền tảng không thanh toán
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 18 }}
@@ -40,7 +40,7 @@ export default function AboutPage() {
             transition={{ duration: 0.95, delay: 0.24, ease: 'easeOut' }}
             className="mt-8 mx-auto max-w-3xl text-lg text-white/80 leading-relaxed"
           >
-            Scaify được xây dựng để giúp chủ shop quản lý dữ liệu tài chính rõ ràng hơn: từ dữ liệu sàn, chứng từ tải lên, đối soát doanh thu, đến cảnh báo rủi ro và chuẩn bị hồ sơ cuối năm.
+            Scaify được xây dựng chuyên biệt cho người bán trên Facebook, Zalo, Website, TikTok... những nền tảng không có báo cáo settlement tự động. Chúng tôi giúp bạn đối soát sổ tự ghi với chứng cứ thực tế và chuẩn bị hồ sơ thuế an toàn.
           </motion.p>
           <motion.p
             initial={{ opacity: 0, y: 18 }}
@@ -98,10 +98,10 @@ export default function AboutPage() {
               </div>
               <h2 className="font-display text-2xl font-bold mb-4">Chúng tôi phục vụ ai?</h2>
               <p className="text-lg text-outline leading-relaxed">
-                Các chủ shop TMĐT bán hàng trên nền tảng không có chức năng thanh toán (website, Facebook, Zalo...), những người cần đối soát dữ liệu thường xuyên.
+                Chủ hộ kinh doanh bán hàng trên các nền tảng <strong className="text-primary">không có chức năng thanh toán</strong> (Facebook, Zalo, Website, TikTok tiếp thị).
               </p>
               <p className="mt-4 text-lg text-outline leading-relaxed">
-                Đồng thời, hệ thống cũng cung cấp một bộ hồ sơ sạch sẽ, minh bạch dành cho <strong className="text-primary">Kế toán và đơn vị dịch vụ thuế</strong> để xử lý nhanh hơn và dễ kiểm tra hơn.
+                Đây là những người thường xuyên phải tự ghi chép doanh thu thủ công, thiếu chứng từ đối soát tự động từ sàn và dễ bị hoang mang khi đối mặt với ngưỡng chịu thuế 1 tỷ VND/năm.
               </p>
             </div>
             <div className="intro-lift rounded-3xl border border-outline-variant/30 bg-white p-8 shadow-sm">
@@ -196,16 +196,16 @@ export default function AboutPage() {
                 Vì sao chúng tôi xây dựng Scaify?
               </h2>
               <p className="text-lg leading-relaxed text-outline mb-6">
-                Người bán TMĐT thường phải làm việc với quá nhiều nguồn dữ liệu khác nhau: dữ liệu từ sàn, chứng từ / hóa đơn, báo cáo rời rạc, file lưu thủ công, hồ sơ cuối năm.
+                Người bán không thiếu công cụ bán hàng. KiotViet, Sapo lo quản lý kho, MISA AMIS lo phần kế toán. Nhưng có một <strong className="text-primary">khoảng trống lớn</strong>: khâu đối soát doanh thu tự ghi và chứng cứ giao dịch.
               </p>
               <p className="text-lg leading-relaxed text-outline mb-8">
-                Điều này khiến việc đối soát mất thời gian, dễ sai sót và cực kỳ khó kiểm tra lại. Khi có vấn đề, bạn không thể truy xuất nguồn gốc con số.
+                Đặc biệt với hộ kinh doanh không có settlement từ sàn, việc gom dữ liệu từ nhiều nguồn cực kỳ mất thời gian và dễ dẫn đến sai lệch thuế, phạt truy thu.
               </p>
               <ul className="space-y-4">
                 {[
-                  { title: 'Một nơi duy nhất', desc: 'Hiểu, kiểm soát và chuẩn hóa toàn bộ dữ liệu tài chính của shop.' },
-                  { title: 'Tính toán tức thì', desc: 'Sửa dữ liệu sai và tính lại ngay lập tức (Correction & Recalculate).' },
-                  { title: 'Chuyên biệt cho TMĐT', desc: 'Hiểu rõ các loại phí sàn, voucher, hoàn hủy phức tạp.' }
+                  { title: 'Không cạnh tranh với phần mềm kế toán', desc: 'Scaify đóng vai trò bổ trợ, làm sạch và đối soát dữ liệu trước khi bạn giao cho kế toán kê khai.' },
+                  { title: 'Đọc dữ liệu bằng AI', desc: 'Sử dụng OCR và VLM trích xuất hóa đơn, ảnh chuyển khoản tự động.' },
+                  { title: 'Tránh rủi ro phạt thuế', desc: 'Cảnh báo sớm khi bạn gần chạm mốc 1 tỷ VND/năm (Nghị định 1-41/2026).' }
                 ].map((item, i) => (
                   <li key={i} className="intro-lift flex items-start gap-4 p-4 rounded-xl bg-white border border-outline-variant/40 shadow-sm">
                     <div className="mt-1 bg-primary/10 text-primary p-2 rounded-lg"><Zap size={20} /></div>

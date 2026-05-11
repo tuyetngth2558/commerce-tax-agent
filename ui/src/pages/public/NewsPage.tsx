@@ -3,50 +3,50 @@ import { Link } from 'react-router-dom';
 
 const ARTICLES = [
   {
-    tag: 'Hướng dẫn',
-    title: 'Cách đối soát dữ liệu giao dịch',
-    desc: 'Hiểu nhanh logic đối soát giữa dữ liệu bán hàng và chứng cứ giao dịch, và vì sao Scaify không coi ảnh/PDF là chi phí.',
-    icon: FileText,
+    tag: 'Kiến thức',
+    title: 'Cảnh báo: Khi nào doanh thu chạm ngưỡng 1 tỷ VND/năm? (NĐ 1-41/2026)',
+    desc: 'Hiểu rõ các mốc doanh thu chịu thuế và tại sao bạn cần theo dõi sát sao nếu bán hàng trên nền tảng không thanh toán.',
+    icon: ShieldAlert,
     href: '/about',
     date: '10/05/2026',
   },
   {
-    tag: 'Checklist',
-    title: 'Checklist hồ sơ tháng trước khi gửi kế toán',
-    desc: 'Các bước tối thiểu để shop tự rà soát dữ liệu, giảm sai lệch và tránh thiếu file.',
-    icon: CheckSquare,
+    tag: 'Hướng dẫn',
+    title: 'Cách Scaify dùng AI (OCR/VLM) đọc ảnh chuyển khoản và hóa đơn',
+    desc: 'Khám phá công nghệ trích xuất dữ liệu tự động, giúp bạn không cần phải nhập tay từng con số.',
+    icon: FileText,
     href: '/about',
     date: '08/05/2026',
   },
   {
-    tag: 'Cảnh báo',
-    title: 'Khi nào một cảnh báo thực sự cần xử lý ngay?',
-    desc: 'Phân biệt cảnh báo ngưỡng, cảnh báo lệch dữ liệu và cảnh báo chỉ để theo dõi.',
-    icon: ShieldAlert,
+    tag: 'Sản phẩm',
+    title: 'Explain Tax: Hiểu rõ từng đồng thuế phải nộp',
+    desc: 'Tính năng giải thích chi tiết tại sao bạn bị áp mức thuế này, trích dẫn luật và lý do không có bù trừ (non-payment scope).',
+    icon: TrendingUp,
     href: '/about',
     date: '05/05/2026',
   },
   {
-    tag: 'Kiến thức',
-    title: 'Scaify khác gì Excel và khác gì kế toán?',
-    desc: 'Giải thích ngắn gọn vai trò của Scaify như một lớp kiểm soát trước kê khai.',
-    icon: BookOpen,
+    tag: 'Checklist',
+    title: 'Làm sao để đối soát khi không có settlement từ sàn?',
+    desc: 'Quy trình 3 bước thu thập, đối soát sổ tự ghi và xử lý cảnh báo thiếu chứng từ một cách hiệu quả.',
+    icon: CheckSquare,
     href: '/about',
     date: '01/05/2026',
   },
   {
-    tag: 'Sản phẩm',
-    title: 'Compliance score dùng để làm gì trong dashboard?',
-    desc: 'Cách Scaify dùng score nội bộ để ưu tiên shop cần kiểm tra trước.',
-    icon: TrendingUp,
+    tag: 'Cảnh báo',
+    title: 'Hệ thống cảnh báo 3 tầng: Dữ liệu, Đối soát và Ngưỡng doanh thu',
+    desc: 'Tìm hiểu cách Scaify phát hiện dữ liệu thiếu, lệch số giữa CSV và chứng từ (từ 5 triệu), cùng cảnh báo ngưỡng 800tr - 1 tỷ.',
+    icon: ShieldAlert,
     href: '/about',
     date: '28/04/2026',
   },
   {
-    tag: 'Cập nhật',
-    title: 'Bộ luật và rule engine được cập nhật như thế nào?',
-    desc: 'Theo dõi cách Scaify bổ sung rule, cảnh báo và tài liệu tham chiếu theo thời gian.',
-    icon: Sparkles,
+    tag: 'Kiến thức',
+    title: 'Scaify khác gì phần mềm kế toán (MISA, KiotViet)?',
+    desc: 'Điền vào khoảng trống: chúng tôi tập trung đối soát doanh thu tự ghi và chuẩn bị hồ sơ trước khi giao cho kế toán.',
+    icon: BookOpen,
     href: '/about',
     date: '20/04/2026',
   },
@@ -72,11 +72,11 @@ export default function NewsPage() {
             <Link
               key={item.title}
               to={item.href}
-              className="group relative flex min-h-[320px] flex-col justify-end overflow-hidden rounded-3xl border border-outline-variant/30 bg-on-surface shadow-md transition-transform hover:-translate-y-1 hover:shadow-xl"
+              className="group relative flex min-h-[320px] flex-col justify-end overflow-hidden rounded-3xl border border-outline-variant/30 bg-on-surface shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-primary/20"
             >
-              <div className="absolute inset-0 bg-gradient-to-br from-[#1a1535] via-[#2d265c] to-primary" />
-              <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_top_right,white,transparent_55%)]" />
-              <div className="relative p-6 text-white">
+              <div className="absolute inset-0 bg-gradient-to-br from-[#1a1535] via-[#2d265c] to-[#4338ca]" />
+              <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_top_right,white,transparent_60%)] group-hover:opacity-40 transition-opacity duration-500" />
+              <div className="relative p-6 text-white z-10">
                 <div className="mb-6 flex items-start justify-between gap-3">
                   <span className="inline-block rounded-full bg-white/15 px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
                     {item.tag}

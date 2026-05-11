@@ -1,88 +1,136 @@
-# Kiến trúc hệ thống – AI Agent SCAI
+# Kiến trúc hệ thống — Scaify
 
-## Thiết kế luồng dữ liệu (Data Flow)
+Tài liệu mô tả **luồng dữ liệu và các thành phần chính** của repo hiện tại (scope **non-payment**: nền tảng không có luồng thanh toán; CSV là doanh thu tự ghi chép; chứng từ/ảnh dùng đối soát và chuẩn bị hồ sơ — **không thay kê khai chính thức**).
 
-Hệ thống SCAI được thiết kế theo luồng xử lý end-to-end, với **AI Agent Layer** đóng vai trò Orchestrator trung tâm:
+---
 
-1. **Tiếp nhận (Input Stage)**  
- Người dùng qua Frontend (Next.js) tải lên file CSV doanh thu (settlement) và tập ảnh hóa đơn.
+## 1. Tầng giao diện (Frontend)
 
-2. **Xử lý (Processing Stage)**  
-   Backend (FastAPI) nhận yêu cầu và phân luồng:  
-   - CSV → Parse thành JSON chuẩn.  
-   - Ảnh hóa đơn → OCR Agent trích xuất thông tin chính (số tiền, ngày tháng, mã số thuế…).
+- **Công nghệ:** React 19 + Vite + React Router + Tailwind CSS 4.
+- **Vị trí mã:** `ui/`.
+- **Chức năng chính:** đăng nhập/đăng ký, chọn shop & kỳ, upload CSV và/hoặc chứng từ (PDF/ảnh), xem kết quả trích xuất & ước tính thuế, giải thích cảnh báo, chỉnh sửa (correction), dashboard (Home, Compliance, History, Documents, …).
+- **Gọi API:** qua proxy Vite tới backend (mặc định dev thường trỏ `http://127.0.0.1:8000`).
 
-3. **Suy luận & Tính toán (Reasoning & Calculation Stage)**  
-   - Tax Calculator (rule-based) tính thuế theo quy tắc đã định.  
-   - Alert Engine kiểm tra các điều kiện cảnh báo:  
-     - Lệch dữ liệu giữa OCR và CSV (> 5 triệu).  
-     - Doanh thu chạm ngưỡng thuế (cảnh báo vàng).  
-   - Legal RAG Agent hỗ trợ giải thích khi cần.
+---
 
-4. **Phản hồi (Feedback Stage)**  
-   Dashboard hiển thị kết quả tổng quan.  
-   Người dùng click vào mục thuế → AI Agent gọi RAG để trả về **Explain Tax** (giải thích chi tiết kèm căn cứ pháp luật).
+## 2. Tầng API (Backend)
 
-5. **Cập nhật (Update Stage)**  
-   Người dùng sửa revenue hoặc invoice → Correction Flow ghi log và gọi lại toàn bộ Tax Calculation.
+- **Công nghệ:** FastAPI (Python).
+- **Điểm vào ứng dụng:** `src/api/app.py` — mount các router dưới prefix `/api`.
+- **Router tiêu biểu:**
+  - `POST /api/upload` — nhận file, tạo `job_id`, chạy pipeline nền.
+  - `GET /api/{job_id}/extraction`, `GET /api/{job_id}/tax`, `GET /api/{job_id}/explain`, `POST /api/{job_id}/correction`, …
+  - `GET /api/jobs`, `GET /api/stores`, `GET /api/documents`, `GET /api/.../summaries`, auth, admin, feedback, v.v.
 
-## Sơ đồ kiến trúc kỹ thuật (Mermaid)
+### Lưu trữ & phiên
+
+- **Phiên xử lý upload (in-memory):** `src/api/session_store.py` — trạng thái `processing | done | error` và `result` sau pipeline (phù hợp dev / single process).
+- **Dữ liệu bền (MongoDB):** Motor/PyMongo qua `src/api/db.py` — ví dụ `stores`, `tax_estimations`, `revenue_reports`, `audit_logs`, … (chi tiết schema nằm ở các route/service tương ứng).
+- **File upload:** có thể đẩy lên object storage (Google Cloud Storage) tùy cấu hình — xem `src/api/services/storage_service.py` và biến môi trường trong `.env.example`.
+
+---
+
+## 3. Tầng pipeline (AI / LangGraph)
+
+- **Orchestrator:** LangGraph trong `src/main.py`.
+- **Luồng chính:**
+
+  ```text
+  START → fan-out (csv_worker | ocr_worker) → aggregate → tax → END
+  ```
+
+  - **`csv_worker`:** `CSVAgent` (`src/sub_agent/csv_agent.py`) — đọc CSV, chuẩn hóa header/cột `revenue`, tổng hợp `summary`, `records`.
+  - **`ocr_worker`:** `OCRAgent` (`src/sub_agent/ocr_agent.py`) — VLM trích xuất một chứng từ/ảnh (schema: `document_category`, `amount`, `revenue`, `order_id`, …).
+  - **`aggregate`:** gộp `worker_results` → `financial_summary` (tổng doanh thu CSV + doanh thu OCR ở mức **tổng hợp**, không join từng dòng theo `order_id` trong bước này).
+  - **`tax`:** `tax_graph_node` / `tax_agent` (`src/sub_agent/tax_agent.py`) — ước tính GTGT/TNCN, dashboard, **cảnh báo** (ví dụ lệch CSV vs chứng từ, ngưỡng 1 tỷ, độ tin cậy OCR).
+
+- **Hàm `main()`** (`src/main.py`) được gọi từ luồng upload sau khi file đã lưu tạm; kết quả được đưa vào session và (tùy cấu hình) persist qua `pipeline_persistence`.
+
+---
+
+## 4. Đối soát & cảnh báo (đúng với code hiện tại)
+
+- **Lệch CSV ↔ chứng từ (OCR):** trong `tax_agent`, khi cả hai nguồn có doanh thu > 0, so sánh chênh lệch tuyệt đối và tỷ lệ; ngưỡng tham chiếu trong code: **≥ 5.000.000 VND hoặc ≥ 5%** (không chỉ “> 5 triệu” một chiều).
+- **Ngưỡng doanh thu năm:** tham chiếu **1 tỷ VND/năm** (`_THRESHOLD_ANNUAL` trong `tax_agent`) — dùng cho cảnh báo / giải thích “vượt / gần ngưỡng”, không phải ngưỡng 500 triệu trong tài liệu cũ.
+- **Không có** luồng “settlement sàn / khấu trừ thuế thay” như nền tảng có thanh toán; CSV mặc định chỉ cột doanh thu tự ghi chép (`revenue`, …).
+
+---
+
+## 5. Giải thích thuế (Explain) & RAG
+
+- **API Explain:** `src/api/routes/explain.py` (và UI gọi theo `job_id`).
+- **RAG pháp lý:** module dưới `src/rag/` — truy vấn tài liệu luật/chunk, sinh câu trả lời có kiểm soát; dùng khi người dùng cần căn cứ tham chiếu (không thay tư vấn thuế chính thức).
+
+---
+
+## 6. Correction (sửa dữ liệu & tính lại)
+
+- **API:** `src/api/routes/correction.py` — nhận chỉnh sửa từ UI, cập nhật session / kết quả ước tính và có thể ghi `audit_logs`.
+- **Ý nghĩa sản phẩm:** người dùng sửa field liên quan doanh thu/chứng từ → hệ thống **tính lại** preview thuế và cảnh báo (tương đương “vòng lặp” trên sơ đồ nghiệp vụ, không nhất thiết tái sử dụng đúng tên node LangGraph trong tài liệu).
+
+---
+
+## 7. Sơ đồ tổng quan (Mermaid)
 
 ```mermaid
 flowchart TB
-    subgraph User Layer
-        U[Chủ hộ kinh doanh]
+    subgraph User["Người dùng"]
+        U[Chủ shop / kế toán tham khảo]
     end
 
-    subgraph Frontend
-        UI[Next.js Dashboard]
+    subgraph FE["Frontend — React + Vite"]
+        UI[Dashboard & Upload]
     end
 
-    subgraph Backend [FastAPI]
-        API[REST API]
-        Parser[CSV Parser]
-        Correction[Correction Handler]
+    subgraph BE["Backend — FastAPI"]
+        API["REST /api/*"]
+        Sess["Session job in-memory"]
+        Persist["MongoDB + audit / reports"]
     end
 
-    subgraph AI Agent Layer [LangGraph Orchestrator]
-        OCR[OCR Agent]
-        TaxCalc[Tax Calculator]
-        AlertEngine[Alert Engine]
-        RAG[RAG Legal Agent]
+    subgraph LG["Pipeline — LangGraph"]
+        CSV["CSVAgent"]
+        OCR["OCRAgent VLM"]
+        Agg["aggregate_node"]
+        Tax["tax_agent"]
     end
 
-    subgraph Data Layer
-        LegalDocs[(Vector DB - Luật thuế)]
-        Postgres[(PostgreSQL - Logs & Data)]
+    subgraph RAG["RAG — giải thích"]
+        R["Legal RAG"]
+        VDB["Vector store / tài liệu luật"]
     end
 
-    U -->|Upload CSV + Ảnh hóa đơn| UI
-    UI -->|API Call| API
-    API --> Parser
+    U --> UI
+    UI -->|HTTP| API
+    API -->|lưu file + job_id| Sess
+    API --> CSV
     API --> OCR
-    Parser --> TaxCalc
-    OCR --> TaxCalc
-    TaxCalc --> AlertEngine
-    AlertEngine --> UI[Dashboard]
-    UI -->|Click Explain Tax| API
-    API --> RAG
-    RAG --> LegalDocs
-    RAG --> UI
-    UI -->|Sửa dữ liệu| API
-    API --> Correction
-    Correction --> TaxCalc
-    Correction --> Postgres
+    CSV --> Agg
+    OCR --> Agg
+    Agg --> Tax
+    Tax -->|kết quả| Sess
+    API -->|tùy cấu hình| Persist
+    UI -->|Explain| API --> R --> VDB --> UI
+    UI -->|Correction| API --> Tax
+```
 
-*Alert Logic
+---
 
-Hệ thống có hai loại cảnh báo chính, được thực hiện bởi *Alert Engine*:
+## 8. Khác biệt so với sơ đồ nghiệp vụ “21 bước” (nếu bạn dùng slide)
 
-1. Cảnh báo ngưỡng thuế (Cảnh báo vàng) 
-   Khi doanh thu còn ≤ 50 triệu nữa sẽ chạm ngưỡng 500 triệu → hiển thị cảnh báo:  
-   “Còn X triệu nữa là sang nhóm thuế cao hơn.”
+| Slide / ý tưởng thường gặp | Thực tế trong code |
+|----------------------------|---------------------|
+| Ghép từng giao dịch theo `order_id` giữa CSV và OCR | **Chưa có** engine match từng dòng; đối soát chính ở mức **tổng doanh thu** (+ metadata shop/kỳ từ upload). |
+| “PostgreSQL + Next.js” | **Không đúng** repo hiện tại: **MongoDB** (dữ liệu bền chính) + **React/Vite**. |
+| Ngưỡng 500 triệu | Đã thay bằng logic **tham chiếu 1 tỷ/năm** trong tax agent. |
 
-2. Cảnh báo lệch dữ liệu 
-   Khi `|Amount_OCR - Amount_CSV| > 5 triệu` → hiển thị cảnh báo đỏ:  
-   “Lệch dữ liệu > 5 triệu. Cần kiểm tra chứng từ chuyển khoản.”
+---
 
-Sau khi tính thuế, Alert Engine trả về danh sách cảnh báo. Dashboard sẽ hiển thị banner/icon cảnh báo tương ứng. Người dùng click vào alert hoặc số thuế sẽ chuyển sang Explain Tax.
+## 9. Tài liệu liên quan
+
+- Scope & thuế mới: `docs/explain_tax_new_scope/`
+- Hướng dẫn agent: `AGENTS.md`
+
+---
+
+
