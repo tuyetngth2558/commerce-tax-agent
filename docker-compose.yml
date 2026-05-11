@@ -1,0 +1,82 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Scaify — Production Docker Compose
+#
+# Services:
+#   backend  — FastAPI Tax API        (internal :8000)
+#   rag      — FastAPI RAG Service    (internal :8001)
+#   ui       — React/Nginx frontend   (public   :80)
+#
+# External services (không container hoá):
+#   MongoDB Atlas   — set MONGO_URI trong .env
+#   Pinecone        — set PINECONE_API_KEY trong .env
+#   Google Cloud Storage — set GOOGLE_APPLICATION_CREDENTIALS trong .env
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Backend API ─────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: scaify-backend:latest
+    container_name: scaify-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      # Mount GCP service account key nếu dùng GCS
+      - ${GOOGLE_APPLICATION_CREDENTIALS:-/dev/null}:${GOOGLE_APPLICATION_CREDENTIALS:-/dev/null}:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - scaify-net
+
+  # ── RAG Service ──────────────────────────────────────────────────────────────
+  rag:
+    build:
+      context: .
+      dockerfile: Dockerfile.rag
+    image: scaify-rag:latest
+    container_name: scaify-rag
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - scaify-net
+
+  # ── UI / Nginx ───────────────────────────────────────────────────────────────
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    image: scaify-ui:latest
+    container_name: scaify-ui
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      rag:
+        condition: service_healthy
+    networks:
+      - scaify-net
+
+networks:
+  scaify-net:
+    driver: bridge
