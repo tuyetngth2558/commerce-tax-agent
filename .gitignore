@@ -3,6 +3,7 @@
 *service-account*.json
 *credentials*.json
 taxaisystem-*.json
+gcp-sa-key.json
 
 # Python
 __pycache__/

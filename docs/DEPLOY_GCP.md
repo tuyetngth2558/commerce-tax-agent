@@ -208,7 +208,10 @@ MONGO_DB_NAME=scaify_prod
 
 # Google Cloud Storage
 GCS_BUCKET_NAME=scaify-uploads
-GOOGLE_APPLICATION_CREDENTIALS=/app/secrets/gcp-sa-key.json
+# Docker Compose: file JSON trên VM (đường dẫn tuyệt đối) — biến này dùng cho volume mount
+GCP_SA_KEY_HOST=/app/secrets/gcp-sa-key.json
+# Trong container compose đã gán sẵn /run/secrets/gcp-sa-key.json; có thể để trùng hoặc chỉ dùng GCP_SA_KEY_HOST
+GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcp-sa-key.json
 
 # Pinecone
 PINECONE_API_KEY=pcsk_...
