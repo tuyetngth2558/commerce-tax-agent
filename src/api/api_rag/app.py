@@ -12,10 +12,9 @@ Swagger UI: http://localhost:8001/docs
 ReDoc:       http://localhost:8001/redoc
 
 Endpoints:
-    GET  /rag/health    — kiểm tra trạng thái (Pinecone + model)
-    POST /rag/ask       — hỏi đáp pháp lý đồng bộ
-    POST /rag/stream    — hỏi đáp pháp lý streaming (SSE)
-    POST /rag/ingest    — nạp văn bản pháp luật vào Pinecone
+    GET  /rag/health      — kiểm tra trạng thái (Pinecone + model)
+    POST /rag/stream-rich — hỏi đáp pháp lý streaming SSE (token realtime + metadata đầy đủ)
+    POST /rag/ingest      — nạp văn bản pháp luật vào Pinecone
 """
 
 from __future__ import annotations
@@ -89,7 +88,7 @@ app = FastAPI(
         "**Bắt đầu nhanh:**\n"
         "1. Đảm bảo `.env` có `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`, `DEFAULT_API_KEY`, `DEFAULT_BASE_URL`, `DEFAULT_MODEL_ID`.\n"
         "2. Nếu Pinecone index chưa có dữ liệu, gọi `POST /rag/ingest` trước.\n"
-        "3. Gọi `POST /rag/ask` với `{\"query\": \"câu hỏi của bạn\"}`."
+        "3. Gọi `POST /rag/stream-rich` với `{\"query\": \"câu hỏi của bạn\"}`."
     ),
     docs_url="/docs",
     redoc_url="/redoc",
