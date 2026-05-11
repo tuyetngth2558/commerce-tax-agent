@@ -21,7 +21,7 @@ export default function PublicLayout() {
       <div className="border-b border-outline-variant/30 bg-gradient-to-r from-primary/90 via-primary to-secondary/90 text-white">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-2 text-center sm:flex-row sm:text-left sm:px-6 lg:px-8">
           <p className="font-display text-[11px] font-semibold tracking-wide sm:text-xs">
-            Nền tảng đối soát & kiểm soát thuế TMĐT — dữ liệu sạch trước khi kê khai.
+            Gom và đối chiếu doanh thu với chứng từ — gọn gàng trước khi kê khai hoặc gửi kế toán.
           </p>
           <Link
             to="/register"
@@ -209,7 +209,7 @@ export default function PublicLayout() {
 
             </div>
             <p className="text-center sm:text-right">
-              Scaify — Lớp đối soát & kiểm soát thuế TMĐT; không thay thế kế toán / đại lý thuế.
+              Scaify — Gom và đối chiếu doanh thu với chứng từ; không thay kế toán hay đại lý thuế.
             </p>
           </div>
         </div>
