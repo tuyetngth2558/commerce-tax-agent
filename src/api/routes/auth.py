@@ -8,12 +8,16 @@ import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status
+from bson import ObjectId
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 from pymongo.errors import PyMongoError
 
 from ..db import get_database
+from ..services.storage_service import download_storage_bytes, upload_bytes_to_storage
 
 router = APIRouter()
 
@@ -23,6 +27,16 @@ PASSWORD_UPPER_RE = re.compile(r"[A-Z]")
 PASSWORD_LOWER_RE = re.compile(r"[a-z]")
 PASSWORD_DIGIT_RE = re.compile(r"\d")
 PASSWORD_SPECIAL_RE = re.compile(r"[^A-Za-z0-9]")
+DEFAULT_AVATAR_URL = "/storage/avatar/default.svg"
+AVATAR_ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+AVATAR_MAX_BYTES = 3 * 1024 * 1024
+
+AVATAR_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
 
 
 class RegisterRequest(BaseModel):
@@ -37,6 +51,7 @@ class RegisterResponse(BaseModel):
     email: str
     full_name: str
     phone: str | None = None
+    url_avt: str | None = None
     role: str
     status: str
 
@@ -65,6 +80,12 @@ class ResetPasswordRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class ChangePasswordRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=80)
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class MessageResponse(BaseModel):
     message: str
 
@@ -74,6 +95,7 @@ class AuthUserResponse(BaseModel):
     email: str
     full_name: str
     phone: str | None = None
+    url_avt: str | None = None
     role: str
     status: str
 
@@ -183,6 +205,7 @@ def _user_response(user: dict) -> dict:
         "email": user["email"],
         "full_name": user["full_name"],
         "phone": user.get("phone"),
+        "url_avt": user.get("url_avt") or DEFAULT_AVATAR_URL,
         "role": user.get("role", "user"),
         "status": user.get("status", "active"),
     }
@@ -229,6 +252,7 @@ async def register(payload: RegisterRequest):
         "password_hash": _hash_password(payload.password),
         "full_name": payload.full_name.strip(),
         "phone": phone,
+        "url_avt": DEFAULT_AVATAR_URL,
         "role": "user",
         "status": "active",
         "created_at": now,
@@ -317,7 +341,6 @@ async def forgot_password(payload: ForgotPasswordRequest):
     if not GMAIL_RE.fullmatch(email):
         raise HTTPException(status_code=422, detail="Email phải là Gmail hợp lệ, ví dụ name@gmail.com.")
 
-    generic_message = "Gửi Gmail đặt lại mật khẩu thành công."
     try:
         user = await db.users.find_one({"email": email})
     except PyMongoError as exc:
@@ -327,7 +350,7 @@ async def forgot_password(payload: ForgotPasswordRequest):
         ) from exc
 
     if not user:
-        return {"message": generic_message}
+        raise HTTPException(status_code=404, detail="Gmail này chưa được đăng ký trong hệ thống.")
 
     code = f"{secrets.randbelow(1_000_000):06d}"
     now = datetime.now(timezone.utc)
@@ -353,7 +376,7 @@ async def forgot_password(payload: ForgotPasswordRequest):
             detail="Không ghi được cơ sở dữ liệu. Thử lại sau.",
         ) from exc
 
-    return {"message": generic_message}
+    return {"message": "Gửi Gmail đặt lại mật khẩu thành công."}
 
 
 @router.post("/auth/verify-reset-code", response_model=VerifyResetCodeResponse)
@@ -456,3 +479,146 @@ async def reset_password(payload: ResetPasswordRequest):
         ) from exc
 
     return {"message": "Mật khẩu đã được cập nhật. Bạn có thể đăng nhập bằng mật khẩu mới."}
+
+
+@router.post("/auth/change-password", response_model=MessageResponse)
+async def change_password(payload: ChangePasswordRequest):
+    if not ObjectId.is_valid(payload.user_id):
+        raise HTTPException(status_code=422, detail="Tài khoản không hợp lệ.")
+
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=422, detail="Mật khẩu mới phải khác mật khẩu hiện tại.")
+
+    if not _is_strong_password(payload.new_password):
+        raise HTTPException(
+            status_code=422,
+            detail="Mật khẩu phải có chữ hoa, chữ thường, số và ký tự đặc biệt.",
+        )
+
+    try:
+        db = get_database()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cấu hình cơ sở dữ liệu thiếu. Kiểm tra MONGO_URI / MONGO_DB_NAME.",
+        ) from exc
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không kết nối được cơ sở dữ liệu. Thử lại sau.",
+        ) from exc
+
+    try:
+        user = await db.users.find_one({"_id": ObjectId(payload.user_id)})
+        if not user or not _verify_password(payload.current_password, user.get("password_hash", "")):
+            raise HTTPException(status_code=400, detail="Mật khẩu hiện tại không đúng.")
+
+        await db.users.update_one(
+            {"_id": user["_id"]},
+            {"$set": {"password_hash": _hash_password(payload.new_password), "updated_at": datetime.now(timezone.utc)}},
+        )
+    except HTTPException:
+        raise
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không cập nhật được mật khẩu. Thử lại sau.",
+        ) from exc
+
+    return {"message": "Mật khẩu đã được cập nhật."}
+
+
+@router.post("/auth/avatar", response_model=AuthUserResponse)
+async def upload_avatar(user_id: str = Form(...), avatar: UploadFile = File(...)):
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=422, detail="Tài khoản không hợp lệ.")
+
+    suffix = Path(avatar.filename or "").suffix.lower()
+    if suffix not in AVATAR_ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=422, detail="Ảnh đại diện chỉ hỗ trợ JPG, PNG hoặc WEBP.")
+
+    content = await avatar.read()
+    if len(content) > AVATAR_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Ảnh đại diện không được vượt quá 3MB.")
+
+    try:
+        db = get_database()
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cấu hình cơ sở dữ liệu thiếu. Kiểm tra MONGO_URI / MONGO_DB_NAME.",
+        ) from exc
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không kết nối được cơ sở dữ liệu. Thử lại sau.",
+        ) from exc
+
+    user_object_id = ObjectId(user_id)
+    try:
+        user = await db.users.find_one({"_id": user_object_id})
+        if not user:
+            raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản.")
+
+        filename = f"{user_id}_{int(datetime.now(timezone.utc).timestamp())}{suffix}"
+        object_name = f"avatar/{filename}"
+        gs_url = upload_bytes_to_storage(
+            content,
+            object_name,
+            content_type=avatar.content_type or AVATAR_CONTENT_TYPES.get(suffix),
+        )
+        url_avt = f"/api/auth/avatar/{user_id}/file"
+        now = datetime.now(timezone.utc)
+        await db.users.update_one(
+            {"_id": user_object_id},
+            {"$set": {"url_avt": url_avt, "avatar_gcs_url": gs_url, "updated_at": now}},
+        )
+        user["url_avt"] = url_avt
+        user["avatar_gcs_url"] = gs_url
+        user["updated_at"] = now
+    except HTTPException:
+        raise
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Khong luu duoc anh dai dien len Google Storage: {exc}") from exc
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không cập nhật được tài khoản. Thử lại sau.",
+        ) from exc
+
+    return _user_response(user)
+
+
+@router.get("/auth/avatar/{user_id}/file")
+async def view_avatar(user_id: str):
+    if not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=422, detail="Tai khoan khong hop le.")
+
+    try:
+        db = get_database()
+        user = await db.users.find_one({"_id": ObjectId(user_id)}, {"avatar_gcs_url": 1, "url_avt": 1})
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Khong ket noi duoc co so du lieu.",
+        ) from exc
+
+    if not user:
+        raise HTTPException(status_code=404, detail="Khong tim thay tai khoan.")
+
+    gs_url = user.get("avatar_gcs_url")
+    if not gs_url and isinstance(user.get("url_avt"), str) and str(user["url_avt"]).startswith("gs://"):
+        gs_url = user["url_avt"]
+    if not gs_url:
+        raise HTTPException(status_code=404, detail="Tai khoan chua co avatar tren Google Storage.")
+
+    try:
+        content, media_type = download_storage_bytes(str(gs_url))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Khong doc duoc avatar tu Google Storage: {exc}") from exc
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Cache-Control": "public, max-age=300"},
+    )
