@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
-  Edit3,
+  UploadCloud,
   ShoppingBag,
   Music,
   Diamond,
@@ -308,14 +308,6 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="text-xs text-outline">
-            {activeShopId ? 'Shop mặc định cho Upload: ' : 'Chưa chọn shop mặc định cho Upload.'}
-            {activeShopId && (
-              <span className="ml-1 font-mono text-[11px] text-outline">
-                ({activeShopId.slice(0, 8)}…)
-              </span>
-            )}
-          </div>
         </div>
 
         <Table bare className="min-w-[720px] rounded-none border-0 shadow-none">
@@ -392,25 +384,19 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
                     {shop.latest_period ?? 'Chưa có báo cáo'}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-2 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                    <div className="flex justify-end gap-2">
                       <button
                         type="button"
                         className="rounded-lg p-2 text-outline transition-all hover:bg-primary/10 hover:text-primary"
-                        title="(Sắp có) Chỉnh sửa thông tin shop"
-                      >
-                        <Edit3 size={18} />
-                      </button>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        className="h-9 px-3 text-[11px]"
+                        title="Thêm dữ liệu"
+                        aria-label={`Thêm dữ liệu cho ${shop.store_name ?? 'shop'}`}
                         onClick={() => {
                           setActiveShopId(shop.id);
-                          onNavigate?.('upload');
+                          onNavigate?.('upload', `store_id=${encodeURIComponent(shop.id)}`);
                         }}
                       >
-                        Đối soát ngay
-                      </Button>
+                        <UploadCloud size={18} />
+                      </button>
                     </div>
                   </TableCell>
                 </TableRow>

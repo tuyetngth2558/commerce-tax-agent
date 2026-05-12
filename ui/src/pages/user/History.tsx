@@ -4,8 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { ArrowRight, Brain, Eye, Filter, ExternalLink } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Badge';
-import { auditLogFileUrl, getAuditLogs } from '../../api/client';
-import type { AuditLogSummary, AuthUser } from '../../api/types';
+import { auditLogFileUrl, getAuditLogs, getStores } from '../../api/client';
+import type { AuditLogSummary, AuthUser, StoreSummary } from '../../api/types';
 import { useJobs } from '../../hooks/useJobs';
 import { formatVnd } from '../../lib/format';
 import {
@@ -21,6 +21,8 @@ type HistoryProps = {
   currentUser?: AuthUser | null;
   onNavigate?: (id: string, search?: string) => void;
 };
+
+const PAGE_SIZE = 10;
 
 function sessionTypeLabel(action?: string | null): string | null {
   const a = String(action ?? '').toLowerCase();
@@ -94,6 +96,10 @@ function shopLabelForLog(doc: AuditLogSummary): string {
 function storeIdForLog(doc: AuditLogSummary): string | null {
   const v = recordValue(doc.new_value);
   return stringValue(v.store_id);
+}
+
+function isObjectIdLike(value?: string | null): boolean {
+  return /^[a-f0-9]{24}$/i.test(String(value ?? '').trim());
 }
 
 function jobIdForLog(doc: AuditLogSummary): string {
@@ -200,6 +206,8 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
   const filterPending = searchParams.get('filter') === 'pending';
 
   const [logs, setLogs] = useState<AuditLogSummary[]>([]);
+  const [stores, setStores] = useState<StoreSummary[]>([]);
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { jobs, loading: jobsLoading, error: jobsError, refetch: refetchJobs } = useJobs(12000, currentUser?.id);
@@ -208,8 +216,12 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
     setLoading(true);
     setError(null);
     try {
-      const data = await getAuditLogs(currentUser?.id);
+      const [data, storesData] = await Promise.all([
+        getAuditLogs(currentUser?.id),
+        getStores(currentUser?.id),
+      ]);
       setLogs(data.audit_logs);
+      setStores(storesData.stores);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được dữ liệu từ database.');
     } finally {
@@ -229,6 +241,22 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
   useEffect(() => {
     void refetch();
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [filterStoreId, filterPending, currentUser?.id]);
+
+  const storeLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const store of stores) {
+      const platformName = store.platform?.name;
+      const label = [store.store_name || store.store_code || platformName, platformName]
+        .filter(Boolean)
+        .join(' · ');
+      map.set(store.id, label || store.id);
+    }
+    return map;
+  }, [stores]);
 
   const sessionRows: SessionRow[] = useMemo(() => {
     const logsByJob = new Map<string, AuditLogSummary[]>();
@@ -256,8 +284,14 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
 
       const job = jobMap.get(jid);
       const storeId = (job?.store_id ?? null) || (latestLog ? storeIdForLog(latestLog) : null);
+      const mappedStoreLabel = storeId ? storeLabelById.get(storeId) : null;
+      const logStoreLabel = latestLog ? shopLabelForLog(latestLog) : null;
       const storeLabel =
-        job?.store_name ?? (latestLog ? shopLabelForLog(latestLog) : null) ?? (storeId ? storeId : '-') ?? '-';
+        job?.store_name ??
+        mappedStoreLabel ??
+        (logStoreLabel && !isObjectIdLike(logStoreLabel) ? logStoreLabel : null) ??
+        (storeId ? `Shop ${storeId.slice(-6).toUpperCase()}` : '-') ??
+        '-';
 
       // Ưu tiên summary từ log mới nhất có dashboard/tax_result
       let summaryObj: Record<string, unknown> = {};
@@ -298,7 +332,15 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
 
     out.sort((a, b) => new Date(b.updatedAt ?? 0).getTime() - new Date(a.updatedAt ?? 0).getTime());
     return out;
-  }, [logs, jobs, filterStoreId, filterPending]);
+  }, [logs, jobs, filterStoreId, filterPending, storeLabelById]);
+
+  const pageCount = Math.max(1, Math.ceil(sessionRows.length / PAGE_SIZE));
+  const pageIndex = Math.min(page, pageCount - 1);
+  const pagedRows = sessionRows.slice(pageIndex * PAGE_SIZE, pageIndex * PAGE_SIZE + PAGE_SIZE);
+
+  useEffect(() => {
+    if (page > pageCount - 1) setPage(Math.max(0, pageCount - 1));
+  }, [page, pageCount]);
 
   const loadingAny = loading || jobsLoading;
   const mergedError = error || jobsError;
@@ -364,10 +406,10 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
               </TableRow>
             </TableHead>
             <TableBody>
-              {sessionRows.map((row) => (
+              {pagedRows.map((row, rowIndex) => (
                 <TableRow key={row.jobId}>
                   <TableCell className="font-mono text-xs text-outline">
-                    {row.jobId.slice(0, 10)}...
+                    {pageIndex * PAGE_SIZE + rowIndex + 1}
                   </TableCell>
                   <TableCell className="max-w-[220px] truncate text-xs font-semibold text-on-surface">
                     {row.storeLabel}
@@ -430,9 +472,33 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
           </Table>
         )}
 
-        <div className="flex flex-col gap-3 border-t border-outline-variant bg-surface/30 px-4 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-outline sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-5">
+        <div className="hidden">
           <span className="text-center sm:text-left">Tổng {sessionRows.length} phiên</span>
           <span className="text-center sm:text-right">Không phân trang (hiển thị theo dữ liệu hiện có)</span>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-outline-variant bg-surface/30 px-4 py-4 text-[10px] font-bold uppercase tracking-[0.2em] text-outline sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:py-5">
+          <span className="text-center sm:text-left">
+            Đang hiển thị {pagedRows.length} / {sessionRows.length} phiên · Trang {pageIndex + 1}/{pageCount}
+          </span>
+          <div className="flex justify-center gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pageIndex <= 0 || loadingAny}
+              onClick={() => setPage((current) => Math.max(0, current - 1))}
+            >
+              Trước
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pageIndex + 1 >= pageCount || loadingAny}
+              onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
+            >
+              Sau
+            </Button>
+          </div>
         </div>
       </div>
 

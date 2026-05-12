@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import Logo from '../components/Logo';
-import { Button } from '../components/ui/Button';
-import { resetPassword } from '../api/client';
+import Logo from '../../components/Logo';
+import { Button } from '../../components/ui/Button';
+import { resetPassword } from '../../api/client';
 
 const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 const AUTH_BG_IMG = '/thue.jpg';

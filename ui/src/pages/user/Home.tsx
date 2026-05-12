@@ -40,27 +40,6 @@ import { formatVnd } from '../../lib/format';
 import TrendChart from '../../components/charts/TrendChart';
 import { useJobs } from '../../hooks/useJobs';
 
-const PRODUCT_UPDATES = [
-  {
-    tag: 'Mới',
-    tagColor: 'bg-primary text-white',
-    date: '05/2026',
-    title: 'Kho Hồ sơ / Chứng từ: gom file theo kỳ, shop và loại chứng từ sau upload',
-  },
-  {
-    tag: 'Trọng tâm',
-    tagColor: 'bg-sky-100 text-sky-800',
-    date: '05/2026',
-    title: 'Đối soát CSV doanh thu với chứng cứ (ảnh/PDF) — hỗ trợ chuẩn bị hồ sơ, không thay kê khai chính thức',
-  },
-  {
-    tag: 'Quy trình',
-    tagColor: 'bg-emerald-100 text-emerald-700',
-    date: '05/2026',
-    title: 'Chọn shop → chọn kỳ & loại phiên upload → theo dõi phiên tại Lịch sử và sức khỏe hồ sơ',
-  },
-];
-
 type HomeProps = {
   onNavigate?: (id: string, search?: string) => void;
   currentUser?: AuthUser | null;
@@ -375,12 +354,11 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
     const u = typeof url === 'string' ? resolvePublicFileUrl(url) : null;
     if (u) window.open(u, '_blank', 'noopener,noreferrer');
   };
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="flex items-start gap-6 xl:gap-8"
+      className="relative flex items-start gap-6 xl:gap-8"
     >
       <div className="min-w-0 flex-1 space-y-8">
         {currentUser && (
@@ -886,68 +864,6 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
         )}
       </div>
 
-      <aside className="sticky top-4 hidden w-72 shrink-0 flex-col gap-4 xl:flex">
-        <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-outline">
-          Thông tin phụ trợ cho hồ sơ
-        </p>
-        <div className="rounded-2xl border border-primary/15 bg-gradient-to-b from-primary/5 to-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center gap-2">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Sparkles size={18} />
-            </div>
-            <h3 className="font-display text-sm font-bold text-on-surface">Gợi ý từ Scaify</h3>
-          </div>
-          <div className="space-y-2.5 text-[11px] leading-relaxed text-on-surface">
-            <p>
-              <span className="font-bold text-primary">File đã xác nhận</span> là chứng từ đã vào kho với trạng thái phù
-              hợp; <span className="font-bold text-primary">cần xem lại</span> gồm mục thiếu thông tin hoặc cần kiểm tra.
-            </p>
-            <p>
-              Checklist lấy từ tổng hợp năm (API); có thể mở Chi tiết checklist để xem trang Chuẩn bị hồ sơ cuối năm.
-            </p>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display text-sm font-bold text-on-surface">Scaify Update</h3>
-            <ChevronRight size={14} className="text-outline" />
-          </div>
-          <div className="space-y-3">
-            {PRODUCT_UPDATES.map((u) => (
-              <div key={u.title} className="rounded-xl p-2">
-                <div className="mb-1 flex items-center gap-2">
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${u.tagColor}`}>{u.tag}</span>
-                  <span className="text-[10px] text-outline">{u.date}</span>
-                </div>
-                <p className="text-xs font-semibold leading-snug text-on-surface">{u.title}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display text-sm font-bold text-on-surface">Đi nhanh</h3>
-            <ChevronRight size={14} className="text-outline" />
-          </div>
-          <div className="space-y-2">
-            {[
-              { title: 'Hồ sơ / Chứng từ', sub: 'Kho file theo kỳ và shop', page: 'documents' as const },
-              { title: 'Tải dữ liệu', sub: 'CSV, chứng cứ, chọn ngữ cảnh kỳ', page: 'upload' as const },
-              { title: 'Lịch sử phiên', sub: 'Theo dõi job đã xử lý', page: 'history' as const },
-            ].map((item) => (
-              <button
-                key={item.page}
-                type="button"
-                onClick={() => go(item.page)}
-                className="block w-full rounded-xl border border-transparent p-2.5 text-left transition-colors hover:border-primary/25 hover:bg-primary/5"
-              >
-                <p className="text-xs font-semibold text-on-surface">{item.title}</p>
-                <p className="mt-0.5 text-[11px] text-outline">{item.sub}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      </aside>
     </motion.div>
   );
 }

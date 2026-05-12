@@ -1,4 +1,4 @@
-import tailwindcss from '@tailwindcss/vite';
+﻿import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import type { ServerResponse } from 'http';
 import path from 'path';
@@ -48,6 +48,11 @@ export default defineConfig(({mode}) => {
           // SSE streaming: tắt buffer để token LLM truyền ngay lập tức
           selfHandleResponse: false,
           configure: makeErrorHandler(ragTarget),
+        },
+        '/storage': {
+          target: apiTarget,
+          changeOrigin: true,
+          configure: makeErrorHandler(apiTarget),
         },
       },
     },

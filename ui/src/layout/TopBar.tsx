@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BookOpen, Menu, MessageSquareText, Search, Settings, UserPlus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Bell, BookOpen, ChevronRight, Info, Menu, MessageSquareText, Search, Settings, Sparkles, UserPlus, X } from 'lucide-react';
 import { Input } from '../components/ui/Input';
-import { getAdminRagDocuments, getAdminUserFeedback, getAdminUsers } from '../api/client';
+import { getAdminRagDocuments, getAdminUserFeedback, getAdminUsers, resolvePublicFileUrl } from '../api/client';
 import type { AdminUser, AuthUser, RagDocument, UserFeedback } from '../api/types';
+import { USER_NOTIFICATION_EVENT, type UserNotificationType } from '../utils/notifications';
 
 type AdminNotification = {
   id: string;
@@ -12,7 +14,37 @@ type AdminNotification = {
   icon: 'feedback' | 'user' | 'rag';
 };
 
+type UserNotification = {
+  id: string;
+  title: string;
+  detail: string;
+  time: string;
+  type: UserNotificationType;
+  read: boolean;
+};
+
 const ADMIN_NOTIFICATION_EVENT = 'scaify.admin.notifications.refresh';
+
+const PRODUCT_UPDATES = [
+  {
+    tag: 'Mới',
+    tagColor: 'bg-primary text-white',
+    date: '05/2026',
+    title: 'Kho Hồ sơ / Chứng từ: gom file theo kỳ, shop và loại chứng từ sau upload',
+  },
+  {
+    tag: 'Trọng tâm',
+    tagColor: 'bg-sky-100 text-sky-800',
+    date: '05/2026',
+    title: 'Đối soát CSV doanh thu với chứng cứ (ảnh/PDF) — hỗ trợ chuẩn bị hồ sơ, không thay kê khai chính thức',
+  },
+  {
+    tag: 'Quy trình',
+    tagColor: 'bg-emerald-100 text-emerald-700',
+    date: '05/2026',
+    title: 'Chọn shop → chọn kỳ & loại phiên upload → theo dõi phiên tại Lịch sử và sức khỏe hồ sơ',
+  },
+];
 
 function notificationTime(value?: string | null): number {
   if (!value) return 0;
@@ -58,12 +90,29 @@ function buildAdminNotifications(
     .slice(0, 10);
 }
 
+function readUserNotifications(key: string): UserNotification[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || '[]') as UserNotification[];
+    return Array.isArray(raw) ? raw.slice(0, 30) : [];
+  } catch {
+    return [];
+  }
+}
+
+function userAvatarUrl(user?: AuthUser | null): string {
+  const storedAvatar = resolvePublicFileUrl(user?.url_avt);
+  if (storedAvatar) return storedAvatar;
+  const seed = encodeURIComponent(user?.email || user?.full_name || 'scaify-user');
+  return `https://api.dicebear.com/8.x/initials/svg?seed=${seed}&backgroundColor=6236c2,7c3aed,0ea5e9`;
+}
+
 interface TopBarProps {
   onMenuClick?: () => void;
   onSidebarToggle?: () => void;
   sidebarCollapsed?: boolean;
   currentUser?: AuthUser | null;
   activeId?: string;
+  onNavigate?: (id: string, search?: string) => void;
 }
 
 export default function TopBar({
@@ -72,11 +121,17 @@ export default function TopBar({
   sidebarCollapsed = false,
   currentUser,
   activeId = 'home',
+  onNavigate,
 }: TopBarProps) {
   const isAdmin = currentUser?.role === 'admin';
   const notificationStorageKey = `scaify.admin.notifications.read.${currentUser?.id ?? 'anonymous'}`;
+  const userNotificationStorageKey = `scaify.user.notifications.${currentUser?.id ?? 'anonymous'}`;
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [supportInfoOpen, setSupportInfoOpen] = useState(false);
+  const [userNotifications, setUserNotifications] = useState<UserNotification[]>(() =>
+    readUserNotifications(userNotificationStorageKey)
+  );
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(notificationStorageKey) || '[]') as string[];
@@ -92,6 +147,36 @@ export default function TopBar({
       setReadNotificationIds([]);
     }
   }, [notificationStorageKey]);
+
+  useEffect(() => {
+    setUserNotifications(readUserNotifications(userNotificationStorageKey));
+  }, [userNotificationStorageKey]);
+
+  useEffect(() => {
+    if (isAdmin) return;
+    const onUserNotification = (event: Event) => {
+      const detail = (event as CustomEvent<Partial<UserNotification>>).detail ?? {};
+      const nextItem: UserNotification = {
+        id: detail.id || `user-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        title: detail.title || 'Thông báo mới',
+        detail: detail.detail || '',
+        time: detail.time || new Date().toISOString(),
+        type: detail.type || 'system',
+        read: false,
+      };
+      setUserNotifications((current) => {
+        const next = [nextItem, ...current].slice(0, 30);
+        try {
+          localStorage.setItem(userNotificationStorageKey, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    };
+    window.addEventListener(USER_NOTIFICATION_EVENT, onUserNotification);
+    return () => window.removeEventListener(USER_NOTIFICATION_EVENT, onUserNotification);
+  }, [isAdmin, userNotificationStorageKey]);
 
   useEffect(() => {
     if (!isAdmin || !currentUser?.id) {
@@ -125,9 +210,27 @@ export default function TopBar({
     () => notifications.filter((item) => !readNotificationIds.includes(item.id)).length,
     [notifications, readNotificationIds]
   );
+  const userUnreadCount = useMemo(
+    () => userNotifications.filter((item) => !item.read).length,
+    [userNotifications]
+  );
 
   const openNotifications = () => {
-    setNotificationsOpen((value) => !value);
+    setNotificationsOpen((value) => {
+      const nextOpen = !value;
+      if (nextOpen && !isAdmin) {
+        setUserNotifications((current) => {
+          const next = current.map((item) => ({ ...item, read: true }));
+          try {
+            localStorage.setItem(userNotificationStorageKey, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }
+      return nextOpen;
+    });
   };
 
   const markNotificationRead = (id: string) => {
@@ -147,7 +250,73 @@ export default function TopBar({
     return <BookOpen className="size-4" />;
   };
 
+  const supportInfoContent = (
+    <>
+      <div className="rounded-2xl border border-primary/15 bg-gradient-to-b from-primary/5 to-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center gap-2">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Sparkles size={18} />
+          </div>
+          <h3 className="font-display text-sm font-bold text-on-surface">Gợi ý từ Scaify</h3>
+        </div>
+        <div className="space-y-2.5 text-[11px] leading-relaxed text-on-surface">
+          <p>
+            <span className="font-bold text-primary">File đã xác nhận</span> là chứng từ đã vào kho với trạng thái phù
+            hợp; <span className="font-bold text-primary">cần xem lại</span> gồm mục thiếu thông tin hoặc cần kiểm tra.
+          </p>
+          <p>
+            Checklist lấy từ tổng hợp năm (API); có thể mở Chi tiết checklist để xem trang Chuẩn bị hồ sơ cuối năm.
+          </p>
+        </div>
+      </div>
+      <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-display text-sm font-bold text-on-surface">Scaify Update</h3>
+          <ChevronRight size={14} className="text-outline" />
+        </div>
+        <div className="space-y-3">
+          {PRODUCT_UPDATES.map((u) => (
+            <div key={u.title} className="rounded-xl p-2">
+              <div className="mb-1 flex items-center gap-2">
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${u.tagColor}`}>{u.tag}</span>
+                <span className="text-[10px] text-outline">{u.date}</span>
+              </div>
+              <p className="text-xs font-semibold leading-snug text-on-surface">{u.title}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-display text-sm font-bold text-on-surface">Đi nhanh</h3>
+          <ChevronRight size={14} className="text-outline" />
+        </div>
+        <div className="space-y-2">
+          {[
+            { title: 'Hồ sơ / Chứng từ', sub: 'Kho file theo kỳ và shop', page: 'documents' as const },
+            { title: 'Tải dữ liệu', sub: 'CSV, chứng cứ, chọn ngữ cảnh kỳ', page: 'upload' as const },
+            { title: 'Lịch sử phiên', sub: 'Theo dõi job đã xử lý', page: 'history' as const },
+          ].map((item) => (
+            <button
+              key={item.page}
+              type="button"
+              onClick={() => {
+                setSupportInfoOpen(false);
+                onNavigate?.(item.page);
+              }}
+              className="block w-full rounded-xl border border-transparent p-2.5 text-left transition-colors hover:border-primary/25 hover:bg-primary/5"
+            >
+              <p className="text-xs font-semibold text-on-surface">{item.title}</p>
+              <p className="mt-0.5 text-[11px] text-outline">{item.sub}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
   return (
+    <>
     <header className="sticky top-0 z-30 flex w-full items-center justify-between gap-3 border-b border-outline-variant bg-white/80 px-3 py-3 backdrop-blur-md sm:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
         <button
@@ -180,19 +349,30 @@ export default function TopBar({
       </div>
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        {!isAdmin && (
+          <button
+            type="button"
+            className="rounded-full p-2 text-outline transition-colors hover:bg-surface hover:text-primary"
+            title="Thông tin phụ trợ cho hồ sơ"
+            aria-label="Mở thông tin phụ trợ cho hồ sơ"
+            onClick={() => setSupportInfoOpen(true)}
+          >
+            <Info className="size-5" />
+          </button>
+        )}
         <div className="relative">
           <button
             type="button"
             className={`relative rounded-full p-2 text-outline transition-colors hover:bg-surface hover:text-primary ${
               notificationsOpen ? 'bg-primary/10 text-primary' : ''
             }`}
-            title={isAdmin ? 'Thông báo' : '(Sắp có)'}
-            onClick={isAdmin ? openNotifications : undefined}
+            title="Thông báo"
+            onClick={openNotifications}
           >
             <Bell className="size-5" />
-            {isAdmin && unreadCount > 0 && (
+            {((isAdmin && unreadCount > 0) || (!isAdmin && userUnreadCount > 0)) && (
               <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-black leading-4 text-white">
-                {unreadCount > 9 ? '9+' : unreadCount}
+                {(isAdmin ? unreadCount : userUnreadCount) > 9 ? '9+' : isAdmin ? unreadCount : userUnreadCount}
               </span>
             )}
           </button>
@@ -237,11 +417,49 @@ export default function TopBar({
               </div>
             </div>
           )}
+          {!isAdmin && notificationsOpen && (
+            <div className="absolute right-0 top-11 z-50 w-[320px] overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-xl shadow-primary/10">
+              <div className="flex items-center justify-between border-b border-outline-variant bg-slate-50 px-4 py-3">
+                <p className="text-sm font-black text-on-surface">Thông báo</p>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-outline">{userNotifications.length} mục</span>
+              </div>
+              <div className="max-h-[360px] overflow-y-auto p-2">
+                {userNotifications.length ? (
+                  userNotifications.map((item) => (
+                    <div key={item.id} className="flex gap-3 rounded-xl p-2.5 text-left transition-colors hover:bg-slate-50">
+                      <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        {item.type === 'chatbot' || item.type === 'feedback' ? (
+                          <MessageSquareText className="size-4" />
+                        ) : item.type === 'alert' ? (
+                          <Bell className="size-4" />
+                        ) : item.type === 'settings' ? (
+                          <Settings className="size-4" />
+                        ) : (
+                          <BookOpen className="size-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          {!item.read && <span className="size-1.5 shrink-0 rounded-full bg-red-500" />}
+                          <p className="line-clamp-1 text-xs font-bold text-on-surface">{item.title}</p>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-outline">{item.detail}</p>
+                        <p className="mt-1 text-[10px] font-medium text-outline/80">{formatNotificationTime(item.time)}</p>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="px-4 py-8 text-center text-xs font-medium text-outline">Chưa có thông báo mới.</div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         <button
           type="button"
           className="hidden rounded-full p-2 text-outline transition-colors hover:bg-surface sm:block"
-          title="(Sắp có)"
+          title="Cài đặt"
+          onClick={() => onNavigate?.('settings')}
         >
           <Settings className="size-5" />
         </button>
@@ -257,7 +475,7 @@ export default function TopBar({
           </div>
           <div className="size-8 shrink-0 overflow-hidden rounded-full border border-outline-variant">
             <img
-              src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&h=100&fit=crop"
+              src={userAvatarUrl(currentUser)}
               alt=""
               className="size-full object-cover"
             />
@@ -265,5 +483,45 @@ export default function TopBar({
         </div>
       </div>
     </header>
+    <AnimatePresence>
+      {supportInfoOpen && (
+        <div className="fixed inset-0 z-40">
+          <motion.button
+            type="button"
+            className="absolute inset-0 bg-white/45 backdrop-blur-[2px]"
+            aria-label="Đóng thông tin phụ trợ"
+            onClick={() => setSupportInfoOpen(false)}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+          />
+          <motion.aside
+            className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-outline-variant bg-white p-5 shadow-2xl sm:p-6"
+            initial={{ x: 32, opacity: 0, scale: 0.98 }}
+            animate={{ x: 0, opacity: 1, scale: 1 }}
+            exit={{ x: 32, opacity: 0, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+          >
+            <div className="mb-5 flex items-start justify-between gap-4 border-b border-outline-variant pb-4">
+              <div>
+                <p className="font-display text-lg font-bold text-primary">Thông tin phụ trợ cho hồ sơ</p>
+                <p className="mt-1 text-sm text-outline">Gợi ý, cập nhật và lối tắt thao tác hồ sơ.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSupportInfoOpen(false)}
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg text-outline transition-colors hover:bg-surface hover:text-primary"
+                aria-label="Đóng"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+            <div className="space-y-4 overflow-y-auto">{supportInfoContent}</div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
+    </>
   );
 }

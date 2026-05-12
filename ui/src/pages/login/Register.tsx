@@ -1,11 +1,11 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import Logo from '../components/Logo';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { registerUser } from '../api/client';
-import type { AuthUser } from '../api/types';
+import Logo from '../../components/Logo';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { registerUser } from '../../api/client';
+import type { AuthUser } from '../../api/types';
 
 type RegisterProps = {
   onRegistered: (user: AuthUser) => void;

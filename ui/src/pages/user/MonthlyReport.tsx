@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   AlertTriangle,
   CheckCircle2,
   Code2,
@@ -59,13 +68,11 @@ function TrendChart({
   data,
   field,
   stroke,
-  fillId,
   emptyLabel,
 }: {
   data: TrendPoint[];
   field: 'total_revenue' | 'alerts_count';
   stroke: string;
-  fillId: string;
   emptyLabel: string;
 }) {
   if (data.length === 0) {
@@ -76,47 +83,57 @@ function TrendChart({
     );
   }
 
-  const width = 400;
-  const height = 120;
-  const values = data.map((point) => Number(point[field]) || 0);
-  const max = Math.max(...values, 1);
-  const xStep = data.length > 1 ? width / (data.length - 1) : width;
-  const points = values.map((value, index) => {
-    const x = data.length > 1 ? index * xStep : width / 2;
-    const y = height - (value / max) * 92 - 14;
-    return { x, y, value, label: data[index].period };
-  });
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ');
-  const area = `${points[0].x},${height} ${line} ${points[points.length - 1].x},${height}`;
+  const isRevenue = field === 'total_revenue';
+  const yFormatter = (value: number) => {
+    if (!isRevenue) return formatNumberVi(value);
+    if (Math.abs(value) >= 1_000_000_000) return `${formatNumberVi(value / 1_000_000_000)} tỷ`;
+    if (Math.abs(value) >= 1_000_000) return `${formatNumberVi(value / 1_000_000)} tr`;
+    return formatNumberVi(value);
+  };
 
   return (
     <div className="h-48 w-full sm:h-64">
-      <svg className="size-full" viewBox={`0 0 ${width} ${height + 22}`} preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={stroke} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={stroke} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <polygon points={area} fill={`url(#${fillId})`} />
-        <polyline points={line} fill="none" stroke={stroke} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        {points.map((point) => (
-          <g key={`${point.label}-${point.x}`}>
-            <circle cx={point.x} cy={point.y} r="3.5" fill="white" stroke={stroke} strokeWidth="2" />
-          </g>
-        ))}
-        {points.map((point, index) => (
-          <text
-            key={`${point.label}-label`}
-            x={point.x}
-            y={height + 16}
-            textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}
-            className="fill-outline text-[9px] font-bold"
-          >
-            {point.label}
-          </text>
-        ))}
-      </svg>
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={{ top: 12, right: 16, left: 8, bottom: 8 }}>
+          <CartesianGrid stroke="#e7e0ec" strokeDasharray="4 4" vertical={false} />
+          <XAxis
+            dataKey="period"
+            tickLine={false}
+            axisLine={{ stroke: '#cac4d0' }}
+            tick={{ fill: '#79747e', fontSize: 11, fontWeight: 700 }}
+            minTickGap={12}
+          />
+          <YAxis
+            width={isRevenue ? 58 : 34}
+            tickLine={false}
+            axisLine={{ stroke: '#cac4d0' }}
+            tick={{ fill: '#79747e', fontSize: 11, fontWeight: 700 }}
+            tickFormatter={(value) => yFormatter(Number(value) || 0)}
+            allowDecimals={!isRevenue}
+          />
+          <Tooltip
+            formatter={(value) => [
+              isRevenue ? formatVnd(Number(value) || 0) : `${formatNumberVi(Number(value) || 0)} cảnh báo`,
+              isRevenue ? 'Doanh thu' : 'Cảnh báo',
+            ]}
+            labelFormatter={(label) => `Kỳ ${label}`}
+            contentStyle={{
+              borderRadius: 8,
+              border: '1px solid #e7e0ec',
+              boxShadow: '0 8px 24px rgba(26, 22, 77, 0.12)',
+              fontSize: 12,
+            }}
+          />
+          <Line
+            type="monotone"
+            dataKey={field}
+            stroke={stroke}
+            strokeWidth={2.5}
+            dot={{ r: 3.5, fill: '#fff', stroke, strokeWidth: 2 }}
+            activeDot={{ r: 5, fill: stroke, stroke: '#fff', strokeWidth: 2 }}
+          />
+        </LineChart>
+      </ResponsiveContainer>
     </div>
   );
 }
@@ -289,7 +306,6 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               data={trend}
               field="total_revenue"
               stroke="#2812ad"
-              fillId="monthlyRevenueTrend"
               emptyLabel="Chưa có dữ liệu xu hướng doanh thu."
             />
           </div>
@@ -311,7 +327,6 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               data={trend}
               field="alerts_count"
               stroke="#ba1a1a"
-              fillId="monthlyAlertTrend"
               emptyLabel="Chưa có dữ liệu xu hướng cảnh báo."
             />
           </div>

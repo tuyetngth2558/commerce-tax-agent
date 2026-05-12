@@ -1,10 +1,10 @@
 import { Lock, Eye, EyeOff, ArrowRight, Phone, Store, LineChart, ListChecks } from 'lucide-react';
 import { useState } from 'react';
-import Logo from '../components/Logo';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { loginUser } from '../api/client';
-import type { AuthUser } from '../api/types';
+import Logo from '../../components/Logo';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { loginUser } from '../../api/client';
+import type { AuthUser } from '../../api/types';
 import { Link, useNavigate } from 'react-router-dom';
 
 const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/;
