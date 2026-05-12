@@ -40,7 +40,7 @@ export default function PublicLayout() {
             <Logo className="h-9 w-auto max-w-[140px]" />
             <div className="hidden leading-tight sm:block">
               <span className="font-display text-base font-black tracking-tight text-primary">Scaify</span>
-              <p className="font-display text-[9px] font-bold uppercase tracking-[0.18em] text-outline">
+              <p className="font-display whitespace-nowrap text-[8px] font-bold uppercase tracking-[0.1em] text-outline">
                 Đối soát & Kiểm soát thuế
               </p>
             </div>
@@ -169,9 +169,9 @@ export default function PublicLayout() {
                   <Phone className="size-4" />
                   (028) 3930 3279
                 </a>
-                <a href="mailto:support@scaify.app" className="mt-3 flex items-center gap-2 font-semibold hover:text-violet-200">
+                <a href="mailto:support.scaify.app@gmail.com" className="mt-3 flex items-center gap-2 font-semibold hover:text-violet-200">
                   <Mail className="size-4" />
-                  support@scaify.app
+                  support.scaify.app@gmail.com
                 </a>
               </div>
             </div>
