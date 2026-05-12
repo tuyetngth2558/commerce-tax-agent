@@ -46,6 +46,7 @@ import type {
   ExtractionResponse,
   TaxResponse,
 } from '../../api/types';
+import { pushUserNotification } from '../../utils/notifications';
 import { formatVnd } from '../../lib/format';
 import {
   Table,
@@ -57,7 +58,6 @@ import {
 } from '../../components/ui/Table';
 
 const IMG_EXT = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tiff', 'tif']);
-
 type UploadMode = UploadSessionKind;
 
 const REPORT_YEAR_OPTIONS = Array.from({ length: 11 }, (_, i) => 2020 + i);
@@ -158,18 +158,30 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
   const [selectedStoreId, setSelectedStoreId] = useState('');
   const [uploadZoneCollapsed, setUploadZoneCollapsed] = useState(false);
   const lastAutoCollapsedJobIdRef = useRef<string | null>(null);
+  const notifiedAlertsJobRef = useRef<string | null>(null);
+  const lastErrorNotificationRef = useRef<string | null>(null);
   const [uploadMode, setUploadMode] = useState<UploadMode>('bundle');
   const [periodMonth, setPeriodMonth] = useState(() => new Date().getMonth() + 1);
   const [periodYear, setPeriodYear] = useState(() => new Date().getFullYear());
   const [evidenceCategory, setEvidenceCategory] = useState('chứng cứ giao dịch');
-  const [demoPreview, setDemoPreview] = useState(false);
-  const [demoScenario, setDemoScenario] = useState<'match' | 'revenue_mismatch'>('match');
-  const [demoExplainOpen, setDemoExplainOpen] = useState(false);
-  const [demoCorrectionOpen, setDemoCorrectionOpen] = useState(false);
 
   const alertsCount = tax?.alerts?.length ?? 0;
   const panelJobId = reviewFocusJobId ?? jobId;
   const actionJobId = panelJobId;
+
+  const pushNotification = (title: string, detail: string, type: 'upload' | 'processing' | 'alert') => {
+    pushUserNotification({ title, detail, type });
+  };
+
+  useEffect(() => {
+    if (!error || lastErrorNotificationRef.current === error) return;
+    lastErrorNotificationRef.current = error;
+    pushUserNotification({
+      title: 'Upload gặp lỗi',
+      detail: error,
+      type: 'system',
+    });
+  }, [error]);
 
   useEffect(() => {
     const jid = searchParams.get('job_id');
@@ -206,42 +218,17 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
     panelTax,
   ]);
 
-  const demoData = (() => {
-    const csv = {
-      filename: 'doanhthu_2026-04_shopee.csv',
-      period: '2026-04',
-      industry: 'goods',
-      revenue: 850_000_000,
-      platform: 'Facebook',
-    };
-    const docBase = {
-      filename: 'Hoa_don_000601_2026.pdf',
-      document_category: 'sales_invoice',
-      document_type: 'Hóa đơn bán hàng',
-      amount: 850_000_000,
-      revenue_reported: 850_000_000,
-      transaction_date: '2026-03-01',
-      counterparty: 'Nguyễn Văn Hùng',
-      order_id: 'FB-001',
-      seller_name: 'CÔNG TY TNHH ABC',
-      seller_tax_code: '0313654543',
-    };
-    const doc =
-      demoScenario === 'revenue_mismatch'
-        ? { ...docBase, revenue_reported: 820_000_000 }
-        : docBase;
-
-    const csvRev = csv.revenue;
-    const deltaRevenue = Math.abs(csvRev - doc.revenue_reported);
-    const revenueMismatch = deltaRevenue >= 5_000_000 || (deltaRevenue / Math.max(csvRev, 1)) >= 0.05;
-
-    return {
-      csv,
-      doc,
-      deltaRevenue,
-      revenueMismatch,
-    };
-  })();
+  useEffect(() => {
+    if (!panelJobId || notifiedAlertsJobRef.current === panelJobId) return;
+    const alerts = panelTax?.alerts ?? [];
+    if (alerts.length === 0) return;
+    notifiedAlertsJobRef.current = panelJobId;
+    pushNotification(
+      'Có cảnh báo sau xử lý file',
+      `${alerts.length} cảnh báo cần xem lại trong phiên ${panelJobId.slice(0, 8)}…`,
+      'alert'
+    );
+  }, [panelJobId, panelTax?.alerts]);
 
   const openExplain = (code: string | null) => {
     setExplainCode(code);
@@ -329,7 +316,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       return;
     }
     if (!currentUser?.id) {
-      setError('Can dang nhap truoc khi upload.');
+      setError('Cần đăng nhập trước khi upload.');
       return;
     }
     if (!selectedStoreId) {
@@ -357,6 +344,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
         )
       );
       setReviewFocusJobId(uploads[0]?.job_id ?? null);
+      pushNotification('Upload thành công', `Đã nhận ${uploads.length} phiên và bắt đầu xử lý.`, 'upload');
       setMessage(`Đã nhận ${uploads.length} phiên. Đang chờ trích xuất & đối soát...`);
       const results = await Promise.allSettled(uploads.map((up) => waitForExtraction(up.job_id)));
       const failed = results.filter((r) => r.status === 'rejected').length;
@@ -364,6 +352,13 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
         failed > 0
           ? `Hoàn tất ${uploads.length - failed}/${uploads.length} phiên; ${failed} phiên cần kiểm tra lại.`
           : `Hoàn tất ${uploads.length} phiên: dữ liệu bán hàng → trích xuất → đối soát.`
+      );
+      pushNotification(
+        failed > 0 ? 'Xử lý file cần kiểm tra' : 'Xử lý file thành công',
+        failed > 0
+          ? `${failed}/${uploads.length} phiên cần kiểm tra lại.`
+          : `Hoàn tất ${uploads.length} phiên trích xuất và đối soát.`,
+        'processing'
       );
       setStagedCsvs([]);
       setStagedInvoices([]);
@@ -562,7 +557,6 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
     Array.isArray((panelOcr as { warnings?: unknown } | undefined)?.warnings)
       ? ((panelOcr as { warnings: string[] }).warnings ?? [])
       : [];
-
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.98 }}
@@ -570,64 +564,6 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       className="space-y-8"
     >
       <div className="mb-6 sm:mb-8">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-outline-variant/60 bg-surface px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="text-base">{demoPreview ? '🧪' : '📄'}</span>
-            <div>
-              <p className="text-xs font-bold text-on-surface">
-                {demoPreview ? 'Đang xem trước dữ liệu đối soát (Demo)' : 'Xem trước luồng khi có dữ liệu'}
-              </p>
-              <p className="text-[11px] text-outline">
-                {demoPreview ? 'Dùng để hình dung luồng dữ liệu bán hàng → chứng cứ → đối soát → xác nhận.' : 'Bật demo để xem dữ liệu mẫu.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {demoPreview && (
-              <>
-                <span className="text-[11px] font-bold text-outline">Kịch bản:</span>
-                <button
-                  type="button"
-                  onClick={() => setDemoScenario('match')}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                    demoScenario === 'match'
-                      ? 'bg-primary text-white'
-                      : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
-                  }`}
-                >
-                  Khớp
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDemoScenario('revenue_mismatch')}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                    demoScenario === 'revenue_mismatch'
-                      ? 'bg-primary text-white'
-                      : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
-                  }`}
-                >
-                  Lệch doanh thu
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setDemoPreview((v) => !v);
-                setDemoExplainOpen(false);
-                setDemoCorrectionOpen(false);
-              }}
-              className={`rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                demoPreview
-                  ? 'bg-amber-200 text-amber-800 hover:bg-amber-300'
-                  : 'bg-white border border-outline-variant text-outline hover:border-primary hover:text-primary'
-              }`}
-            >
-              {demoPreview ? 'Tắt xem trước' : 'Xem trước dữ liệu đối soát'}
-            </button>
-          </div>
-        </div>
-
         <h2 className="mb-2 font-display text-2xl font-bold sm:text-3xl">
           Bộ dữ liệu kỳ
         </h2>
@@ -796,7 +732,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 </div>
                 <div className="min-w-0">
                   <p className="font-display text-sm font-bold text-on-surface sm:text-base">
-                    Khu vực tải file đã thu gọn
+                    Thêm dữ liệu
                   </p>
                   <p className="mt-0.5 text-xs text-outline sm:text-sm">
                     Bấm để mở rộng — kéo thả hoặc chọn dữ liệu bán hàng và chứng cứ.
@@ -825,7 +761,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                   )}
                 </div>
                 <h3 className="mb-1.5 font-display text-lg font-bold text-on-surface sm:text-xl">
-                  Kéo thả hoặc chọn file
+                  Thêm dữ liệu
                 </h3>
                 <p className="mx-auto mb-4 max-w-md text-xs leading-relaxed text-outline sm:text-sm">{dropZoneHint}</p>
                 <div className="flex flex-wrap justify-center gap-2">
@@ -974,34 +910,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
             <p className="mt-1 text-xs text-outline">
               CSV hoặc Excel tự ghi chép — gồm doanh thu, ngày giao dịch, nguồn.
             </p>
-            {demoPreview ? (
-              <ul className="mt-3 space-y-2 text-sm">
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Tệp</span>
-                  <span className="font-mono text-xs">{demoData.csv.filename}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Kỳ</span>
-                  <span className="font-mono text-xs">{demoData.csv.period}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Ngành</span>
-                  <span className="font-mono text-xs">{demoData.csv.industry}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Nguồn</span>
-                  <span className="font-mono text-xs">{demoData.csv.platform}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Doanh thu (CSV)</span>
-                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.csv.revenue)}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Kỳ</span>
-                  <span className="font-mono text-xs">{demoData.csv.period}</span>
-                </li>
-              </ul>
-            ) : panelJobId && panelCsv ? (
+            {panelJobId && panelCsv ? (
               <ul className="mt-3 space-y-2 text-sm">
                 <li className="flex justify-between gap-2">
                   <span className="text-outline">Ngành hàng</span>
@@ -1038,40 +947,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
             <p className="mt-1 text-xs text-outline">
               Hóa đơn bán hàng, phiếu thu, ảnh chụp giao dịch — dùng để xác nhận doanh thu.
             </p>
-            {demoPreview ? (
-              <ul className="mt-3 space-y-2 text-sm">
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Tệp</span>
-                  <span className="font-mono text-xs">{demoData.doc.filename}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Loại chứng từ</span>
-                  <span className="font-mono text-xs">{demoData.doc.document_type}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Ngày giao dịch</span>
-                  <span className="font-mono text-xs">{demoData.doc.transaction_date}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Đối tác / khách hàng</span>
-                  <span className="font-mono text-xs">{demoData.doc.counterparty}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Mã đơn hàng</span>
-                  <span className="font-mono text-xs">{demoData.doc.order_id}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Doanh thu trên chứng từ</span>
-                  <span className="font-mono font-semibold text-on-surface">{formatVnd(demoData.doc.revenue_reported)}</span>
-                </li>
-                <li className="flex justify-between gap-2">
-                  <span className="text-outline">Đơn vị phát hành</span>
-                  <span className="max-w-[220px] truncate text-right font-mono text-xs">
-                    {demoData.doc.seller_name} — MST {demoData.doc.seller_tax_code}
-                  </span>
-                </li>
-              </ul>
-            ) : panelJobId && panelOcr ? (
+            {panelJobId && panelOcr ? (
               <ul className="mt-3 space-y-2 text-sm">
                 {panelWarnings.length > 0 && (
                   <li className="mb-2 rounded-lg border border-amber-200 bg-amber-50/90 px-2 py-1.5 text-xs text-amber-950">

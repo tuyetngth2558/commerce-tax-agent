@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, KeyRound, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import Logo from '../components/Logo';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
-import { forgotPassword, verifyResetCode } from '../api/client';
+import Logo from '../../components/Logo';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+import { forgotPassword, verifyResetCode } from '../../api/client';
 
 const GMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@gmail\.com$/;
 const AUTH_BG_IMG = '/thue.jpg';

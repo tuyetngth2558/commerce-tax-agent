@@ -8,6 +8,7 @@ import {
   FolderOpen,
   RefreshCw,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -28,7 +29,7 @@ import {
   STATUS_OPTIONS,
 } from '../lib/documentArchiveFilters';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 const selectClass =
   'min-h-11 w-full rounded-xl border border-outline-variant bg-white px-3 text-sm text-on-surface outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/5';
@@ -36,6 +37,19 @@ const selectClass =
 type DocumentsProps = {
   currentUser?: AuthUser | null;
   onNavigate?: (id: string, search?: string) => void;
+};
+
+type PreviewKind = 'csv' | 'pdf' | 'image' | 'other';
+
+type PreviewFile = {
+  doc: DocumentItem;
+  url: string;
+  kind: PreviewKind;
+};
+
+type CsvTable = {
+  headers: string[];
+  rows: string[][];
 };
 
 function timeLabel(value?: string | null): string {
@@ -53,6 +67,130 @@ function fileKindLabel(kind?: string | null): string {
   return k ? k : '—';
 }
 
+function fileExtension(value?: string | null): string {
+  const clean = String(value ?? '').split('?')[0].split('#')[0];
+  const idx = clean.lastIndexOf('.');
+  return idx >= 0 ? clean.slice(idx + 1).toLowerCase() : '';
+}
+
+function previewKindFor(doc: DocumentItem): PreviewKind {
+  const kind = String(doc.file_kind ?? '').toLowerCase();
+  const ext = fileExtension(doc.filename || doc.file_url);
+  if (kind === 'csv' || ext === 'csv') return 'csv';
+  if (kind === 'pdf' || ext === 'pdf') return 'pdf';
+  if (kind === 'image' || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tiff', 'tif'].includes(ext)) return 'image';
+  return 'other';
+}
+
+function parseDelimitedLine(line: string, delimiter: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    const next = line[i + 1];
+    if (char === '"' && inQuotes && next === '"') {
+      current += '"';
+      i += 1;
+    } else if (char === '"') {
+      inQuotes = !inQuotes;
+    } else if (char === delimiter && !inQuotes) {
+      cells.push(current);
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current);
+  return cells;
+}
+
+function detectCsvDelimiter(lines: string[]): string {
+  const candidates = [',', ';', '\t'];
+  const sample = lines.slice(0, 10);
+  const scored = candidates.map((delimiter) => {
+    const counts = sample.map((line) => parseDelimitedLine(line, delimiter).length);
+    return {
+      delimiter,
+      max: Math.max(...counts),
+      stable: counts.filter((count) => count === counts[0]).length,
+    };
+  });
+  scored.sort((a, b) => b.max - a.max || b.stable - a.stable);
+  return scored[0]?.max > 1 ? scored[0].delimiter : ',';
+}
+
+function parseCsvTable(text: string): CsvTable {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim().length > 0);
+  const delimiter = detectCsvDelimiter(lines);
+  const parsed = lines.map((line) => parseDelimitedLine(line, delimiter));
+  const headers = parsed[0] ?? [];
+  return { headers, rows: parsed.slice(1) };
+}
+
+function looksLikeIdentifierColumn(header: string): boolean {
+  const normalized = header.toLowerCase();
+  return /(id|code|mã|ma |số đơn|so don|order|phone|điện thoại|dien thoai|ngày|ngay|date|period|kỳ|ky|month|year|tháng|năm)/i.test(
+    normalized
+  );
+}
+
+function parseCsvNumber(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed || /[A-Za-zÀ-ỹ]/.test(trimmed)) return null;
+  if (!/^-?\d[\d.,\s]*$/.test(trimmed)) return null;
+
+  const compact = trimmed.replace(/\s/g, '');
+  const lastDot = compact.lastIndexOf('.');
+  const lastComma = compact.lastIndexOf(',');
+  let normalized = compact;
+
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimalMark = lastDot > lastComma ? '.' : ',';
+    const groupMark = decimalMark === '.' ? ',' : '.';
+    normalized = compact.replaceAll(groupMark, '').replace(decimalMark, '.');
+  } else if (lastComma >= 0) {
+    const decimalDigits = compact.length - lastComma - 1;
+    normalized = decimalDigits > 0 && decimalDigits !== 3 ? compact.replace(',', '.') : compact.replaceAll(',', '');
+  } else if (lastDot >= 0) {
+    const decimalDigits = compact.length - lastDot - 1;
+    normalized = decimalDigits > 0 && decimalDigits !== 3 ? compact : compact.replaceAll('.', '');
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatCsvCell(value: string | undefined, header: string): string {
+  if (value == null) return '';
+  if (looksLikeIdentifierColumn(header)) return value;
+
+  const parsed = parseCsvNumber(value);
+  if (parsed == null) return value;
+
+  const absolute = Math.abs(parsed);
+  const hasDecimals = !Number.isInteger(parsed);
+  if (absolute < 1000 && !hasDecimals) return value;
+
+  return new Intl.NumberFormat('vi-VN', {
+    maximumFractionDigits: hasDecimals ? 4 : 0,
+  }).format(parsed);
+}
+
+async function readCsvPreviewText(res: Response): Promise<string> {
+  const text = await res.text();
+  if (res.ok) return text;
+
+  let detail = text.trim();
+  try {
+    const body = JSON.parse(text) as { detail?: unknown };
+    if (typeof body.detail === 'string' && body.detail.trim()) detail = body.detail.trim();
+  } catch {
+    // Keep the plain response text when the backend did not return JSON.
+  }
+  throw new Error(detail || `Không đọc được nội dung CSV (HTTP ${res.status}).`);
+}
+
 export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
   const [searchParams] = useSearchParams();
   const [stores, setStores] = useState<StoreSummary[]>([]);
@@ -68,6 +206,10 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
   const [sourceChannel, setSourceChannel] = useState('');
   const [offset, setOffset] = useState(0);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
+  const [csvPreview, setCsvPreview] = useState<CsvTable | null>(null);
+  const [csvPreviewLoading, setCsvPreviewLoading] = useState(false);
+  const [csvPreviewError, setCsvPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     const p = searchParams.get('period');
@@ -151,6 +293,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageIndex = Math.floor(offset / PAGE_SIZE) + 1;
+  const visibleCount = rows.length;
 
   const resetFilters = () => {
     setPeriod('');
@@ -161,9 +304,63 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
   };
 
   const openFile = (doc: DocumentItem) => {
-    const url = resolvePublicFileUrl(doc.file_url);
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    const qs = new URLSearchParams();
+    if (currentUser?.id) qs.set('user_id', currentUser.id);
+    qs.set('kind', previewKindFor(doc) === 'csv' ? 'csv' : 'invoice');
+    const url = resolvePublicFileUrl(`/api/documents/${encodeURIComponent(doc.id)}/file?${qs.toString()}`);
+    if (url) setPreviewFile({ doc, url, kind: previewKindFor(doc) });
   };
+
+  const downloadFile = (doc: DocumentItem) => {
+    const qs = new URLSearchParams();
+    if (currentUser?.id) qs.set('user_id', currentUser.id);
+    qs.set('kind', previewKindFor(doc) === 'csv' ? 'csv' : 'invoice');
+    const url = resolvePublicFileUrl(`/api/documents/${encodeURIComponent(doc.id)}/file?${qs.toString()}`);
+    if (!url) return;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = doc.filename || 'document';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  useEffect(() => {
+    if (!previewFile || previewFile.kind !== 'csv') {
+      setCsvPreview(null);
+      setCsvPreviewLoading(false);
+      setCsvPreviewError(null);
+      return;
+    }
+    let alive = true;
+    setCsvPreview(null);
+    setCsvPreviewError(null);
+    setCsvPreviewLoading(true);
+    void fetch(previewFile.url)
+      .then(readCsvPreviewText)
+      .then((text) => {
+        if (alive) setCsvPreview(parseCsvTable(text));
+      })
+      .catch((err: Error) => {
+        if (alive) setCsvPreviewError(err.message);
+      })
+      .finally(() => {
+        if (alive) setCsvPreviewLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [previewFile]);
+
+  useEffect(() => {
+    if (!previewFile) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreviewFile(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewFile]);
 
   const emptyHint = useMemo(() => {
     if (!currentUser?.id) return 'Đăng nhập để xem hồ sơ.';
@@ -379,7 +576,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
                       <button
                         type="button"
                         className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary disabled:text-outline"
-                        onClick={() => openFile(doc)}
+                        onClick={() => downloadFile(doc)}
                         disabled={!resolvePublicFileUrl(doc.file_url)}
                       >
                         <Download size={14} />
@@ -410,7 +607,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
         {total > 0 && (
           <div className="flex flex-col gap-3 border-t border-outline-variant bg-surface/30 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
             <span className="text-center text-[11px] font-bold uppercase tracking-widest text-outline sm:text-left">
-              {total} chứng từ · Trang {pageIndex}/{pageCount}
+              Hiển thị {visibleCount} / {total} chứng từ · Trang {pageIndex}/{pageCount}
             </span>
             <div className="flex justify-center gap-2 sm:justify-end">
               <Button
@@ -456,6 +653,109 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
           .
         </p>
       </div>
+      {previewFile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            className="absolute inset-0 bg-slate-950/35 backdrop-blur-sm"
+            aria-label="Đóng xem trước"
+            onClick={() => setPreviewFile(null)}
+          />
+          <div className="relative flex h-[min(82vh,760px)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-2xl shadow-slate-950/20">
+            <div className="flex items-center justify-between gap-4 border-b border-outline-variant px-4 py-3">
+              <div className="min-w-0">
+                <p className="line-clamp-1 font-display text-base font-bold text-on-surface">
+                  {previewFile.doc.filename || previewFile.doc.id}
+                </p>
+                <p className="mt-0.5 text-xs text-outline">
+                  {fileKindLabel(previewFile.doc.file_kind)} · {previewFile.doc.document_type || 'Chứng từ'}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-outline-variant px-3 text-xs font-bold text-primary transition-colors hover:border-primary/30 hover:bg-primary/5"
+                  onClick={() => downloadFile(previewFile.doc)}
+                >
+                  <Download size={14} />
+                  Tải
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-outline-variant px-3 text-xs font-bold text-primary transition-colors hover:border-primary/30 hover:bg-primary/5"
+                  onClick={() => window.open(previewFile.url, '_blank', 'noopener,noreferrer')}
+                >
+                  <ExternalLink size={14} />
+                  Tab mới
+                </button>
+                <button
+                  type="button"
+                  className="flex size-9 items-center justify-center rounded-lg text-outline transition-colors hover:bg-surface hover:text-primary"
+                  aria-label="Đóng"
+                  onClick={() => setPreviewFile(null)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="min-h-0 flex-1 bg-surface/40 p-3">
+              {previewFile.kind === 'csv' ? (
+                <div className="h-full overflow-auto rounded-xl bg-white p-4">
+                  {csvPreviewLoading ? (
+                    <p className="text-sm text-outline">Đang đọc CSV...</p>
+                  ) : csvPreviewError ? (
+                    <p className="text-sm font-semibold text-red-700">{csvPreviewError}</p>
+                  ) : csvPreview && csvPreview.headers.length > 0 ? (
+                    <table className="min-w-full border-collapse text-left text-xs">
+                      <thead className="sticky top-0 bg-surface">
+                        <tr>
+                          {csvPreview.headers.map((header, index) => (
+                            <th
+                              key={`${header}-${index}`}
+                              className="whitespace-nowrap border border-outline-variant px-3 py-2 font-bold text-on-surface"
+                            >
+                              {header || `Cột ${index + 1}`}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {csvPreview.rows.map((row, rowIndex) => (
+                          <tr key={rowIndex} className="odd:bg-white even:bg-surface/40">
+                            {csvPreview.headers.map((header, cellIndex) => (
+                              <td
+                                key={cellIndex}
+                                className="whitespace-nowrap border border-outline-variant px-3 py-2 font-mono text-outline"
+                              >
+                                {formatCsvCell(row[cellIndex], header)}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <p className="text-sm text-outline">CSV trống.</p>
+                  )}
+                </div>
+              ) : (
+                <object
+                  title={previewFile.doc.filename || previewFile.doc.id}
+                  data={previewFile.url}
+                  className="h-full w-full rounded-xl border border-outline-variant bg-white"
+                >
+                  <iframe
+                    title={previewFile.doc.filename || previewFile.doc.id}
+                    src={previewFile.url}
+                    className="h-full w-full rounded-xl border-0 bg-white"
+                  />
+                </object>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }
