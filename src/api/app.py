@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from ..io_encoding import ensure_stdio_utf8
 from .db import close_mongo_client, warm_database
@@ -31,10 +33,15 @@ from .routes import (
     auth,
     admin,
     feedback,
+    rag_mongo,
 )
 
 # Trước mọi request / BackgroundTask — tránh UnicodeEncodeError (emoji, tiếng Việt) trên Windows.
 ensure_stdio_utf8()
+
+STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage"
+AVATAR_STORAGE_DIR = STORAGE_DIR / "avatar"
+AVATAR_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
@@ -72,6 +79,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
+
 @app.get("/api/health", tags=["Health"])
 def api_health():
     return {"status": "ok", "service": "VIN Tax Agent API"}
@@ -92,6 +101,7 @@ app.include_router(documents.router,  prefix="/api", tags=["10b. Documents"])
 app.include_router(auth.router,       prefix="/api", tags=["11. Auth"])
 app.include_router(admin.router,      prefix="/api", tags=["12. Admin"])
 app.include_router(feedback.router,   prefix="/api", tags=["13. Feedback"])
+app.include_router(rag_mongo.router,  prefix="/api", tags=["14. Mongo RAG"])
 
 
 @app.get("/", tags=["Health"])
