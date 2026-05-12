@@ -9,13 +9,13 @@
 $ErrorActionPreference = "SilentlyContinue"
 
 $ports = @(
-    @{ Port = 8000; Name = "Backend chính" },
+    @{ Port = 8000; Name = "Backend chinh" },
     @{ Port = 8001; Name = "RAG API" },
     @{ Port = 3000; Name = "Frontend UI" }
 )
 
 Write-Host ""
-Write-Host "Đang dừng các service..." -ForegroundColor Yellow
+Write-Host "Dang dung cac service..." -ForegroundColor Yellow
 
 foreach ($svc in $ports) {
     $port = $svc.Port
@@ -27,12 +27,12 @@ foreach ($svc in $ports) {
         $pid = ($conn -split '\s+')[-1]
         if ($pid -match '^\d+$') {
             Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue
-            Write-Host "  [OK] Đã dừng $name (port $port, PID $pid)" -ForegroundColor Green
+            Write-Host "  [OK] Da dung $name (port $port, PID $pid)" -ForegroundColor Green
         }
     } else {
-        Write-Host "  [--] $name (port $port) không chạy" -ForegroundColor DarkGray
+        Write-Host "  [--] $name (port $port) khong chay" -ForegroundColor DarkGray
     }
 }
 
 Write-Host ""
-Write-Host "Hoàn tất." -ForegroundColor Cyan
+Write-Host "Hoan tat." -ForegroundColor Cyan
