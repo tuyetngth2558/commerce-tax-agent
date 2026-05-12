@@ -57,6 +57,7 @@ export default function DashboardLayout({
         <TopBar
           currentUser={currentUser}
           activeId={activeId}
+          onNavigate={handleNav}
           sidebarCollapsed={sidebarCollapsed}
           onMenuClick={() => setMobileNavOpen(true)}
           onSidebarToggle={() => setSidebarCollapsed((value) => !value)}
