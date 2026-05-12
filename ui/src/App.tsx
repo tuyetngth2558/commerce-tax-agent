@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
+import Login from './pages/login/Login';
+import Register from './pages/login/Register';
+import ForgotPassword from './pages/login/ForgotPassword';
+import ResetPassword from './pages/login/ResetPassword';
 import DashboardLayout from './layout/DashboardLayout';
 import PublicLayout from './layout/PublicLayout';
 import LandingPage from './pages/public/LandingPage';
@@ -19,6 +19,7 @@ import Compliance from './pages/user/Compliance';
 import Audit from './pages/user/Audit';
 import MonthlyReport from './pages/user/MonthlyReport';
 import YearEnd from './pages/user/YearEnd';
+import Settings from './pages/user/Settings';
 import Admin from './pages/admin/Admin';
 import Documents from './pages/Documents';
 import type { AuthUser } from './api/types';
@@ -35,8 +36,9 @@ const USER_PAGE_IDS = new Set([
   'reports',
   'audit',
   'yearend',
+  'settings',
 ]);
-const ADMIN_PAGE_IDS = new Set(['adminHome', 'adminUsers', 'adminRag', 'adminFeedback', 'adminStats']);
+const ADMIN_PAGE_IDS = new Set(['adminHome', 'adminUsers', 'adminRag', 'adminFeedback', 'adminStats', 'settings']);
 const DASHBOARD_PAGE_IDS = new Set([...USER_PAGE_IDS, ...ADMIN_PAGE_IDS]);
 const PAGE_ID_TO_SLUG: Record<string, string> = {
   home: 'Home',
@@ -48,6 +50,7 @@ const PAGE_ID_TO_SLUG: Record<string, string> = {
   reports: 'Reports',
   audit: 'Audit',
   yearend: 'YearEnd',
+  settings: 'Settings',
   adminHome: 'AdminDashboard',
   adminUsers: 'UserManagement',
   adminRag: 'ChatbotContent',
@@ -120,6 +123,11 @@ export default function App() {
     navigate(dashboardPath(nextPage));
   };
 
+  const handleUserUpdated = (user: AuthUser) => {
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+    setCurrentUser(user);
+  };
+
   const handleLogout = () => {
     localStorage.removeItem(AUTH_USER_KEY);
     localStorage.removeItem(ACTIVE_PAGE_KEY);
@@ -164,6 +172,8 @@ export default function App() {
         return <Audit currentUser={currentUser} />;
       case 'yearend':
         return <YearEnd currentUser={currentUser} onNavigate={handleDashboardNavigate} />;
+      case 'settings':
+        return <Settings currentUser={currentUser} onUserUpdated={handleUserUpdated} />;
       case 'adminHome':
         return <Admin key="adminHome" currentUser={currentUser} section="dashboard" />;
       case 'adminUsers':
