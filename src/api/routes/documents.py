@@ -11,16 +11,26 @@ Giá trị `status` trả về giữ cố định (vd. \"Đã xác nhận\") đ�
 
 from __future__ import annotations
 
+import csv
+import html
+import io
+import mimetypes
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
 from ..db import get_database, serialize_mongo
 
 router = APIRouter()
+_UPLOAD_DIR = Path(__file__).parent.parent.parent.parent / "tmp" / "uploads"
 
 
 class DocumentItem(BaseModel):
@@ -58,6 +68,288 @@ def _format_period(month: int | None, year: int | None) -> str | None:
     if year:
         return str(year)
     return None
+
+
+def _media_type(filename: str) -> str:
+    guessed, _ = mimetypes.guess_type(filename)
+    return guessed or "application/octet-stream"
+
+
+def _inline_response(content: bytes, filename: str) -> Response:
+    return Response(
+        content=content,
+        media_type=_media_type(filename),
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+def _filename_with_extension(filename: str | None, fallback: str) -> str:
+    if filename and Path(str(filename)).suffix:
+        return str(filename)
+    if filename and Path(fallback).suffix:
+        return f"{filename}{Path(fallback).suffix}"
+    return filename or fallback
+
+
+def _local_upload_path(job_id: str | None, kind: str) -> Path | None:
+    if not job_id:
+        return None
+    prefix = "csv" if kind == "csv" else "document"
+    upload_dir = _UPLOAD_DIR / str(job_id)
+    if not upload_dir.exists():
+        return None
+    matches = sorted(upload_dir.glob(f"{prefix}.*"))
+    return matches[0] if matches else None
+
+
+def _csv_response_from_records(records: list[Any], filename: str) -> Response | None:
+    dict_records = [r for r in records if isinstance(r, dict)]
+    if not dict_records:
+        return None
+
+    headers: list[str] = []
+    seen: set[str] = set()
+    for record in dict_records:
+        for key in record.keys():
+            text_key = str(key)
+            if text_key not in seen:
+                seen.add(text_key)
+                headers.append(text_key)
+
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=headers, extrasaction="ignore")
+    writer.writeheader()
+    for record in dict_records:
+        writer.writerow({str(k): v for k, v in record.items()})
+
+    return Response(
+        content=buf.getvalue().encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+def _collect_preview_text(value: Any, parts: list[str]) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            key_text = str(key).lower()
+            if isinstance(item, str) and key_text in {
+                "text",
+                "raw_text",
+                "markdown",
+                "content",
+                "description",
+                "summary",
+            }:
+                stripped = item.strip()
+                if stripped:
+                    parts.append(stripped)
+            else:
+                _collect_preview_text(item, parts)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_preview_text(item, parts)
+
+
+def _collect_scalar_lines(value: Any, lines: list[str], prefix: str = "") -> None:
+    if len(lines) >= 80:
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if str(key).startswith("_"):
+                continue
+            next_prefix = f"{prefix}.{key}" if prefix else str(key)
+            _collect_scalar_lines(item, lines, next_prefix)
+    elif isinstance(value, list):
+        for index, item in enumerate(value[:10]):
+            _collect_scalar_lines(item, lines, f"{prefix}[{index}]")
+    elif value not in (None, "", "N/A"):
+        lines.append(f"{prefix}: {value}")
+
+
+def _redact_preview_text(text: str) -> str:
+    patterns = [
+        r"(?i)(api key provided:\s*)[^'\"}\s]+",
+        r"(?i)(api[_-]?key[\"']?\s*[:=]\s*[\"']?)[^'\"}\s]+",
+        r"sk-[A-Za-z0-9_-]{12,}",
+        r"AIza[0-9A-Za-z_-]{20,}",
+        r"\bK[0-9A-Za-z_-]{12,}\b",
+    ]
+    redacted = text
+    for pattern in patterns:
+        redacted = re.sub(pattern, lambda m: f"{m.group(1)}[redacted]" if m.lastindex else "[redacted]", redacted)
+    return redacted
+
+
+def _html_preview_response(title: str, source: dict[str, Any] | None) -> Response | None:
+    if not source:
+        return None
+
+    parts: list[str] = []
+    _collect_preview_text(source, parts)
+    if not parts:
+        scalar_lines: list[str] = []
+        _collect_scalar_lines(source, scalar_lines)
+        parts = scalar_lines
+    if not parts:
+        return None
+
+    body = _redact_preview_text("\n\n".join(dict.fromkeys(parts)))
+    escaped_title = html.escape(title)
+    escaped_body = html.escape(body)
+    content = f"""<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>{escaped_title}</title>
+  <style>
+    body {{ font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; padding: 24px; color: #1f2937; }}
+    h1 {{ font-size: 18px; margin: 0 0 8px; }}
+    p {{ color: #6b7280; margin: 0 0 20px; }}
+    pre {{ white-space: pre-wrap; word-break: break-word; line-height: 1.55; font-size: 13px; }}
+  </style>
+</head>
+<body>
+  <h1>{escaped_title}</h1>
+  <p>Không tìm thấy file gốc trong storage hiện tại; đang hiển thị nội dung đã trích xuất.</p>
+  <pre>{escaped_body}</pre>
+</body>
+</html>"""
+    return Response(content=content.encode("utf-8"), media_type="text/html; charset=utf-8")
+
+
+def _parse_gs_url(value: str | None) -> tuple[str, str] | None:
+    if not value or not value.startswith("gs://"):
+        return None
+    rest = value[5:]
+    bucket, _, blob_name = rest.partition("/")
+    if not bucket or not blob_name:
+        return None
+    return bucket, blob_name
+
+
+def _local_path_from_url(value: str | None) -> Path | None:
+    if not value:
+        return None
+    raw = str(value)
+    if raw.startswith("file://"):
+        parsed = urlparse(raw)
+        return Path(url2pathname(unquote(parsed.path)))
+    path = Path(raw)
+    return path if path.is_absolute() else None
+
+
+async def _serve_file_url(file_url: str | None, filename: str | None = None):
+    if not file_url:
+        raise HTTPException(status_code=404, detail="File khong co URL.")
+
+    if file_url.startswith(("http://", "https://")):
+        return RedirectResponse(file_url)
+
+    local_path = _local_path_from_url(file_url)
+    if local_path and local_path.is_file():
+        return _inline_response(
+            local_path.read_bytes(),
+            _filename_with_extension(filename, local_path.name),
+        )
+
+    gs_ref = _parse_gs_url(file_url)
+    if gs_ref:
+        try:
+            from google.cloud import storage
+
+            bucket_name, blob_name = gs_ref
+            blob = storage.Client().bucket(bucket_name).blob(blob_name)
+            return _inline_response(
+                blob.download_as_bytes(),
+                _filename_with_extension(filename, Path(blob_name).name),
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Khong doc duoc file tu storage: {exc}") from exc
+
+    raise HTTPException(status_code=404, detail="Khong tim thay file tuong ung.")
+
+
+@router.get("/documents/{document_id}/file")
+async def view_document_file(
+    document_id: str,
+    user_id: str | None = Query(None),
+    kind: str | None = Query(None),
+):
+    if not user_id or not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="user_id khong hop le.")
+    user_oid = ObjectId(user_id)
+    db = get_database()
+
+    store_docs = await db.stores.find({"user_id": user_oid}, {"_id": 1}).to_list(length=500)
+    user_store_ids = [s["_id"] for s in store_docs]
+    if not user_store_ids:
+        raise HTTPException(status_code=404, detail="Khong tim thay file tuong ung.")
+
+    if document_id.startswith("audit_"):
+        audit_id = document_id.removeprefix("audit_")
+        if not ObjectId.is_valid(audit_id):
+            raise HTTPException(status_code=400, detail="document_id khong hop le.")
+        log = await db.audit_logs.find_one({"_id": ObjectId(audit_id), "actor_id": user_oid})
+        if not log:
+            raise HTTPException(status_code=404, detail="Khong tim thay audit log.")
+        new_value = log.get("new_value") if isinstance(log.get("new_value"), dict) else {}
+        file_url = new_value.get("csv_url") if kind == "csv" else new_value.get("invoice_url") or new_value.get("csv_url")
+        filename = new_value.get("csv_filename") if kind == "csv" else new_value.get("invoice_filename") or new_value.get("csv_filename")
+        local_path = _local_upload_path(str(new_value.get("job_id") or ""), kind or "invoice")
+        if local_path and local_path.is_file():
+            return _inline_response(local_path.read_bytes(), _filename_with_extension(filename, local_path.name))
+        try:
+            return await _serve_file_url(file_url, filename)
+        except HTTPException as exc:
+            inserted = new_value.get("inserted") if isinstance(new_value.get("inserted"), dict) else {}
+            deduction_ids = inserted.get("tax_deduction_documents") if isinstance(inserted.get("tax_deduction_documents"), list) else []
+            for deduction_id in deduction_ids:
+                if ObjectId.is_valid(str(deduction_id)):
+                    deduction_doc = await db.tax_deduction_documents.find_one({"_id": ObjectId(str(deduction_id))})
+                    parsed_json = deduction_doc.get("parsed_json") if isinstance(deduction_doc, dict) and isinstance(deduction_doc.get("parsed_json"), dict) else {}
+                    fallback_source = {"parsed_json": parsed_json, "document": deduction_doc}
+                    fallback = _html_preview_response(filename or "Chứng từ đã trích xuất", fallback_source)
+                    if fallback is not None:
+                        return fallback
+            raise exc
+
+    if not ObjectId.is_valid(document_id):
+        raise HTTPException(status_code=400, detail="document_id khong hop le.")
+    oid = ObjectId(document_id)
+
+    revenue_doc = await db.revenue_reports.find_one({"_id": oid, "store_id": {"$in": user_store_ids}})
+    if revenue_doc:
+        month = revenue_doc.get("month")
+        year = revenue_doc.get("year")
+        filename = f"doanhthu_{year}_{month:02d}.csv" if year and month else "doanhthu.csv"
+        try:
+            return await _serve_file_url(revenue_doc.get("source_csv_url"), filename)
+        except HTTPException as exc:
+            raw_data = revenue_doc.get("raw_data") if isinstance(revenue_doc.get("raw_data"), dict) else {}
+            fallback = _csv_response_from_records(raw_data.get("records") or [], filename)
+            if fallback is not None:
+                return fallback
+            raise exc
+
+    deduction_doc = await db.tax_deduction_documents.find_one({"_id": oid, "store_id": {"$in": user_store_ids}})
+    if deduction_doc:
+        file_url = deduction_doc.get("pdf_url") or deduction_doc.get("image_url")
+        filename = deduction_doc.get("document_number") or (str(file_url).split("/")[-1] if file_url else "document")
+        parsed_json = deduction_doc.get("parsed_json") if isinstance(deduction_doc.get("parsed_json"), dict) else {}
+        local_path = _local_upload_path(str(parsed_json.get("job_id") or ""), "invoice")
+        if local_path and local_path.is_file():
+            return _inline_response(local_path.read_bytes(), _filename_with_extension(filename, local_path.name))
+        try:
+            return await _serve_file_url(file_url, filename)
+        except HTTPException as exc:
+            fallback_source = {"parsed_json": parsed_json, "document": deduction_doc}
+            fallback = _html_preview_response(filename or "Chứng từ đã trích xuất", fallback_source)
+            if fallback is not None:
+                return fallback
+            raise exc
+
+    raise HTTPException(status_code=404, detail="Khong tim thay file tuong ung.")
 
 
 @router.get("/documents", response_model=DocumentsListResponse)
