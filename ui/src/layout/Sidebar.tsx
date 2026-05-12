@@ -1,7 +1,7 @@
 import {
   BarChart3,
   BookOpen,
-  ClipboardCheck,
+  ChevronDown,
   FileText,
   HelpCircle,
   History,
@@ -16,21 +16,54 @@ import {
   FolderOpen,
   Users,
 } from 'lucide-react';
+import type { ComponentType } from 'react';
+import { useState } from 'react';
 import Logo from '../components/Logo';
-import { Button } from '../components/ui/Button';
 import type { AuthUser } from '../api/types';
+
+type NavItem = {
+  id: string;
+  label: string;
+  icon: ComponentType<{ size?: number; className?: string }>;
+};
+
+type NavSection =
+  | NavItem
+  | {
+      label: string;
+      icon: ComponentType<{ size?: number; className?: string }>;
+      children: NavItem[];
+    };
 
 export const NAV_ITEMS = [
   { id: 'home', label: 'Trang chủ', icon: LayoutDashboard },
-  { id: 'shops', label: 'Quản lý cửa hàng', icon: Store },
-  { id: 'upload', label: 'Tải dữ liệu', icon: UploadCloud },
-  { id: 'documents', label: 'Hồ sơ / Chứng từ', icon: FolderOpen },
-  { id: 'reports', label: 'Báo cáo Tháng', icon: FileText },
-  { id: 'yearend', label: 'Hồ sơ cuối năm', icon: Package },
+  {
+    label: 'Quản lý cửa hàng',
+    icon: Store,
+    children: [
+      { id: 'shops', label: 'Cửa hàng', icon: Store },
+      { id: 'documents', label: 'Hồ sơ / Chứng từ', icon: FolderOpen },
+      { id: 'upload', label: 'Tải lên', icon: UploadCloud },
+    ],
+  },
+  {
+    label: 'Báo cáo',
+    icon: FileText,
+    children: [
+      { id: 'reports', label: 'Báo cáo tháng', icon: FileText },
+      { id: 'yearend', label: 'Hồ sơ cuối năm', icon: Package },
+    ],
+  },
   { id: 'compliance', label: 'Điểm tuân thủ', icon: ShieldCheck },
-  { id: 'audit', label: 'Nhật ký Kiểm toán', icon: ListOrdered },
-  { id: 'history', label: 'Lịch sử phiên', icon: History },
-];
+  {
+    label: 'Lịch sử',
+    icon: History,
+    children: [
+      { id: 'audit', label: 'Nhật ký kiểm toán', icon: ListOrdered },
+      { id: 'history', label: 'Lịch sử phiên', icon: History },
+    ],
+  },
+] satisfies NavSection[];
 
 export const ADMIN_NAV_ITEMS = [
   { id: 'adminHome', label: 'Admin Dashboard', icon: LayoutDashboard },
@@ -58,8 +91,56 @@ export default function Sidebar({
   collapsed = false,
 }: SidebarProps) {
   const isAdmin = currentUser?.role === 'admin';
-  const navItems = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
+  const navItems: NavSection[] = isAdmin ? ADMIN_NAV_ITEMS : NAV_ITEMS;
   const homeId = isAdmin ? 'adminHome' : 'home';
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [collapsedFlyout, setCollapsedFlyout] = useState<{ label: string; top: number } | null>(null);
+  const navButton = (item: NavItem, nested = false, showIcon = true) => {
+    const Icon = item.icon;
+    const isActive = activeId === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => {
+          setCollapsedFlyout(null);
+          onNavigate(item.id);
+        }}
+        title={collapsed ? item.label : undefined}
+        className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
+          collapsed ? 'justify-center px-0' : nested ? 'px-3 pl-11' : 'px-3'
+        } ${
+          isActive
+            ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
+            : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
+        }`}
+      >
+        {showIcon && <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />}
+        <span className={collapsed ? 'hidden' : ''}>{item.label}</span>
+      </button>
+    );
+  };
+
+  const navChildButton = (item: NavItem) => {
+    const isActive = activeId === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => {
+          setCollapsedFlyout(null);
+          onNavigate(item.id);
+        }}
+        className={`block w-full rounded-lg px-3 py-2 text-left font-display text-[13px] transition-colors ${
+          isActive
+            ? 'bg-primary/10 font-bold text-primary'
+            : 'text-outline hover:bg-primary/5 hover:text-primary'
+        }`}
+      >
+        {item.label}
+      </button>
+    );
+  };
 
   return (
     <aside
@@ -79,7 +160,7 @@ export default function Sidebar({
           <h1 className="font-display text-lg font-black leading-tight tracking-tight text-primary">
             Scaify
           </h1>
-          <p className="mt-0.5 font-display text-[9px] font-bold uppercase tracking-[0.18em] text-outline">
+          <p className="mt-0.5 font-display whitespace-nowrap text-[8px] font-bold uppercase tracking-[0.1em] text-outline">
             Đối soát & Kiểm soát thuế
           </p>
         </div>
@@ -88,51 +169,85 @@ export default function Sidebar({
       <nav className="flex-1 space-y-4 overflow-y-auto">
         <div className="space-y-1">
           {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeId === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                title={collapsed ? item.label : undefined}
-                className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
-                  collapsed ? 'justify-center px-0' : 'px-3'
-                } ${
-                  isActive
-                    ? 'border-r-4 border-primary bg-white font-bold text-primary shadow-sm'
-                    : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
-                }`}
-              >
-                <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />
-                <span className={collapsed ? 'hidden' : ''}>{item.label}</span>
-              </button>
-            );
+            if ('children' in item) {
+              const Icon = item.icon;
+              const sectionActive = item.children.some((child) => child.id === activeId);
+              const isOpen = openSections[item.label] ?? sectionActive;
+              return (
+                <div key={item.label} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      if (collapsed) {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        setCollapsedFlyout((current) =>
+                          current?.label === item.label ? null : { label: item.label, top: rect.top }
+                        );
+                        return;
+                      }
+                      setOpenSections((current) => ({ ...current, [item.label]: !isOpen }));
+                    }}
+                    title={collapsed ? item.label : undefined}
+                    className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
+                      collapsed ? 'justify-center px-0' : 'px-3'
+                    } ${
+                      sectionActive
+                        ? 'bg-white font-bold text-primary shadow-sm'
+                        : 'text-outline hover:translate-x-0.5 hover:bg-white hover:text-primary'
+                    }`}
+                  >
+                    <Icon size={18} className={sectionActive ? 'text-primary' : 'text-outline'} />
+                    <span className={collapsed ? 'hidden' : ''}>{item.label}</span>
+                    {!collapsed && (
+                      <ChevronDown
+                        size={15}
+                        className={`ml-auto transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                      />
+                    )}
+                  </button>
+                  {!collapsed && isOpen && (
+                    <div
+                      className="ml-5 space-y-1 border-l border-outline-variant/70 pl-1"
+                    >
+                      {item.children.map((child) => navButton(child, true, false))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            return navButton(item);
           })}
         </div>
       </nav>
 
+      {collapsed && collapsedFlyout && (() => {
+        const section = navItems.find((item) => 'children' in item && item.label === collapsedFlyout.label);
+        if (!section) return null;
+        if (!('children' in section)) return null;
+        return (
+          <div
+            className="fixed left-20 z-[90] ml-3 w-56 rounded-2xl border border-outline-variant bg-white p-2 shadow-xl shadow-primary/10"
+            style={{ top: Math.min(collapsedFlyout.top, window.innerHeight - 220) }}
+          >
+            <p className="px-3 pb-2 pt-1 font-display text-[11px] font-black uppercase tracking-[0.14em] text-outline">
+              {section.label}
+            </p>
+            <div className="space-y-1">
+              {section.children.map((child) => navChildButton(child))}
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="mt-auto border-t border-outline-variant pt-6">
         {!isAdmin && !collapsed && (
-          <>
-            <Button
-              type="button"
-              variant="primary"
-              block
-              className="mb-4 gap-2 text-sm shadow-md shadow-primary/15"
-              onClick={() => onNavigate('upload')}
-            >
-              <ClipboardCheck size={18} />
-              Đối soát &amp; kiểm tra
-            </Button>
-            <button
-              type="button"
-              className="flex w-full items-center gap-3 px-3 py-2 font-display text-[13px] text-outline transition-colors hover:text-primary"
-            >
-              <HelpCircle size={18} />
-              <span>Hỗ trợ</span>
-            </button>
-          </>
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 px-3 py-2 font-display text-[13px] text-outline transition-colors hover:text-primary"
+          >
+            <HelpCircle size={18} />
+            <span>Hỗ trợ</span>
+          </button>
         )}
         <button
           type="button"
