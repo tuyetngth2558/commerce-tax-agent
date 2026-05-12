@@ -151,6 +151,7 @@ export type RegisterResponse = {
   email: string;
   full_name: string;
   phone?: string | null;
+  url_avt?: string | null;
   role: string;
   status: string;
 };
@@ -314,6 +315,12 @@ export type ForgotPasswordPayload = {
 export type ResetPasswordPayload = {
   token: string;
   password: string;
+};
+
+export type ChangePasswordPayload = {
+  user_id: string;
+  current_password: string;
+  new_password: string;
 };
 
 export type MessageResponse = {
@@ -495,4 +502,43 @@ export type RagHealthResponse = {
   dense_ready: boolean;
   model: string;
   version: string;
+};
+
+export type MongoRagIngestPayload = {
+  scope: 'public' | 'private' | 'all';
+  user_id?: string | null;
+  store_id?: string | null;
+  limit?: number;
+  dry_run?: boolean;
+  clear_namespace?: boolean;
+  public_namespace?: string;
+  private_namespace?: string;
+};
+
+export type MongoRagIngestResponse = {
+  scope: string;
+  dry_run: boolean;
+  public?: { documents: number; chunks: number; upserted: number; namespace: string };
+  private?: { documents: number; chunks: number; upserted: number; namespace: string };
+};
+
+export type MongoRagStatusResponse = {
+  public_namespace: string;
+  private_namespace: string;
+  collections: Record<string, { total: number; indexed: number; failed: number }>;
+};
+
+export type PrivateRagSearchPayload = {
+  query: string;
+  user_id: string;
+  store_id?: string | null;
+  top_k?: number;
+  namespace?: string;
+};
+
+export type PrivateRagSearchResponse = {
+  query: string;
+  namespace: string;
+  filter: Record<string, string>;
+  results: Array<{ text: string; score: number; metadata: Record<string, unknown> }>;
 };
