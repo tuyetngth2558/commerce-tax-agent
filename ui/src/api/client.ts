@@ -7,6 +7,7 @@ import type {
   ComplianceSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
+  ChangePasswordPayload,
   DocumentsListResponse,
   CreateUserFeedbackPayload,
   CreateUserFeedbackResponse,
@@ -25,6 +26,11 @@ import type {
   RagAskPayload,
   RagAskResponse,
   RagHealthResponse,
+  MongoRagIngestPayload,
+  MongoRagIngestResponse,
+  MongoRagStatusResponse,
+  PrivateRagSearchPayload,
+  PrivateRagSearchResponse,
   RegisterPayload,
   RegisterResponse,
   ResetPasswordPayload,
@@ -209,6 +215,24 @@ export async function resetPassword(body: ResetPasswordPayload): Promise<Message
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  });
+}
+
+export async function changePassword(body: ChangePasswordPayload): Promise<MessageResponse> {
+  return apiFetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function uploadUserAvatar(userId: string, file: File): Promise<RegisterResponse> {
+  const form = new FormData();
+  form.append('user_id', userId);
+  form.append('avatar', file);
+  return apiFetch('/api/auth/avatar', {
+    method: 'POST',
+    body: form,
   });
 }
 
@@ -406,6 +430,29 @@ export async function waitForExtraction(
 /** Kiểm tra trạng thái RAG backend (Pinecone + model). */
 export async function ragHealth(): Promise<RagHealthResponse> {
   return apiFetch<RagHealthResponse>('/rag/health');
+}
+
+export async function getMongoRagStatus(adminUserId: string): Promise<MongoRagStatusResponse> {
+  return apiFetch<MongoRagStatusResponse>(`/api/rag/mongo/status?${adminQuery(adminUserId)}`);
+}
+
+export async function ingestMongoRag(
+  adminUserId: string,
+  payload: MongoRagIngestPayload,
+): Promise<MongoRagIngestResponse> {
+  return apiFetch<MongoRagIngestResponse>(`/api/rag/mongo/ingest?${adminQuery(adminUserId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function searchPrivateRag(payload: PrivateRagSearchPayload): Promise<PrivateRagSearchResponse> {
+  return apiFetch<PrivateRagSearchResponse>('/api/rag/private/search', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }
 
 /**
