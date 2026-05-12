@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+﻿import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowUp, Bot, ExternalLink, Loader2, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { createUsageEvent, createUserFeedback, ragStreamRich } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
+import { pushUserNotification } from '../utils/notifications';
 
 type Role = 'assistant' | 'user';
 
@@ -29,6 +30,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showSupportMenu, setShowSupportMenu] = useState(false);
   const [panelPosition, setPanelPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [input, setInput] = useState('');
@@ -40,6 +42,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
   const [isLoading, setIsLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const showChatRef = useRef(showChat);
   const dragState = useRef({
     offsetX: 0,
     offsetY: 0,
@@ -60,30 +63,22 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Giữ lại cleanup controller cho tương thích code cũ
   useEffect(() => {
-    if (!showChat) abortRef.current?.abort();
+    showChatRef.current = showChat;
   }, [showChat]);
 
   const canSend = input.trim().length > 0 && !isLoading;
 
-  const actionItems = useMemo(
-    () => [
-      { id: 'agent', label: 'Kaify Bot', icon: Bot, onClick: () => setShowChat(true), always: true },
-      {
-        id: 'feedback',
-        label: 'Góp ý',
-        icon: MessageCircle,
-        onClick: () => {
-          setFeedbackError(null);
-          setShowFeedbackModal(true);
-        },
-        always: true,
-      },
-      { id: 'top', label: 'Lên đầu', icon: ArrowUp, onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }), always: false },
-    ],
-    []
-  );
+  const openChat = () => {
+    setShowSupportMenu(false);
+    setShowChat(true);
+  };
+
+  const openFeedback = () => {
+    setShowSupportMenu(false);
+    setFeedbackError(null);
+    setShowFeedbackModal(true);
+  };
 
   const askAgent = (e?: FormEvent) => {
     e?.preventDefault();
@@ -129,6 +124,13 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
               tokens_used: resp.tokens_used,
             },
           }).catch(() => undefined);
+          if (!showChatRef.current) {
+            pushUserNotification({
+              title: 'Chatbot đã trả lời',
+              detail: question.length > 80 ? `${question.slice(0, 80)}...` : question,
+              type: 'chatbot',
+            });
+          }
         },
         onDone: () => setIsLoading(false),
         onError: (err) => {
@@ -140,6 +142,11 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
             )
           );
           setIsLoading(false);
+          pushUserNotification({
+            title: 'Chatbot gặp lỗi',
+            detail: String(err),
+            type: 'chatbot',
+          });
         },
       }
     );
@@ -164,8 +171,20 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
         setShowFeedbackModal(false);
         setFeedbackText('');
         setFeedbackType('helpful');
+        pushUserNotification({
+          title: 'Đã gửi góp ý',
+          detail: 'Cảm ơn bạn đã gửi phản hồi cho hệ thống.',
+          type: 'feedback',
+        });
       })
-      .catch((err: Error) => setFeedbackError(err.message))
+      .catch((err: Error) => {
+        setFeedbackError(err.message);
+        pushUserNotification({
+          title: 'Không gửi được góp ý',
+          detail: err.message,
+          type: 'feedback',
+        });
+      })
       .finally(() => setFeedbackSaving(false));
   };
 
@@ -220,27 +239,70 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
         style={panelPosition ? { left: panelPosition.x, top: panelPosition.y } : undefined}
         onPointerDown={handleActionPointerDown}
       >
-        <div className="rounded-2xl border border-outline-variant bg-white p-1.5 shadow-[0_10px_30px_rgba(26,22,77,0.18)]">
-          {actionItems.map((item) => {
-            if (!item.always && !isVisible) return null;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (suppressClick.current) return;
-                  item.onClick();
-                }}
-                className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50"
+        <div className="relative rounded-2xl border border-outline-variant bg-white p-1.5 shadow-[0_10px_30px_rgba(26,22,77,0.18)]">
+          <AnimatePresence>
+            {showSupportMenu && (
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                className="absolute bottom-full right-0 mb-2 w-44 overflow-hidden rounded-2xl border border-outline-variant bg-white p-1.5 shadow-xl"
               >
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <span className="mt-1 text-[10px] font-bold uppercase tracking-tight text-slate-600">{item.label}</span>
-              </button>
-            );
-          })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (suppressClick.current) return;
+                    openChat();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-primary/5 hover:text-primary"
+                >
+                  <Bot className="size-4" />
+                  Kaify Bot
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (suppressClick.current) return;
+                    openFeedback();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-primary/5 hover:text-primary"
+                >
+                  <MessageCircle className="size-4" />
+                  Góp ý
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (suppressClick.current) return;
+              setShowSupportMenu((value) => !value);
+            }}
+            className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
+              <MessageCircle className="h-5 w-5" />
+            </div>
+            <span className="mt-1 text-[10px] font-bold uppercase tracking-tight text-slate-600">Hỗ trợ</span>
+          </button>
+
+          {isVisible && (
+            <button
+              type="button"
+              onClick={() => {
+                if (suppressClick.current) return;
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
+                <ArrowUp className="h-5 w-5" />
+              </div>
+              <span className="mt-1 text-[10px] font-bold uppercase tracking-tight text-slate-600">Lên đầu</span>
+            </button>
+          )}
         </div>
       </div>
 
