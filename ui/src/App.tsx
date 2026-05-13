@@ -9,7 +9,8 @@ import PublicLayout from './layout/PublicLayout';
 import LandingPage from './pages/public/LandingPage';
 import NewsPage from './pages/public/NewsPage';
 import AboutPage from './pages/public/AboutPage';
-import WelcomeModal from './components/WelcomeModal';
+import ProductTour, { markProductTourDismissed, shouldAutoOpenProductTour } from './components/ProductTour';
+import { getJobs, getStores } from './api/client';
 
 import Home from './pages/user/Home';
 import Shops from './pages/user/Shops';
@@ -87,7 +88,11 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const [showProductTour, setShowProductTour] = useState(false);
+  const [tourPage, setTourPage] = useState('home');
+  const [tourMode, setTourMode] = useState<'page' | 'menu'>('page');
+  const [accountActivity, setAccountActivity] = useState<'checking' | 'empty' | 'active'>('checking');
+  const [newRegistrationTourEnabled, setNewRegistrationTourEnabled] = useState(false);
   const isAdmin = currentUser?.role === 'admin';
   const defaultPage = isAdmin ? 'adminHome' : 'home';
   const dashboardSlugMatch = location.pathname.match(/^\/app\/([^/]+)/i);
@@ -110,6 +115,46 @@ export default function App() {
     }
   }, [activePage, dashboardPageFromPath]);
 
+  const startProductTour = (page = displayedPage, mode: 'page' | 'menu' = 'page') => {
+    setTourPage(page);
+    setTourMode(mode);
+    setShowProductTour(true);
+  };
+
+  useEffect(() => {
+    if (!currentUser?.id || isAdmin) {
+      setAccountActivity('active');
+      return;
+    }
+
+    let cancelled = false;
+    setAccountActivity('checking');
+    Promise.all([getStores(currentUser.id), getJobs(currentUser.id)])
+      .then(([storesResponse, jobsResponse]) => {
+        if (cancelled) return;
+        const hasStores = (storesResponse.stores?.length ?? 0) > 0;
+        const hasJobs = (jobsResponse.jobs?.length ?? 0) > 0;
+        setAccountActivity(hasStores || hasJobs ? 'active' : 'empty');
+      })
+      .catch(() => {
+        if (!cancelled) setAccountActivity('active');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id, isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin || showProductTour || !currentUser?.id) return;
+    if (!newRegistrationTourEnabled) return;
+    if (accountActivity !== 'empty') return;
+    if (!shouldAutoOpenProductTour(currentUser.id)) return;
+    setTourPage('home');
+    setTourMode('page');
+    setShowProductTour(true);
+  }, [accountActivity, currentUser?.id, isAdmin, newRegistrationTourEnabled, showProductTour]);
+
   const dashboardPath = (page: string) => `/app/${PAGE_ID_TO_SLUG[page] ?? PAGE_ID_TO_SLUG.home}`;
   const defaultDashboardPath = () => dashboardPath(defaultPage);
 
@@ -117,9 +162,19 @@ export default function App() {
     const nextPage = user.role === 'admin' ? 'adminHome' : 'home';
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
     localStorage.setItem(ACTIVE_PAGE_KEY, nextPage);
+    setNewRegistrationTourEnabled(false);
     setCurrentUser(user);
     setActivePage(nextPage);
-    setShowWelcomeModal(user.role !== 'admin');
+    navigate(dashboardPath(nextPage));
+  };
+
+  const handleRegistered = (user: AuthUser) => {
+    const nextPage = user.role === 'admin' ? 'adminHome' : 'home';
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+    localStorage.setItem(ACTIVE_PAGE_KEY, nextPage);
+    setNewRegistrationTourEnabled(user.role !== 'admin');
+    setCurrentUser(user);
+    setActivePage(nextPage);
     navigate(dashboardPath(nextPage));
   };
 
@@ -133,6 +188,9 @@ export default function App() {
     localStorage.removeItem(ACTIVE_PAGE_KEY);
     setCurrentUser(null);
     setActivePage('home');
+    setShowProductTour(false);
+    setAccountActivity('checking');
+    setNewRegistrationTourEnabled(false);
     navigate('/intro');
   };
 
@@ -140,10 +198,19 @@ export default function App() {
     if (!DASHBOARD_PAGE_IDS.has(page)) return;
     if (isAdmin && !ADMIN_PAGE_IDS.has(page)) return;
     if (!isAdmin && !USER_PAGE_IDS.has(page)) return;
+    const shouldStartPageTour =
+      newRegistrationTourEnabled && !isAdmin && accountActivity === 'empty' && page !== activePage && !showProductTour;
     setActivePage(page);
     const path = dashboardPath(page);
     const q = search?.replace(/^\?/, '').trim();
     navigate(q ? `${path}?${q}` : path);
+    if (shouldStartPageTour) {
+      window.setTimeout(() => {
+        setTourPage(page);
+        setTourMode('page');
+        setShowProductTour(true);
+      }, 240);
+    }
   };
 
   const renderDashboardContent = () => {
@@ -153,7 +220,7 @@ export default function App() {
           <Home
             onNavigate={handleDashboardNavigate}
             currentUser={currentUser}
-            onShowWelcome={() => setShowWelcomeModal(true)}
+            onStartProductTour={() => startProductTour('home')}
           />
         );
       case 'shops':
@@ -226,7 +293,7 @@ export default function App() {
       
       <Route
         path="/register"
-        element={<Register onRegistered={handleLogin} />}
+        element={<Register onRegistered={handleRegistered} />}
       />
 
       <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -255,14 +322,29 @@ export default function App() {
                 onNavigate={handleDashboardNavigate}
                 currentUser={currentUser}
                 onLogout={handleLogout}
+                onStartProductTour={(page) => startProductTour(page ?? displayedPage)}
+                showProductTourGuide={!isAdmin}
               >
                 {renderDashboardContent()}
               </DashboardLayout>
-              <WelcomeModal 
-                isOpen={showWelcomeModal}
-                onClose={() => setShowWelcomeModal(false)}
-                user={currentUser}
-                onNavigate={handleDashboardNavigate}
+              <ProductTour
+                isOpen={showProductTour}
+                activePage={displayedPage}
+                page={tourPage}
+                mode={tourMode}
+                onComplete={() => {
+                  if (tourMode === 'page' && tourPage === 'home') {
+                    window.setTimeout(() => {
+                      setTourPage('home');
+                      setTourMode('menu');
+                      setShowProductTour(true);
+                    }, 120);
+                  }
+                }}
+                onClose={() => {
+                  markProductTourDismissed(currentUser?.id);
+                  setShowProductTour(false);
+                }}
               />
             </>
           )
