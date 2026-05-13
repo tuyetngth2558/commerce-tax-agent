@@ -184,7 +184,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
       animate={{ opacity: 1 }}
       className="space-y-6 sm:space-y-8"
     >
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between" data-product-tour="reports-header">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Hồ sơ tháng - tổng hợp đối soát
@@ -228,7 +228,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         <p className="text-sm text-outline">Đang tải dữ liệu thuế…</p>
       )}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-product-tour="reports-kpis">
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
           <div className="mb-2 flex justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-outline">
@@ -293,7 +293,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
+          <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5" data-product-tour="reports-revenue-trend">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="font-display text-lg font-bold text-primary">
@@ -332,7 +332,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
           </div>
         </div>
 
-        <div className="space-y-4">
+          <div className="space-y-4" data-product-tour="reports-ai-summary">
           <div className="rounded-xl border border-outline-variant border-l-4 border-l-primary-container bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
             <div className="mb-3 flex items-center gap-2">
               <Sparkles className="size-5 text-primary-container" />
@@ -403,7 +403,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-outline-variant bg-white shadow-[0_4px_20px_rgba(26,22,77,0.08)]">
+      <section className="overflow-hidden rounded-xl border border-outline-variant bg-white shadow-[0_4px_20px_rgba(26,22,77,0.08)]" data-product-tour="reports-alerts">
         <div className="flex flex-col gap-2 border-b border-outline-variant px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <h2 className="font-display text-lg font-bold text-primary">
             Cảnh báo từ phiên
