@@ -6,6 +6,12 @@ import { Button } from '../../components/ui/Button';
 import { resetPassword } from '../../api/client';
 
 const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+const PASSWORD_REQUIREMENT_MESSAGE =
+  'M\u1eadt kh\u1ea9u ph\u1ea3i c\u00f3 8 k\u00ed t\u1ef1 tr\u1edf l\u00ean, g\u1ed3m:\n' +
+  '- K\u00ed t\u1ef1 in hoa\n' +
+  '- K\u00ed t\u1ef1 in th\u01b0\u1eddng\n' +
+  '- K\u00ed t\u1ef1 \u0111\u1eb7c bi\u1ec7t\n' +
+  '- S\u1ed1';
 const AUTH_BG_IMG = '/thue.jpg';
 
 export default function ResetPassword() {
@@ -79,6 +85,9 @@ export default function ResetPassword() {
                 name="password"
                 value={password}
                 minLength={8}
+                pattern={PASSWORD_PATTERN.source}
+                onInvalid={(event) => event.currentTarget.setCustomValidity(PASSWORD_REQUIREMENT_MESSAGE)}
+                onInput={(event) => event.currentTarget.setCustomValidity('')}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Chữ hoa, chữ thường, số, ký tự đặc biệt"
                 className="size-full rounded-xl bg-transparent py-2 pl-11 pr-12 text-sm text-on-surface outline-none placeholder:text-outline/60"
@@ -93,8 +102,11 @@ export default function ResetPassword() {
                 {showPassword ? <Eye size={18} /> : <EyeOff size={18} />}
               </button>
             </div>
-            <p className="ml-1 text-[11px] leading-relaxed text-outline">
+            <p className="hidden">
               Ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.
+            </p>
+            <p className="ml-1 whitespace-pre-line text-[11px] leading-relaxed text-outline">
+              {PASSWORD_REQUIREMENT_MESSAGE}
             </p>
           </div>
 
