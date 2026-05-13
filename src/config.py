@@ -5,7 +5,7 @@ load_dotenv()
 
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "claude-sonnet-4-20250514")
+DEFAULT_MODEL = os.getenv("DEFAULT_MODEL", "gpt-4o")
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
 
@@ -35,7 +35,7 @@ HYBRID_TOP_K: int = 20
 RERANK_TOP_K: int = 3
 
 # --- Generation (LLM) ---
-# API tương thích OpenAI (FPT Cloud / OpenAI / Azure …)
+# OpenAI API (hoặc bất kỳ endpoint tương thích OpenAI nào)
 LLM_API_KEY: str    = os.getenv("DEFAULT_API_KEY")
 LLM_BASE_URL: str   = os.getenv("DEFAULT_BASE_URL")
 LLM_MODEL: str      = os.getenv("DEFAULT_MODEL_ID")
