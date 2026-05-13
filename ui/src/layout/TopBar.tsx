@@ -113,6 +113,8 @@ interface TopBarProps {
   currentUser?: AuthUser | null;
   activeId?: string;
   onNavigate?: (id: string, search?: string) => void;
+  onStartProductTour?: (page?: string) => void;
+  showProductTourGuide?: boolean;
 }
 
 export default function TopBar({
@@ -122,6 +124,8 @@ export default function TopBar({
   currentUser,
   activeId = 'home',
   onNavigate,
+  onStartProductTour,
+  showProductTourGuide = false,
 }: TopBarProps) {
   const isAdmin = currentUser?.role === 'admin';
   const notificationStorageKey = `scaify.admin.notifications.read.${currentUser?.id ?? 'anonymous'}`;
@@ -206,6 +210,12 @@ export default function TopBar({
     };
   }, [currentUser?.id, isAdmin]);
 
+  useEffect(() => {
+    const openSupportInfo = () => setSupportInfoOpen(true);
+    window.addEventListener('scaify.supportInfo.open', openSupportInfo);
+    return () => window.removeEventListener('scaify.supportInfo.open', openSupportInfo);
+  }, []);
+
   const unreadCount = useMemo(
     () => notifications.filter((item) => !readNotificationIds.includes(item.id)).length,
     [notifications, readNotificationIds]
@@ -252,6 +262,20 @@ export default function TopBar({
 
   const supportInfoContent = (
     <>
+      {showProductTourGuide && onStartProductTour && (
+        <button
+          type="button"
+          data-product-tour="support-guide-button"
+          onClick={() => {
+            setSupportInfoOpen(false);
+            onStartProductTour(activeId);
+          }}
+          className="flex w-full items-center justify-between gap-3 rounded-xl bg-primary px-4 py-3 text-left font-display text-sm font-bold text-white shadow-sm shadow-primary/20 transition-colors hover:bg-primary-container"
+        >
+          <span>Hướng dẫn</span>
+          <ChevronRight size={16} aria-hidden />
+        </button>
+      )}
       <div className="rounded-2xl border border-primary/15 bg-gradient-to-b from-primary/5 to-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -356,6 +380,7 @@ export default function TopBar({
             title="Thông tin phụ trợ cho hồ sơ"
             aria-label="Mở thông tin phụ trợ cho hồ sơ"
             onClick={() => setSupportInfoOpen(true)}
+            data-product-tour="topbar-support"
           >
             <Info className="size-5" />
           </button>
@@ -368,6 +393,7 @@ export default function TopBar({
             }`}
             title="Thông báo"
             onClick={openNotifications}
+            data-product-tour="topbar-notifications"
           >
             <Bell className="size-5" />
             {((isAdmin && unreadCount > 0) || (!isAdmin && userUnreadCount > 0)) && (
@@ -460,6 +486,7 @@ export default function TopBar({
           className="hidden rounded-full p-2 text-outline transition-colors hover:bg-surface sm:block"
           title="Cài đặt"
           onClick={() => onNavigate?.('settings')}
+          data-product-tour="topbar-settings"
         >
           <Settings className="size-5" />
         </button>
