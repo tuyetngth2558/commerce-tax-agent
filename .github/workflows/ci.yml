@@ -14,7 +14,7 @@ concurrency:
 jobs:
   ui:
     name: UI (lint + build)
-    runs-on: [self-hosted, phoenix-runner]
+    runs-on: [ubuntu-latest, self-hosted, phoenix-runner]
     defaults:
       run:
         working-directory: ui
@@ -38,7 +38,7 @@ jobs:
 
   docker:
     name: Docker images
-    runs-on: [self-hosted, phoenix-runner]
+    runs-on: [ubuntu-latest, self-hosted, phoenix-runner]
     steps:
       - uses: actions/checkout@v4
 
