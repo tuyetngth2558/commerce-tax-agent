@@ -4,11 +4,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from ..db import get_database, serialize_mongo
+from ..services.mongo_rag_ingest import PUBLIC_NAMESPACE, MongoRagIngestor
 router = APIRouter()
 
 
@@ -115,6 +116,35 @@ def _auto_document_number(now: datetime, oid: ObjectId) -> str:
     return f"RAG-{now.strftime('%Y%m%d')}-{str(oid)[-6:].upper()}"
 
 
+def _sync_rag_document_index(document_id: str) -> None:
+    ingestor = MongoRagIngestor()
+    try:
+        ingestor.ingest_public_document(document_id, namespace=PUBLIC_NAMESPACE)
+    except Exception as exc:
+        if ObjectId.is_valid(document_id):
+            ingestor.db.rag_documents.update_one(
+                {"_id": ObjectId(document_id)},
+                {"$set": {
+                    "rag_index_status": "failed",
+                    "rag_index_error": str(exc)[:1000],
+                    "rag_indexed_at": datetime.now(timezone.utc),
+                    "rag_index_namespace": PUBLIC_NAMESPACE,
+                }},
+            )
+    finally:
+        ingestor.close()
+
+
+def _remove_rag_document_vectors(vector_ids: list[str], namespace: str | None = None) -> None:
+    if not vector_ids:
+        return
+    ingestor = MongoRagIngestor()
+    try:
+        ingestor.remove_public_document_vectors_by_ids(vector_ids, namespace=namespace or PUBLIC_NAMESPACE)
+    finally:
+        ingestor.close()
+
+
 def _feedback_response(doc: dict[str, Any], user: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "id": str(doc["_id"]),
@@ -161,7 +191,11 @@ async def list_rag_documents(
 
 
 @router.post("/admin/rag-documents", status_code=201)
-async def create_rag_document(payload: RagDocumentPayload, admin_user_id: str = Query(...)):
+async def create_rag_document(
+    payload: RagDocumentPayload,
+    background_tasks: BackgroundTasks,
+    admin_user_id: str = Query(...),
+):
     admin = await _require_admin(admin_user_id)
     db = get_database()
     now = datetime.now(timezone.utc)
@@ -182,10 +216,13 @@ async def create_rag_document(payload: RagDocumentPayload, admin_user_id: str = 
         "status": payload.status,
         "created_at": now,
         "updated_at": now,
+        "rag_index_status": "indexing" if payload.status == "active" else "not_indexed",
     }
     try:
         result = await db.rag_documents.insert_one(doc)
         doc["_id"] = result.inserted_id
+        if doc["status"] == "active":
+            background_tasks.add_task(_sync_rag_document_index, str(doc["_id"]))
         return {"document": _rag_document_response(doc)}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
@@ -195,6 +232,7 @@ async def create_rag_document(payload: RagDocumentPayload, admin_user_id: str = 
 async def update_rag_document(
     document_id: str,
     payload: RagDocumentPayload,
+    background_tasks: BackgroundTasks,
     admin_user_id: str = Query(...),
 ):
     await _require_admin(admin_user_id)
@@ -216,6 +254,7 @@ async def update_rag_document(
         "file_url": file_url,
         "status": payload.status,
         "updated_at": datetime.now(timezone.utc),
+        "rag_index_status": "indexing" if payload.status == "active" else "not_indexed",
     }
     try:
         result = await db.rag_documents.find_one_and_update(
@@ -225,6 +264,7 @@ async def update_rag_document(
         )
         if not result:
             raise HTTPException(status_code=404, detail="Khong tim thay tai lieu RAG.")
+        background_tasks.add_task(_sync_rag_document_index, str(result["_id"]))
         return {"document": _rag_document_response(result)}
     except HTTPException:
         raise
@@ -233,14 +273,28 @@ async def update_rag_document(
 
 
 @router.delete("/admin/rag-documents/{document_id}", status_code=204)
-async def delete_rag_document(document_id: str, admin_user_id: str = Query(...)):
+async def delete_rag_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    admin_user_id: str = Query(...),
+):
     await _require_admin(admin_user_id)
     db = get_database()
     oid = _object_id(document_id, "document_id")
     try:
+        existing = await db.rag_documents.find_one({"_id": oid}, {"rag_vector_ids": 1, "rag_index_namespace": 1})
+        if not existing:
+            raise HTTPException(status_code=404, detail="Khong tim thay tai lieu RAG.")
         result = await db.rag_documents.delete_one({"_id": oid})
         if result.deleted_count == 0:
             raise HTTPException(status_code=404, detail="Khong tim thay tai lieu RAG.")
+        vector_ids = [str(vector_id) for vector_id in existing.get("rag_vector_ids", []) if vector_id]
+        if vector_ids:
+            background_tasks.add_task(
+                _remove_rag_document_vectors,
+                vector_ids,
+                existing.get("rag_index_namespace") or PUBLIC_NAMESPACE,
+            )
         return None
     except HTTPException:
         raise

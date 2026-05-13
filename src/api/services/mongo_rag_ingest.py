@@ -235,37 +235,40 @@ class MongoRagIngestor:
             labels[str(store["_id"])] = str(label)
         return labels
 
+    def _prepare_public_document(self, doc: dict[str, Any]) -> PreparedDocument | None:
+        content = _string(doc.get("content"))
+        title = _string(doc.get("title")) or _string(doc.get("document_number")) or "Tai lieu RAG"
+        if not content:
+            return None
+        lines = [
+            f"Tieu de: {title}",
+            f"Loai tai lieu: {_string(doc.get('document_type')) or 'law'}",
+            f"So hieu: {_string(doc.get('document_number')) or '-'}",
+            f"Ngay ban hanh: {_date_label(doc.get('issued_date')) or '-'}",
+            f"Ngay hieu luc: {_date_label(doc.get('effective_date')) or '-'}",
+            "",
+            content,
+        ]
+        return PreparedDocument(
+            source_collection="rag_documents",
+            source_id=str(doc["_id"]),
+            title=title,
+            text=clean_text("\n".join(lines)),
+            metadata={
+                "scope": "public",
+                "doc_type": doc.get("document_type") or "law",
+                "document_number": doc.get("document_number"),
+                "status": doc.get("status") or "active",
+            },
+        )
+
     def public_documents(self, limit: int = 500) -> list[PreparedDocument]:
         docs: list[PreparedDocument] = []
-        cursor = self.db.rag_documents.find({"status": {"$ne": "deleted"}}).sort("updated_at", -1).limit(limit)
+        cursor = self.db.rag_documents.find({"status": "active"}).sort("updated_at", -1).limit(limit)
         for doc in cursor:
-            content = _string(doc.get("content"))
-            title = _string(doc.get("title")) or _string(doc.get("document_number")) or "Tai lieu RAG"
-            if not content:
-                continue
-            lines = [
-                f"Tieu de: {title}",
-                f"Loai tai lieu: {_string(doc.get('document_type')) or 'law'}",
-                f"So hieu: {_string(doc.get('document_number')) or '-'}",
-                f"Ngay ban hanh: {_date_label(doc.get('issued_date')) or '-'}",
-                f"Ngay hieu luc: {_date_label(doc.get('effective_date')) or '-'}",
-                "",
-                content,
-            ]
-            docs.append(
-                PreparedDocument(
-                    source_collection="rag_documents",
-                    source_id=str(doc["_id"]),
-                    title=title,
-                    text=clean_text("\n".join(lines)),
-                    metadata={
-                        "scope": "public",
-                        "doc_type": doc.get("document_type") or "law",
-                        "document_number": doc.get("document_number"),
-                        "status": doc.get("status") or "active",
-                    },
-                )
-            )
+            prepared = self._prepare_public_document(doc)
+            if prepared:
+                docs.append(prepared)
         return docs
 
     def private_documents(
@@ -415,11 +418,18 @@ class MongoRagIngestor:
             chunks.extend(chunk_document(doc))
         return chunks
 
-    def upsert_chunks(self, chunks: list[PreparedChunk], namespace: str, clear: bool = False) -> int:
-        if not chunks:
-            return 0
+    def _chunk_ids_by_source(self, chunks: list[PreparedChunk]) -> dict[tuple[str, str], list[str]]:
+        grouped: dict[tuple[str, str], list[str]] = {}
+        for chunk in chunks:
+            collection = _string(chunk.metadata.get("source_collection"))
+            source_id = _string(chunk.metadata.get("source_id"))
+            if not collection or not source_id:
+                continue
+            grouped.setdefault((collection, source_id), []).append(chunk.vector_id)
+        return grouped
+
+    def _get_pinecone_index(self):
         from pinecone import Pinecone  # type: ignore[import-untyped]
-        from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
 
         api_key = os.getenv("PINECONE_API_KEY", "").strip()
         if not api_key:
@@ -432,9 +442,26 @@ class MongoRagIngestor:
             if index_name not in existing:
                 raise RuntimeError(f"Pinecone index '{index_name}' not found. Existing: {existing}")
             self._pinecone_index = pc.Index(index_name)
+        return self._pinecone_index
+
+    def delete_vector_ids(self, vector_ids: list[str], namespace: str) -> int:
+        ids = [str(vector_id) for vector_id in vector_ids if vector_id]
+        if not ids:
+            return 0
+        index = self._get_pinecone_index()
+        for start in range(0, len(ids), UPSERT_BATCH):
+            index.delete(ids=ids[start:start + UPSERT_BATCH], namespace=namespace)
+        return len(ids)
+
+    def upsert_chunks(self, chunks: list[PreparedChunk], namespace: str, clear: bool = False) -> int:
+        if not chunks:
+            return 0
+        from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
+
+        index = self._get_pinecone_index()
 
         if clear:
-            self._pinecone_index.delete(delete_all=True, namespace=namespace)
+            index.delete(delete_all=True, namespace=namespace)
 
         if self._encoder is None:
             self._encoder = SentenceTransformer(_embedding_model())
@@ -455,15 +482,16 @@ class MongoRagIngestor:
             })
 
         for start in range(0, len(records), UPSERT_BATCH):
-            self._pinecone_index.upsert(vectors=records[start:start + UPSERT_BATCH], namespace=namespace)
+            index.upsert(vectors=records[start:start + UPSERT_BATCH], namespace=namespace)
         return len(records)
 
     def ingest_public(self, limit: int = 500, namespace: str = PUBLIC_NAMESPACE, dry_run: bool = False, clear: bool = False) -> dict[str, Any]:
         docs = self.public_documents(limit=limit)
         chunks = self.prepare_chunks(docs)
+        chunk_ids = self._chunk_ids_by_source(chunks)
         upserted = 0 if dry_run else self.upsert_chunks(chunks, namespace=namespace, clear=clear)
         if not dry_run:
-            self._mark_indexed(docs, namespace)
+            self._mark_indexed(docs, namespace, chunk_ids)
         return {"documents": len(docs), "chunks": len(chunks), "upserted": upserted, "namespace": namespace}
 
     def ingest_private(
@@ -477,24 +505,96 @@ class MongoRagIngestor:
     ) -> dict[str, Any]:
         docs = self.private_documents(user_id=user_id, store_id=store_id, limit=limit)
         chunks = self.prepare_chunks(docs)
+        chunk_ids = self._chunk_ids_by_source(chunks)
         upserted = 0 if dry_run else self.upsert_chunks(chunks, namespace=namespace, clear=clear)
         if not dry_run:
-            self._mark_indexed(docs, namespace)
+            self._mark_indexed(docs, namespace, chunk_ids)
         return {"documents": len(docs), "chunks": len(chunks), "upserted": upserted, "namespace": namespace}
 
-    def _mark_indexed(self, docs: list[PreparedDocument], namespace: str) -> None:
+    def ingest_public_document(self, document_id: str, namespace: str = PUBLIC_NAMESPACE) -> dict[str, Any]:
+        if not ObjectId.is_valid(document_id):
+            raise ValueError("document_id is invalid")
+        doc = self.db.rag_documents.find_one({"_id": ObjectId(document_id)})
+        if not doc:
+            return {"documents": 0, "chunks": 0, "upserted": 0, "deleted": 0, "namespace": namespace}
+        if doc.get("status") != "active":
+            deleted = self.remove_public_document_vectors(document_id, namespace=namespace)
+            return {"documents": 0, "chunks": 0, "upserted": 0, "deleted": deleted, "namespace": namespace}
+
+        prepared = self._prepare_public_document(doc)
+        if not prepared:
+            deleted = self.remove_public_document_vectors(document_id, namespace=namespace)
+            self.db.rag_documents.update_one(
+                {"_id": ObjectId(document_id)},
+                {"$set": {
+                    "rag_index_status": "failed",
+                    "rag_index_error": "Missing content",
+                    "rag_indexed_at": datetime.now(timezone.utc),
+                }},
+            )
+            return {"documents": 1, "chunks": 0, "upserted": 0, "deleted": deleted, "namespace": namespace}
+
+        indexed_namespace = _string(doc.get("rag_index_namespace")) or namespace
+        old_ids = [str(vector_id) for vector_id in doc.get("rag_vector_ids", []) if vector_id]
+        deleted = self.delete_vector_ids(old_ids, indexed_namespace)
+        chunks = self.prepare_chunks([prepared])
+        chunk_ids = self._chunk_ids_by_source(chunks)
+        upserted = self.upsert_chunks(chunks, namespace=namespace)
+        self._mark_indexed([prepared], namespace, chunk_ids)
+        return {"documents": 1, "chunks": len(chunks), "upserted": upserted, "deleted": deleted, "namespace": namespace}
+
+    def remove_public_document_vectors(self, document_id: str, namespace: str = PUBLIC_NAMESPACE) -> int:
+        if not ObjectId.is_valid(document_id):
+            return 0
+        doc = self.db.rag_documents.find_one(
+            {"_id": ObjectId(document_id)},
+            {"rag_vector_ids": 1, "rag_index_namespace": 1},
+        )
+        if not doc:
+            return 0
+        indexed_namespace = _string(doc.get("rag_index_namespace")) or namespace
+        vector_ids = [str(vector_id) for vector_id in doc.get("rag_vector_ids", []) if vector_id]
+        deleted = self.delete_vector_ids(vector_ids, indexed_namespace)
+        self.db.rag_documents.update_one(
+            {"_id": ObjectId(document_id)},
+            {
+                "$set": {
+                    "rag_index_status": "not_indexed",
+                    "rag_indexed_at": datetime.now(timezone.utc),
+                    "rag_index_namespace": indexed_namespace,
+                    "rag_index_version": INDEX_VERSION,
+                },
+                "$unset": {"rag_vector_ids": "", "rag_index_error": ""},
+            },
+        )
+        return deleted
+
+    def remove_public_document_vectors_by_ids(self, vector_ids: list[str], namespace: str = PUBLIC_NAMESPACE) -> int:
+        return self.delete_vector_ids(vector_ids, namespace)
+
+    def _mark_indexed(
+        self,
+        docs: list[PreparedDocument],
+        namespace: str,
+        chunk_ids: dict[tuple[str, str], list[str]] | None = None,
+    ) -> None:
         now = datetime.now(timezone.utc)
         for doc in docs:
             if not ObjectId.is_valid(doc.source_id):
                 continue
+            ids = chunk_ids.get((doc.source_collection, doc.source_id), []) if chunk_ids else []
             self.db[doc.source_collection].update_one(
                 {"_id": ObjectId(doc.source_id)},
-                {"$set": {
-                    "rag_indexed_at": now,
-                    "rag_index_status": "indexed",
-                    "rag_index_namespace": namespace,
-                    "rag_index_version": INDEX_VERSION,
-                }},
+                {
+                    "$set": {
+                        "rag_indexed_at": now,
+                        "rag_index_status": "indexed",
+                        "rag_index_namespace": namespace,
+                        "rag_index_version": INDEX_VERSION,
+                        "rag_vector_ids": ids,
+                    },
+                    "$unset": {"rag_index_error": ""},
+                },
             )
 
     def private_search(
