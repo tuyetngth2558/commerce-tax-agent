@@ -8,6 +8,10 @@ import {
   Music,
   Diamond,
   Store,
+  Globe,
+  Instagram,
+  MapPin,
+  MessageCircle,
   CheckCircle2,
   X,
 } from 'lucide-react';
@@ -22,11 +26,16 @@ import {
   TableHeaderCell,
   TableRow,
 } from '../../components/ui/Table';
-import { createStore, getStores } from '../../api/client';
-import type { AuthUser, CreateStorePayload, StoreSummary } from '../../api/types';
+import { createStore, getPlatforms, getStores } from '../../api/client';
+import type { AuthUser, CreateStorePayload, PlatformSummary, StoreSummary } from '../../api/types';
 
 function platformMeta(code?: string | null) {
   const c = String(code ?? '').toLowerCase();
+  if (c.includes('website')) return { icon: Globe, color: 'text-blue-700 bg-blue-100' };
+  if (c.includes('facebook')) return { icon: Store, color: 'text-blue-600 bg-blue-100' };
+  if (c.includes('zalo')) return { icon: MessageCircle, color: 'text-sky-600 bg-sky-100' };
+  if (c.includes('instagram')) return { icon: Instagram, color: 'text-pink-600 bg-pink-100' };
+  if (c.includes('offline')) return { icon: MapPin, color: 'text-emerald-700 bg-emerald-100' };
   if (c.includes('shopee')) return { icon: ShoppingBag, color: 'text-orange-600 bg-orange-100' };
   if (c.includes('tiktok')) return { icon: Music, color: 'text-white bg-black' };
   if (c.includes('lazada')) return { icon: Diamond, color: 'text-blue-600 bg-blue-100' };
@@ -40,8 +49,8 @@ type ShopsProps = {
 
 const emptyForm: CreateStorePayload = {
   user_id: null,
-  platform_code: 'shopee',
-  platform_name: 'Shopee',
+  platform_code: 'website',
+  platform_name: 'Website',
   store_name: '',
   store_code: '',
   tax_code: '',
@@ -51,6 +60,8 @@ const emptyForm: CreateStorePayload = {
 export default function Shops({ currentUser, onNavigate }: ShopsProps) {
   const [searchParams] = useSearchParams();
   const [shops, setShops] = useState<StoreSummary[]>([]);
+  const [platforms, setPlatforms] = useState<PlatformSummary[]>([]);
+  const [platformsLoading, setPlatformsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -91,6 +102,36 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
   useEffect(() => {
     return loadStores();
   }, [currentUser?.id]);
+
+  useEffect(() => {
+    let alive = true;
+    void getPlatforms()
+      .then((data) => {
+        if (!alive) return;
+        setPlatforms(data.platforms);
+        const first = data.platforms[0];
+        if (first) {
+          setForm((current) => {
+            const currentExists = data.platforms.some((platform) => platform.code === current.platform_code);
+            if (currentExists) return current;
+            return {
+              ...current,
+              platform_code: first.code,
+              platform_name: first.name,
+            };
+          });
+        }
+      })
+      .catch((err: Error) => {
+        if (alive) setError(err.message);
+      })
+      .finally(() => {
+        if (alive) setPlatformsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -161,6 +202,10 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
   const submitStore = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
+    if (platformsLoading || platforms.length === 0) {
+      setFormError('Chưa tải được danh sách nền tảng.');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -169,7 +214,10 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
       };
       const response = await createStore(payload);
       setShops((current) => [response.store, ...current]);
-      setForm(emptyForm);
+      const nextPlatform = platforms.find((platform) => platform.code === 'website') ?? platforms[0];
+      setForm(nextPlatform
+        ? { ...emptyForm, platform_code: nextPlatform.code, platform_name: nextPlatform.name }
+        : emptyForm);
       setShowCreate(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Không thể thêm shop.');
@@ -257,23 +305,28 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
                   <select
                     value={form.platform_code}
                     onChange={(e) => {
-                      const selected = e.target.selectedOptions[0];
+                      const selected = platforms.find((platform) => platform.code === e.target.value);
                       updateForm('platform_code', e.target.value);
-                      updateForm('platform_name', selected.label);
+                      updateForm('platform_name', selected?.name ?? '');
                     }}
+                    disabled={platformsLoading || platforms.length === 0}
                     className="min-h-11 w-full rounded-xl border border-outline-variant bg-white px-4 text-sm outline-none focus:border-primary focus:ring-4 focus:ring-primary/5"
                   >
-                    <option value="shopee">Shopee</option>
-                    <option value="tiktok">TikTok Shop</option>
-                    <option value="lazada">Lazada</option>
-                    <option value="other">Khác</option>
+                    {platformsLoading && <option value={form.platform_code}>Đang tải...</option>}
+                    {!platformsLoading && platforms.length === 0 && <option value="">Chưa có nền tảng</option>}
+                    {!platformsLoading && platforms.map((platform) => (
+                      <option key={platform.id} value={platform.code}>
+                        {platform.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <Input
                   label="Tên nền tảng"
                   name="platform_name"
                   value={form.platform_name}
-                  onChange={(e) => updateForm('platform_name', e.target.value)}
+                  readOnly
+                  className="bg-surface/40"
                   required
                 />
               </div>
@@ -288,7 +341,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
                 <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
                   Hủy
                 </Button>
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={saving || platformsLoading || platforms.length === 0}>
                   {saving ? 'Đang lưu...' : 'Lưu shop'}
                 </Button>
               </div>

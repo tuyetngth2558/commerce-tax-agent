@@ -29,6 +29,7 @@ import type {
   MongoRagIngestPayload,
   MongoRagIngestResponse,
   MongoRagStatusResponse,
+  PlatformsResponse,
   PrivateRagSearchPayload,
   PrivateRagSearchResponse,
   RegisterPayload,
@@ -111,6 +112,10 @@ export async function getJobs(userId?: string | null): Promise<JobsListResponse>
 export async function getStores(userId?: string | null): Promise<StoresResponse> {
   const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
   return apiFetch(`/api/stores${query}`);
+}
+
+export async function getPlatforms(): Promise<PlatformsResponse> {
+  return apiFetch('/api/platforms');
 }
 
 export async function createStore(body: CreateStorePayload): Promise<StoreResponse> {

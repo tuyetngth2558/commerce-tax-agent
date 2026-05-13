@@ -16,6 +16,10 @@ class StoresResponse(BaseModel):
     stores: list[dict[str, Any]]
 
 
+class PlatformsResponse(BaseModel):
+    platforms: list[dict[str, Any]]
+
+
 class CreateStoreRequest(BaseModel):
     user_id: str | None = None
     platform_code: str = Field(min_length=1, max_length=40)
@@ -68,6 +72,15 @@ def _object_id(value: str | None, field_name: str) -> ObjectId | None:
     if not ObjectId.is_valid(value):
         raise HTTPException(status_code=400, detail=f"{field_name} không hợp lệ.")
     return ObjectId(value)
+
+
+def _platform_response(platform: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": str(platform["_id"]),
+        "code": platform.get("code"),
+        "name": platform.get("name") or platform.get("code"),
+        "is_active": bool(platform.get("is_active", True)),
+    }
 
 
 async def _store_response(store: dict[str, Any]) -> dict[str, Any]:
@@ -199,33 +212,42 @@ async def list_stores(
     return {"stores": stores}
 
 
+@router.get("/platforms", response_model=PlatformsResponse)
+async def list_platforms():
+    db = get_database()
+    try:
+        docs = await db.platforms.find({"is_active": {"$ne": False}}).to_list(length=200)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {exc}") from exc
+
+    preferred_order = {
+        "website": 0,
+        "facebook": 1,
+        "zalo": 2,
+        "instagram": 3,
+        "offline": 4,
+        "other": 5,
+    }
+    docs.sort(key=lambda platform: (
+        preferred_order.get(str(platform.get("code", "")).lower(), 999),
+        str(platform.get("name") or platform.get("code") or "").lower(),
+    ))
+
+    return {"platforms": [_platform_response(platform) for platform in docs]}
+
+
 @router.post("/stores", response_model=StoreResponse, status_code=201)
 async def create_store(payload: CreateStoreRequest):
     db = get_database()
     now = datetime.now(timezone.utc)
     platform_code = payload.platform_code.strip().lower()
-    platform_name = payload.platform_name.strip()
 
     try:
         if not payload.user_id:
             raise HTTPException(status_code=400, detail="user_id khong hop le.")
-        platform = await db.platforms.find_one({"code": platform_code})
+        platform = await db.platforms.find_one({"code": platform_code, "is_active": {"$ne": False}})
         if not platform:
-            result = await db.platforms.insert_one(
-                {
-                    "code": platform_code,
-                    "name": platform_name,
-                    "is_active": True,
-                    "created_at": now,
-                    "updated_at": now,
-                }
-            )
-            platform = {
-                "_id": result.inserted_id,
-                "code": platform_code,
-                "name": platform_name,
-                "is_active": True,
-            }
+            raise HTTPException(status_code=400, detail="Nen tang khong hop le.")
 
         owner_id = _object_id(payload.user_id, "user_id")
         duplicate = await db.stores.find_one({
@@ -239,8 +261,8 @@ async def create_store(payload: CreateStoreRequest):
             "user_id": owner_id,
             "platform_id": platform["_id"],
             "platform": {
-                "code": platform_code,
-                "name": platform.get("name") or platform_name,
+                "code": platform.get("code") or platform_code,
+                "name": platform.get("name") or platform.get("code") or platform_code,
             },
             "store_name": payload.store_name.strip(),
             "store_code": payload.store_code.strip(),
