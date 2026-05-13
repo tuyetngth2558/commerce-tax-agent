@@ -280,7 +280,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       animate={{ opacity: 1 }}
       className="space-y-6"
     >
-      <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
+      <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end" data-product-tour="compliance-header">
         <div>
           <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Mức sẵn sàng hồ sơ
@@ -356,7 +356,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
       </div>
 
       <div className="grid grid-cols-12 gap-5">
-        <div className="relative col-span-12 flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-5 lg:col-span-7 lg:min-h-[380px] lg:p-6">
+        <div className="relative col-span-12 flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-primary/20 bg-primary/5 p-5 lg:col-span-7 lg:min-h-[380px] lg:p-6" data-product-tour="compliance-score">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,#4136C3_0%,transparent_50%)] opacity-10" />
 
           <div className="relative z-10 text-center">
@@ -418,7 +418,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
           </div>
         </div>
 
-        <div className="col-span-12 flex flex-col rounded-2xl border border-outline-variant bg-white p-5 shadow-sm lg:col-span-5 lg:p-6">
+        <div className="col-span-12 flex flex-col rounded-2xl border border-outline-variant bg-white p-5 shadow-sm lg:col-span-5 lg:p-6" data-product-tour="compliance-details">
           <div className="mb-6 flex items-center justify-between gap-3">
             <h3 className="font-display text-lg font-bold text-on-surface">Chi tiết</h3>
             <span className="rounded-lg border border-primary/10 bg-primary/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-primary">
