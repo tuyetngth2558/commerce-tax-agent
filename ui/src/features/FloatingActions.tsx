@@ -67,6 +67,16 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     showChatRef.current = showChat;
   }, [showChat]);
 
+  useEffect(() => {
+    const openSupportMenu = () => {
+      setShowChat(false);
+      setShowFeedbackModal(false);
+      setShowSupportMenu(true);
+    };
+    window.addEventListener('scaify.floatingSupport.openMenu', openSupportMenu);
+    return () => window.removeEventListener('scaify.floatingSupport.openMenu', openSupportMenu);
+  }, []);
+
   const canSend = input.trim().length > 0 && !isLoading;
 
   const openChat = () => {
@@ -246,6 +256,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                 initial={{ opacity: 0, y: 8, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                data-product-tour="floating-support-menu"
                 className="absolute bottom-full right-0 mb-2 w-44 overflow-hidden rounded-2xl border border-outline-variant bg-white p-1.5 shadow-xl"
               >
                 <button
@@ -280,6 +291,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
               if (suppressClick.current) return;
               setShowSupportMenu((value) => !value);
             }}
+            data-product-tour="floating-support"
             className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
