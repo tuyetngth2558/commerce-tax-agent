@@ -112,8 +112,6 @@ def stream_rich(
     gen: AnswerGenerator = Depends(get_generator),
 ) -> StreamingResponse:
     def _rich_generator():
-        from langchain_core.messages import HumanMessage, SystemMessage  # type: ignore[import-untyped]
-
         original_top_k = gen.rerank_top_k
         gen.rerank_top_k = req.rerank_top_k
 
@@ -132,24 +130,33 @@ def stream_rich(
 
             context_block = _format_context_block(contexts)
             user_message = _build_user_message(req.query, context_block)
-            messages = [
-                SystemMessage(content=gen._system_prompt),
-                HumanMessage(content=user_message),
-            ]
 
             # 3) Stream token realtime
             answer_parts: list[str] = []
             tokens_used = 0
-            for chunk in gen._llm.stream(messages):
-                token = str(getattr(chunk, "content", "") or "")
+            stream_response = gen._llm.chat.completions.create(
+                model=gen.model,
+                messages=[
+                    {"role": "system", "content": gen._system_prompt},
+                    {"role": "user",   "content": user_message},
+                ],
+                temperature=gen.temperature,
+                max_tokens=gen.max_tokens,
+                top_p=gen.top_p,
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+            for chunk in stream_response:
+                if not chunk.choices:
+                    # chunk cuối chứa usage (stream_options)
+                    if chunk.usage:
+                        tokens_used = chunk.usage.total_tokens or 0
+                    continue
+                delta = chunk.choices[0].delta
+                token = delta.content or ""
                 if token:
                     answer_parts.append(token)
                     yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
-
-                # Một số provider có usage metadata ở chunk cuối
-                usage = getattr(chunk, "usage_metadata", None)
-                if usage and isinstance(usage, dict):
-                    tokens_used = int(usage.get("total_tokens", tokens_used) or tokens_used)
 
             # 4) Finalize (giống ask)
             raw_answer = "".join(answer_parts).strip()
