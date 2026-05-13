@@ -17,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Logo from '../components/Logo';
 import type { AuthUser } from '../api/types';
 
@@ -73,6 +73,35 @@ export const ADMIN_NAV_ITEMS = [
   { id: 'adminStats', label: 'Thống kê người dùng', icon: BarChart3 },
 ];
 
+const NAV_LABELS: Record<string, string> = {
+  home: 'Trang chủ',
+  shops: 'Cửa hàng',
+  documents: 'Hồ sơ / Chứng từ',
+  upload: 'Tải lên',
+  reports: 'Báo cáo tháng',
+  yearend: 'Hồ sơ cuối năm',
+  compliance: 'Điểm tuân thủ',
+  audit: 'Nhật ký kiểm toán',
+  history: 'Lịch sử phiên',
+  adminHome: 'Admin Dashboard',
+  adminUsers: 'Quản lý người dùng',
+  adminRag: 'Nội dung Chatbot',
+  adminFeedback: 'Quản lý Feedback',
+  adminStats: 'Thống kê người dùng',
+};
+
+function navLabel(item: NavItem) {
+  return NAV_LABELS[item.id] ?? item.label;
+}
+
+function sectionLabel(section: Extract<NavSection, { children: NavItem[] }>) {
+  const childIds = section.children.map((child) => child.id).join(',');
+  if (childIds === 'shops,documents,upload') return 'Quản lý cửa hàng';
+  if (childIds === 'reports,yearend') return 'Báo cáo';
+  if (childIds === 'audit,history') return 'Lịch sử';
+  return section.label;
+}
+
 interface SidebarProps {
   activeId: string;
   onNavigate: (id: string, search?: string) => void;
@@ -95,9 +124,25 @@ export default function Sidebar({
   const homeId = isAdmin ? 'adminHome' : 'home';
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [collapsedFlyout, setCollapsedFlyout] = useState<{ label: string; top: number } | null>(null);
+
+  useEffect(() => {
+    const openAllSections = () => {
+      const nextOpenSections = navItems.reduce<Record<string, boolean>>((acc, item) => {
+        if ('children' in item) acc[item.label] = true;
+        return acc;
+      }, {});
+      setOpenSections(nextOpenSections);
+      setCollapsedFlyout(null);
+    };
+
+    window.addEventListener('scaify.productTour.openSidebar', openAllSections);
+    return () => window.removeEventListener('scaify.productTour.openSidebar', openAllSections);
+  }, [navItems]);
+
   const navButton = (item: NavItem, nested = false, showIcon = true) => {
     const Icon = item.icon;
     const isActive = activeId === item.id;
+    const label = navLabel(item);
     return (
       <button
         key={item.id}
@@ -106,7 +151,8 @@ export default function Sidebar({
           setCollapsedFlyout(null);
           onNavigate(item.id);
         }}
-        title={collapsed ? item.label : undefined}
+        title={collapsed ? label : undefined}
+        data-product-tour={`sidebar-${item.id}`}
         className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
           collapsed ? 'justify-center px-0' : nested ? 'px-3 pl-11' : 'px-3'
         } ${
@@ -116,13 +162,14 @@ export default function Sidebar({
         }`}
       >
         {showIcon && <Icon size={18} className={isActive ? 'text-primary' : 'text-outline'} />}
-        <span className={collapsed ? 'hidden' : ''}>{item.label}</span>
+        <span className={collapsed ? 'hidden' : ''}>{label}</span>
       </button>
     );
   };
 
   const navChildButton = (item: NavItem) => {
     const isActive = activeId === item.id;
+    const label = navLabel(item);
     return (
       <button
         key={item.id}
@@ -131,13 +178,14 @@ export default function Sidebar({
           setCollapsedFlyout(null);
           onNavigate(item.id);
         }}
+        data-product-tour={`sidebar-${item.id}`}
         className={`block w-full rounded-lg px-3 py-2 text-left font-display text-[13px] transition-colors ${
           isActive
             ? 'bg-primary/10 font-bold text-primary'
             : 'text-outline hover:bg-primary/5 hover:text-primary'
         }`}
       >
-        {item.label}
+        {label}
       </button>
     );
   };
@@ -171,6 +219,7 @@ export default function Sidebar({
           {navItems.map((item) => {
             if ('children' in item) {
               const Icon = item.icon;
+              const label = sectionLabel(item);
               const sectionActive = item.children.some((child) => child.id === activeId);
               const isOpen = openSections[item.label] ?? sectionActive;
               return (
@@ -187,7 +236,8 @@ export default function Sidebar({
                       }
                       setOpenSections((current) => ({ ...current, [item.label]: !isOpen }));
                     }}
-                    title={collapsed ? item.label : undefined}
+                    title={collapsed ? label : undefined}
+                    data-product-tour={item.children.some((child) => child.id === 'shops') ? 'sidebar-shops' : undefined}
                     className={`flex w-full items-center gap-3 rounded-lg py-2.5 text-left font-display text-[13px] tracking-wide transition-all ${
                       collapsed ? 'justify-center px-0' : 'px-3'
                     } ${
@@ -197,7 +247,7 @@ export default function Sidebar({
                     }`}
                   >
                     <Icon size={18} className={sectionActive ? 'text-primary' : 'text-outline'} />
-                    <span className={collapsed ? 'hidden' : ''}>{item.label}</span>
+                    <span className={collapsed ? 'hidden' : ''}>{label}</span>
                     {!collapsed && (
                       <ChevronDown
                         size={15}
@@ -224,13 +274,14 @@ export default function Sidebar({
         const section = navItems.find((item) => 'children' in item && item.label === collapsedFlyout.label);
         if (!section) return null;
         if (!('children' in section)) return null;
+        const label = sectionLabel(section);
         return (
           <div
             className="fixed left-20 z-[90] ml-3 w-56 rounded-2xl border border-outline-variant bg-white p-2 shadow-xl shadow-primary/10"
             style={{ top: Math.min(collapsedFlyout.top, window.innerHeight - 220) }}
           >
             <p className="px-3 pb-2 pt-1 font-display text-[11px] font-black uppercase tracking-[0.14em] text-outline">
-              {section.label}
+              {label}
             </p>
             <div className="space-y-1">
               {section.children.map((child) => navChildButton(child))}
