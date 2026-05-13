@@ -100,7 +100,7 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8">
-      <header className="mb-8 flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end">
+      <header className="mb-8 flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-end" data-product-tour="audit-header">
         <div className="space-y-4">
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Nhật ký thay đổi dữ liệu
@@ -205,7 +205,7 @@ export default function AuditLog({ currentUser }: AuditLogProps) {
         </div>
       </header>
 
-      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm" data-product-tour="audit-table">
         {error && (
           <div className="m-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {error}
