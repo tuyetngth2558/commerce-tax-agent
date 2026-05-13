@@ -351,7 +351,7 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
       animate={{ opacity: 1 }}
       className="space-y-6 sm:space-y-8"
     >
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between" data-product-tour="history-header">
         <div>
             <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
               Lịch sử phiên xử lý
@@ -384,7 +384,7 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl">
+      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl" data-product-tour="history-table">
         {loadingAny && sessionRows.length === 0 ? (
           <p className="p-8 text-center text-outline">Đang tải...</p>
         ) : sessionRows.length === 0 ? (
@@ -502,7 +502,7 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
         </div>
       </div>
 
-      <div className="relative flex flex-col gap-4 overflow-hidden rounded-xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 sm:flex-row sm:items-start sm:p-5">
+      <div className="relative flex flex-col gap-4 overflow-hidden rounded-xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 sm:flex-row sm:items-start sm:p-5" data-product-tour="history-hint">
         <div className="pointer-events-none absolute right-0 top-0 p-5 opacity-5 transition-all duration-700 group-hover:scale-110">
           <Brain size={82} className="text-primary" />
         </div>
