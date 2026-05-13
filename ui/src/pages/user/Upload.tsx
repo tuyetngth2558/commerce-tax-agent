@@ -563,7 +563,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
       animate={{ opacity: 1, scale: 1 }}
       className="space-y-8"
     >
-      <div className="mb-6 sm:mb-8">
+      <div className="mb-6 sm:mb-8" data-product-tour="upload-header">
         <h2 className="mb-2 font-display text-2xl font-bold sm:text-3xl">
           Bộ dữ liệu kỳ
         </h2>
@@ -604,7 +604,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
         </div>
       )}
 
-      <div className="rounded-2xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6">
+      <div className="rounded-2xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6" data-product-tour="upload-classification">
         <h3 className="font-display text-base font-bold text-on-surface">Phân loại chứng từ</h3>
         <p className="mt-1 text-sm text-outline">
           
@@ -744,6 +744,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
           ) : (
             <>
               <div
+                data-product-tour="upload-dropzone"
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e: KeyboardEvent) => e.key === 'Enter' && pickCsv()}
@@ -813,7 +814,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
               </div>
 
               {(stagedCsvs.length > 0 || stagedInvoices.length > 0) && (
-                <div className="rounded-3xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6">
+                <div className="rounded-3xl border border-outline-variant bg-white p-5 shadow-sm sm:p-6" data-product-tour="upload-selected-files">
                   <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h3 className="font-display text-lg font-bold text-on-surface">File đã chọn</h3>
@@ -905,7 +906,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
             </>
           )}
 
-          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5" data-product-tour="upload-sales-summary">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Dữ liệu bán hàng</p>
             <p className="mt-1 text-xs text-outline">
               CSV hoặc Excel tự ghi chép — gồm doanh thu, ngày giao dịch, nguồn.
@@ -942,7 +943,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
             )}
           </div>
 
-          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5" data-product-tour="upload-evidence-summary">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">Chứng từ giao dịch</p>
             <p className="mt-1 text-xs text-outline">
               Hóa đơn bán hàng, phiếu thu, ảnh chụp giao dịch — dùng để xác nhận doanh thu.
@@ -1006,6 +1007,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
           </div>
 
           {panelJobId && (
+            <div data-product-tour="upload-review-panel">
             <UploadReviewPanel
               jobId={panelJobId}
               busy={busy}
@@ -1017,8 +1019,9 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
                 setPanelTax(tax);
               }}
             />
+            </div>
           )}
-          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5" data-product-tour="upload-history-link">
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-outline">
               Lịch sử phiên
             </p>
@@ -1041,7 +1044,7 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
         </div>
 
         <div className="space-y-5 lg:col-span-4">
-          <div className="space-y-2.5 rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5">
+          <div className="space-y-2.5 rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-5" data-product-tour="upload-file-requirements">
             <h4 className="font-display text-[10px] font-black uppercase tracking-[0.2em] text-outline">
               Yêu cầu file
             </h4>
