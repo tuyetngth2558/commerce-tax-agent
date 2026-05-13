@@ -43,8 +43,8 @@ import { useJobs } from '../../hooks/useJobs';
 type HomeProps = {
   onNavigate?: (id: string, search?: string) => void;
   currentUser?: AuthUser | null;
-  /** Mở lại modal hướng dẫn (đăng ký / chào mừng) */
-  onShowWelcome?: () => void;
+  /** Mở product tour từ card chào mừng. */
+  onStartProductTour?: () => void;
 };
 
 function EmptyChart({ message }: { message: string }) {
@@ -104,7 +104,7 @@ function shopHasNoFiles(s: StoreSummary): boolean {
   return !hasEst && !hasRep;
 }
 
-export default function Home({ onNavigate, currentUser, onShowWelcome }: HomeProps) {
+export default function Home({ onNavigate, currentUser, onStartProductTour }: HomeProps) {
   const go = useCallback((id: string, search?: string) => onNavigate?.(id, search), [onNavigate]);
 
   const { jobs: sessionJobs, loading: sessionJobsLoading } = useJobs(12_000, currentUser?.id ?? null);
@@ -362,7 +362,10 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
     >
       <div className="min-w-0 flex-1 space-y-8">
         {currentUser && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-white to-sky-50/40 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div
+            className="flex flex-col gap-3 rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.07] via-white to-sky-50/40 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            data-product-tour="home-welcome"
+          >
             <div className="flex min-w-0 items-start gap-3">
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
                 <Sparkles className="size-5" />
@@ -380,8 +383,15 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
-              {onShowWelcome && (
-                <Button type="button" variant="primary" size="sm" className="gap-2" onClick={() => onShowWelcome()}>
+              {onStartProductTour && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="gap-2"
+                  onClick={() => onStartProductTour()}
+                  data-product-tour="home-guide-button"
+                >
                   Hướng dẫn các bước
                 </Button>
               )}
@@ -407,7 +417,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
         )}
 
         {/* Hero — tránh flex-row ép khối mô tả còn vài px (chữ xuống dòng từng từ) */}
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between xl:gap-8">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between xl:gap-8" data-product-tour="home-hero">
           <div className="w-full min-w-0 xl:min-w-[min(100%,22rem)] xl:flex-1 xl:max-w-2xl">
             <p className="text-[11px] font-black uppercase tracking-[0.22em] text-outline">
               {isMultiShop ? 'Đa cửa hàng' : 'Một cửa hàng'}
@@ -434,6 +444,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
               onClick={() => setQuickActionsOpen((open) => !open)}
               aria-expanded={quickActionsOpen}
               aria-haspopup="menu"
+              data-product-tour="home-quick-actions"
             >
               <ClipboardCheck size={16} />
               Thao tác nhanh
@@ -480,7 +491,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
         </div>
 
         {/* KPI — 3 ô */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" data-product-tour="home-kpis">
           {isMultiShop ? (
             <>
               <KpiTile
@@ -546,7 +557,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
         {isSingleShopLayout && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
             <section className="lg:col-span-8">
-              <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
+              <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm" data-product-tour="home-checklist">
                 <div className="flex flex-col gap-3 border-b border-outline-variant/60 bg-surface/50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                   <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
                     <ClipboardCheck className="size-5 text-primary" />
@@ -609,7 +620,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
               </div>
             </section>
 
-            <aside className="lg:col-span-4">
+            <aside className="lg:col-span-4" data-product-tour="home-recent-document">
               <div className="rounded-2xl border border-outline-variant bg-white p-5 shadow-sm">
                 <h3 className="font-display text-base font-bold text-on-surface">Chứng từ gần nhất</h3>
                 {!recentDoc || !recentDocTitle ? (
@@ -657,7 +668,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
         {/* ── Đa shop: shop rủi ro nhất + tổng hợp theo kỳ ── */}
         {isMultiShop && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
-            <section className="lg:col-span-5">
+            <section className="lg:col-span-5" data-product-tour="home-risk-shop">
               <div className="rounded-2xl border-2 border-red-100 bg-gradient-to-b from-red-50/50 to-white p-5 shadow-sm sm:p-6">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-red-700">Shop rủi ro nhất</p>
                 {riskiestShop ? (
@@ -710,7 +721,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
                 )}
               </div>
             </section>
-            <section className="lg:col-span-7">
+            <section className="lg:col-span-7" data-product-tour="home-trend">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="font-display text-base font-bold text-on-surface">Tổng hợp theo kỳ</h2>
                 {latestPeriod && (
@@ -731,7 +742,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
           </div>
         )}
 
-        <section>
+        <section data-product-tour="home-alerts">
           <h2 className="mb-3 font-display text-base font-bold text-on-surface">
             Cảnh báo đối soát (ước tính gần nhất)
           </h2>
@@ -778,7 +789,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
 
         {/* Phiên xử lý (job in-memory) — đặt dưới cảnh báo đối soát */}
         {currentUser?.id && (
-          <section className="rounded-2xl border border-outline-variant/80 bg-white p-4 shadow-sm sm:p-5">
+          <section className="rounded-2xl border border-outline-variant/80 bg-white p-4 shadow-sm sm:p-5" data-product-tour="home-session-alerts">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-base font-bold text-on-surface">Cảnh báo phiên xử lý</h2>
               <button
@@ -849,7 +860,7 @@ export default function Home({ onNavigate, currentUser, onShowWelcome }: HomePro
         )}
 
         {stores.length === 0 && !loading && (
-          <div className="space-y-5 rounded-2xl border-2 border-dashed border-outline-variant p-6 text-center">
+          <div className="space-y-5 rounded-2xl border-2 border-dashed border-outline-variant p-6 text-center" data-product-tour="home-empty-start">
             <div className="flex flex-col items-center gap-3">
               <Store size={36} className="text-outline/40" />
               <p className="font-display font-bold text-on-surface">Bắt đầu với cửa hàng đầu tiên</p>
