@@ -184,7 +184,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
       animate={{ opacity: 1, y: 0 }}
       className="space-y-6 sm:space-y-8"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between" data-product-tour="shops-header">
         <div>
           <h1 className="mb-2 font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Danh mục shop đang kiểm soát
@@ -297,7 +297,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
         </div>
       )}
 
-      <div className="flex min-h-[400px] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl sm:min-h-[500px]">
+      <div className="flex min-h-[400px] flex-col overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm sm:rounded-3xl sm:min-h-[500px]" data-product-tour="shops-table">
         <div className="flex flex-col gap-4 border-b border-outline-variant bg-surface/50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="w-full md:max-w-md">
             <Input
