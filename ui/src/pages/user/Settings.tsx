@@ -109,14 +109,14 @@ export default function Settings({ currentUser, onUserUpdated }: SettingsProps) 
 
   return (
     <div className="w-full max-w-4xl px-4 py-5 sm:px-6 lg:px-7">
-      <div className="border-b border-outline-variant pb-4">
+      <div className="border-b border-outline-variant pb-4" data-product-tour="settings-header">
         <h1 className="font-display text-3xl font-semibold tracking-tight text-on-surface">Cài đặt tài khoản</h1>
         <p className="mt-2 text-sm text-outline">Quản lý thông tin đăng nhập, ảnh đại diện và bảo mật tài khoản.</p>
       </div>
 
       <div className="grid gap-5 py-4 lg:grid-cols-[minmax(0,520px)_1fr]">
         <div className="min-w-0 space-y-5">
-          <section className="space-y-3">
+          <section className="space-y-3" data-product-tour="settings-profile">
             <div>
               <h2 className="font-display text-lg font-bold text-on-surface">Thông tin cá nhân</h2>
               <p className="mt-1 text-sm text-outline">Các thông tin này dùng để nhận diện tài khoản trong hệ thống.</p>
@@ -145,7 +145,7 @@ export default function Settings({ currentUser, onUserUpdated }: SettingsProps) 
             </label>
           </section>
 
-          <section className="space-y-3 border-t border-outline-variant pt-5">
+          <section className="space-y-3 border-t border-outline-variant pt-5" data-product-tour="settings-password">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-lg font-bold text-on-surface">Mật khẩu</h2>
@@ -214,7 +214,7 @@ export default function Settings({ currentUser, onUserUpdated }: SettingsProps) 
           </section>
         </div>
 
-        <aside className="text-center lg:justify-self-end">
+        <aside className="text-center lg:justify-self-end" data-product-tour="settings-avatar">
           <h2 className="mb-4 font-display text-lg font-bold text-on-surface">Ảnh đại diện</h2>
           <div className="relative inline-block">
             <img
