@@ -11,7 +11,7 @@ Module cuối trong pipeline RAG:
       │        ↓ top-3 contexts
       ├─[3]→ ContextBuilder  (format ngữ cảnh + citation)
       │        ↓ prompt
-      ├─[4]→ ChatOpenAI  (LLM sinh câu trả lời)
+      ├─[4]→ OpenAI  (LLM sinh câu trả lời)
       │        ↓ raw answer
       └─[5]→ HallucinationGuard  (kiểm tra + cờ cảnh báo)
                ↓ GenerationResult
@@ -337,21 +337,19 @@ def _build_llm(
     top_p: float = LLM_TOP_P,
 ):
     """
-    Khởi tạo ChatOpenAI trỏ đến API tương thích (FPT Cloud / OpenAI / Azure).
+    Khởi tạo OpenAI client trỏ đến OpenAI API (hoặc endpoint tương thích).
 
     Tham số được đọc từ .env qua config.py:
         DEFAULT_API_KEY    → LLM_API_KEY
         DEFAULT_BASE_URL   → LLM_BASE_URL
         DEFAULT_MODEL_ID   → LLM_MODEL
-        LLM_TEMPERATURE    → 0.1  (thấp để giảm hallucination)
-        LLM_MAX_TOKENS     → 2048
-        LLM_TOP_P          → 0.9
+    temperature, max_tokens, top_p được dùng khi gọi chat.completions.create().
     """
     try:
-        from langchain_openai import ChatOpenAI  # type: ignore[import-untyped]
+        from openai import OpenAI
     except ImportError as exc:
         raise ImportError(
-            "langchain-openai is required. Install: pip install langchain-openai"
+            "openai is required. Install: pip install openai"
         ) from exc
 
     if not LLM_API_KEY:
@@ -360,13 +358,9 @@ def _build_llm(
             "Thêm vào .env: DEFAULT_API_KEY=<your_key>"
         )
 
-    return ChatOpenAI(
-        model=model,
+    return OpenAI(
         api_key=LLM_API_KEY,
-        base_url=LLM_BASE_URL,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        top_p=top_p,
+        base_url=LLM_BASE_URL or None,
         timeout=60,
         max_retries=2,
     )
@@ -443,26 +437,19 @@ class AnswerGenerator:
         return self._reranker.rerank(query, docs, top_k=self.rerank_top_k)
 
     def _call_llm(self, user_message: str) -> tuple[str, int]:
-        """
-        Bước 4: Gọi LLM, trả về (answer_text, tokens_used).
-
-        Dùng langchain_openai.ChatOpenAI với HumanMessage + SystemMessage.
-        """
-        from langchain_core.messages import HumanMessage, SystemMessage  # type: ignore[import-untyped]
-
-        messages = [
-            SystemMessage(content=self._system_prompt),
-            HumanMessage(content=user_message),
-        ]
-
-        response = self._llm.invoke(messages)
-        answer = response.content if hasattr(response, "content") else str(response)
-
-        # Ước tính token từ usage_metadata (có trên một số model)
-        tokens = 0
-        if hasattr(response, "usage_metadata") and response.usage_metadata:
-            tokens = response.usage_metadata.get("total_tokens", 0)
-
+        """Bước 4: Gọi LLM, trả về (answer_text, tokens_used)."""
+        response = self._llm.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": self._system_prompt},
+                {"role": "user",   "content": user_message},
+            ],
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+            top_p=self.top_p,
+        )
+        answer = response.choices[0].message.content or ""
+        tokens = response.usage.total_tokens if response.usage else 0
         return str(answer).strip(), int(tokens)
 
     # ── Public API ───────────────────────────────────────────────────────────
@@ -558,8 +545,6 @@ class AnswerGenerator:
             for chunk in gen.stream("thuế GTGT 10% áp dụng cho hàng gì?"):
                 print(chunk, end="", flush=True)
         """
-        from langchain_core.messages import HumanMessage, SystemMessage  # type: ignore[import-untyped]
-
         searcher = self._get_searcher()
         search_results = searcher.search(query, top_k=retrieve_top_k, filter=metadata_filter)
         contexts = self._rerank(query, search_results) if search_results else []
@@ -567,14 +552,21 @@ class AnswerGenerator:
         context_block = _format_context_block(contexts)
         user_message = _build_user_message(query, context_block)
 
-        messages = [
-            SystemMessage(content=self._system_prompt),
-            HumanMessage(content=user_message),
-        ]
-
-        for chunk in self._llm.stream(messages):
-            if hasattr(chunk, "content") and chunk.content:
-                yield str(chunk.content)
+        stream_response = self._llm.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": self._system_prompt},
+                {"role": "user",   "content": user_message},
+            ],
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+            top_p=self.top_p,
+            stream=True,
+        )
+        for chunk in stream_response:
+            delta = chunk.choices[0].delta
+            if delta.content:
+                yield str(delta.content)
 
 
 # ─── Convenience function ─────────────────────────────────────────────────────
