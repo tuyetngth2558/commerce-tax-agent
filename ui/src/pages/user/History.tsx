@@ -102,9 +102,10 @@ function isObjectIdLike(value?: string | null): boolean {
   return /^[a-f0-9]{24}$/i.test(String(value ?? '').trim());
 }
 
-function jobIdForLog(doc: AuditLogSummary): string {
+/** Chỉ UUID/ job pipeline trong new_value — không dùng id của audit log (Mongo _id). */
+function jobIdForLog(doc: AuditLogSummary): string | null {
   const value = doc.new_value ?? {};
-  return stringValue(value.job_id) ?? doc.id;
+  return stringValue(value.job_id);
 }
 
 function numValue(value: unknown): number | null {
@@ -263,6 +264,7 @@ export default function History({ currentUser, onNavigate }: HistoryProps) {
     for (const l of logs) {
       if (!sessionTypeLabel(l.action)) continue;
       const jid = jobIdForLog(l);
+      if (!jid) continue;
       const arr = logsByJob.get(jid) ?? [];
       arr.push(l);
       logsByJob.set(jid, arr);
