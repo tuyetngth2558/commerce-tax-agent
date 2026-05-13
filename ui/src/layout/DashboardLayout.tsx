@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
@@ -11,6 +11,8 @@ interface DashboardLayoutProps {
   onNavigate: (id: string, search?: string) => void;
   onLogout?: () => void;
   currentUser?: AuthUser | null;
+  onStartProductTour?: (page?: string) => void;
+  showProductTourGuide?: boolean;
 }
 
 export default function DashboardLayout({
@@ -19,6 +21,8 @@ export default function DashboardLayout({
   onNavigate,
   onLogout,
   currentUser,
+  onStartProductTour,
+  showProductTourGuide = false,
 }: DashboardLayoutProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -28,6 +32,16 @@ export default function DashboardLayout({
     onNavigate(id, search);
     closeMobile();
   };
+
+  useEffect(() => {
+    const openSidebarForTour = () => {
+      setSidebarCollapsed(false);
+      setMobileNavOpen(true);
+    };
+
+    window.addEventListener('scaify.productTour.openSidebar', openSidebarForTour);
+    return () => window.removeEventListener('scaify.productTour.openSidebar', openSidebarForTour);
+  }, []);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -61,6 +75,8 @@ export default function DashboardLayout({
           sidebarCollapsed={sidebarCollapsed}
           onMenuClick={() => setMobileNavOpen(true)}
           onSidebarToggle={() => setSidebarCollapsed((value) => !value)}
+          onStartProductTour={onStartProductTour}
+          showProductTourGuide={showProductTourGuide}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
