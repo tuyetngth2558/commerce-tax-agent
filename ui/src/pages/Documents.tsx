@@ -373,7 +373,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col gap-6"
     >
-      <header className="flex flex-col gap-4 border-b border-outline-variant pb-6 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 border-b border-outline-variant pb-6 lg:flex-row lg:items-end lg:justify-between" data-product-tour="documents-header">
         <div className="flex gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <FolderOpen size={28} strokeWidth={2} />
@@ -409,7 +409,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
         </div>
       </header>
 
-      <section className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-6">
+      <section className="rounded-2xl border border-outline-variant bg-white p-4 shadow-sm sm:p-6" data-product-tour="documents-filters">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Archive size={18} className="text-primary" />
           <h2 className="font-display text-sm font-bold text-on-surface">Bộ lọc</h2>
@@ -497,7 +497,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-outline-variant bg-white shadow-sm" data-product-tour="documents-table">
         {loading && rows.length === 0 ? (
           <p className="p-10 text-center text-outline">Đang tải hồ sơ…</p>
         ) : rows.length === 0 ? (
@@ -631,7 +631,7 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
         )}
       </div>
 
-      <div className="rounded-xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 text-sm text-outline">
+      <div className="rounded-xl border border-outline-variant border-l-4 border-l-primary bg-white p-4 text-sm text-outline" data-product-tour="documents-hint">
         <p className="font-display font-bold text-on-surface">Gợi ý</p>
         <p className="mt-1 leading-relaxed">
           Cần xem dòng thời gian phiên xử lý? Mở{' '}
