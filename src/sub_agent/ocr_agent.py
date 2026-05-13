@@ -213,7 +213,7 @@ def _vlm_extract_node(state: OCRAgentState) -> dict:
         os.getenv("OCR_MODEL_ID")
         or os.getenv("DEFAULT_MODEL_ID")
         or os.getenv("OPENAI_MODEL")
-        or "gpt-4o-mini"
+        or "gpt-4o"
     )
 
     if not api_key:
