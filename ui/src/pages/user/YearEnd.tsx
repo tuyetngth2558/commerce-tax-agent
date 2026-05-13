@@ -82,7 +82,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
       animate={{ opacity: 1, y: 0 }}
       className="mx-auto max-w-[1200px] space-y-8"
     >
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between" data-product-tour="yearend-header">
         <div>
           <h1 className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
             Chuẩn bị hồ sơ cuối năm
@@ -96,7 +96,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
       {loading && <p className="text-sm text-outline">Đang tải dữ liệu…</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6" data-product-tour="yearend-kpis">
         <div className={`${glass} flex flex-col justify-between p-5 sm:p-6`}>
           <div>
             <p className="mb-1 text-[11px] font-bold uppercase tracking-widest text-secondary">
@@ -168,7 +168,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="space-y-6 lg:col-span-8">
-          <div id="yearend-checklist" className={`${glass} overflow-hidden`}>
+          <div id="yearend-checklist" className={`${glass} overflow-hidden`} data-product-tour="yearend-checklist">
             <div className="flex flex-col gap-3 border-b border-outline-variant/60 bg-white/50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <h2 className="flex items-center gap-2 font-display text-lg font-bold text-on-surface">
                 <ClipboardCheck className="size-5 text-primary" />
@@ -252,7 +252,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
         </div>
 
         <div className="space-y-6 lg:col-span-4">
-          <div className={`${glass} flex flex-col items-center p-6 text-center sm:p-8`}>
+          <div className={`${glass} flex flex-col items-center p-6 text-center sm:p-8`} data-product-tour="yearend-readiness">
             <p className="mb-6 text-[11px] font-bold uppercase tracking-widest text-secondary">
               Tình trạng hoàn thành
             </p>
