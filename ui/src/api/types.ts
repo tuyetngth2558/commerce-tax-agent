@@ -43,6 +43,17 @@ export type StoresResponse = {
   stores: StoreSummary[];
 };
 
+export type PlatformSummary = {
+  id: string;
+  code: string;
+  name: string;
+  is_active: boolean;
+};
+
+export type PlatformsResponse = {
+  platforms: PlatformSummary[];
+};
+
 export type CreateStorePayload = {
   user_id?: string | null;
   platform_code: string;
