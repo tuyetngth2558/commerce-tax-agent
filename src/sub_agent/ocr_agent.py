@@ -9,8 +9,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, SystemMessage
+from openai import OpenAI
 from typing_extensions import Annotated, TypedDict
 from langgraph.graph import StateGraph, START, END
 
@@ -191,7 +190,7 @@ def _load_node(state: OCRAgentState) -> dict:
 
 def _vlm_extract_node(state: OCRAgentState) -> dict:
     """
-    Node 2 — Gọi ChatOpenAI (LangChain) với nội dung ảnh, nhận JSON thô.
+    Node 2 — Gọi OpenAI Vision API với nội dung ảnh, nhận JSON thô.
 
     Ưu tiên env vars: OCR_* → DEFAULT_* → hard-coded fallback.
     """
@@ -219,12 +218,9 @@ def _vlm_extract_node(state: OCRAgentState) -> dict:
     if not api_key:
         return {"errors": ["Thiếu API key cho OCR (OCR_API_KEY/DEFAULT_API_KEY/OPENAI_API_KEY)."]}
 
-    llm = ChatOpenAI(
-        model=model,
+    client = OpenAI(
         api_key=api_key,
         base_url=base_url or None,
-        temperature=0,
-        max_tokens=2048,
     )
 
     # ── Xây content: mỗi trang là 1 image_url block ──────────────────────
@@ -240,23 +236,26 @@ def _vlm_extract_node(state: OCRAgentState) -> dict:
 
     # Khi PDF nhiều trang: hướng dẫn model gộp thông tin
     if len(pages) > 1:
-        prompt = (
+        prompt_text = (
             f"Tài liệu có {len(pages)} trang. "
             "Hãy xem xét TẤT CẢ trang và gộp thông tin thành MỘT JSON duy nhất.\n\n"
         ) + _VLM_PROMPT
     else:
-        prompt = _VLM_PROMPT
+        prompt_text = _VLM_PROMPT
 
-    content.append({"type": "text", "text": prompt})
-
-    messages = [
-        SystemMessage(content=_VLM_SYSTEM),
-        HumanMessage(content=content),
-    ]
+    content.append({"type": "text", "text": prompt_text})
 
     try:
-        response = llm.invoke(messages)
-        raw = response.content or ""
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": _VLM_SYSTEM},
+                {"role": "user",   "content": content},
+            ],
+            temperature=0,
+            max_tokens=2048,
+        )
+        raw = response.choices[0].message.content or ""
         logger.info("[OCRAgent] VLM (%s) phản hồi %d ký tự", model, len(raw))
         return {"vlm_raw": raw}
 
@@ -461,7 +460,7 @@ _OCR_GRAPH = _build_ocr_graph()
 
 class OCRAgent:
     """
-    Sub-agent OCR sử dụng ChatOpenAI (LangChain).
+    Sub-agent OCR sử dụng OpenAI Vision API.
 
     main.py gọi:  ocr_agent.run(state)  →  {"worker_results": [result], "errors": [...]}
     aggregate_node đọc source == "image_ocr" từ worker_results.

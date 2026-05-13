@@ -9,8 +9,8 @@ typing_extensions
 
 langgraph
 langchain
-langchain-openai
 langchain-core
+openai
 
 pymupdf
 

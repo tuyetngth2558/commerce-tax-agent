@@ -81,7 +81,7 @@ app = FastAPI(
         "Query\n"
         "  → Hybrid Search (BM25 + Pinecone Dense + RRF)\n"
         "  → Cross-Encoder Rerank\n"
-        "  → LLM (ChatOpenAI)\n"
+        "  → LLM (OpenAI gpt-4o)\n"
         "  → Hallucination Guard\n"
         "  → GenerationResult\n"
         "```\n\n"

@@ -26,8 +26,7 @@ except ImportError:
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Send
 from langgraph.checkpoint.memory import MemorySaver
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import SystemMessage, HumanMessage
+from openai import OpenAI
 
 from .agentState import AgentState
 from .sub_agent.ocr_agent import OCRAgent
@@ -285,22 +284,27 @@ Viết súc tích, rõ ràng, có số liệu cụ thể. Dùng Markdown."""
 
 def synthesize_with_llm(pipeline_result: dict[str, Any]) -> str:
     """Gọi LLM để tổng hợp kết quả pipeline thành báo cáo Markdown."""
-    logger.info("[Main] Gọi LLM synthesis — model: %s", os.getenv("DEFAULT_MODEL_ID"))
+    model = os.getenv("DEFAULT_MODEL_ID")
+    logger.info("[Main] Gọi LLM synthesis — model: %s", model)
     try:
-        llm = ChatOpenAI(
-            model=os.getenv("DEFAULT_MODEL_ID"),
+        client = OpenAI(
             api_key=os.getenv("DEFAULT_API_KEY"),
-            base_url=os.getenv("DEFAULT_BASE_URL"),
+            base_url=os.getenv("DEFAULT_BASE_URL") or None,
         )
-        messages = [
-            SystemMessage(content=(
-                "Bạn là chuyên gia tài chính kế toán tại Việt Nam. "
-                "Trả lời bằng tiếng Việt, dùng Markdown, chuyên nghiệp và súc tích."
-            )),
-            HumanMessage(content=_build_prompt(pipeline_result)),
-        ]
-        response = llm.invoke(messages)
-        report   = response.content or ""
+        response = client.chat.completions.create(
+            model=model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Bạn là chuyên gia tài chính kế toán tại Việt Nam. "
+                        "Trả lời bằng tiếng Việt, dùng Markdown, chuyên nghiệp và súc tích."
+                    ),
+                },
+                {"role": "user", "content": _build_prompt(pipeline_result)},
+            ],
+        )
+        report = response.choices[0].message.content or ""
         logger.info("[Main] LLM hoàn tất — %d ký tự", len(report))
         return report
     except Exception as exc:
