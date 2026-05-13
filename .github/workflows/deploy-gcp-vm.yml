@@ -31,10 +31,9 @@ concurrency:
 
 jobs:
   deploy:
-    name: SSH pull & docker compose
-    runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
-
+    name: SSH pull & docker compose
+    runs-on: [self-hosted, phoenix-runner]
     steps:
       - name: Resolve deploy branch
         id: meta
