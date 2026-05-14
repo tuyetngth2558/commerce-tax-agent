@@ -67,7 +67,10 @@ class ContextOut(BaseModel):
 
 class AskResponse(BaseModel):
     query: str
-    answer: str
+    answer: str = Field(
+        ...,
+        description="Câu trả lời định dạng Markdown (tiêu đề, danh sách, bảng GFM, liên kết).",
+    )
     citations: list[CitationOut]
     contexts_used: list[ContextOut]
     is_hallucination_risk: bool

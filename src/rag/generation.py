@@ -53,6 +53,7 @@ from config import (
     RERANK_TOP_K,
     SYSTEM_PROMPT_PATH,
 )
+from rag.langsmith_trace import trace, traceable
 from rag.rerank import CrossEncoderReranker, RerankResult
 from rag.search import HybridSearch, SearchResult
 
@@ -155,7 +156,7 @@ def _build_user_message(query: str, context_block: str) -> str:
         f"{context_block}\n\n"
         f"[CÂU HỎI]\n{query.strip()}\n\n"
         "Hãy trả lời câu hỏi trên dựa HOÀN TOÀN vào các đoạn trong [NGỮ CẢNH], "
-        "theo đúng định dạng yêu cầu."
+        "bằng Markdown hợp lệ theo đúng định dạng trong system prompt."
     )
 
 
@@ -289,44 +290,6 @@ def _extract_citations(
     return citations
 
 
-# ─── Reference links builder ─────────────────────────────────────────────────
-
-
-def _build_reference_block(citations: list[Citation]) -> str:
-    """
-    Tạo block **Tài liệu tham khảo** gắn cuối câu trả lời.
-
-    Chỉ hiển thị các citation có URL. Mỗi dòng có dạng:
-        - [Tên văn bản — Điều X](URL)
-
-    Trả về chuỗi rỗng nếu không có citation nào có URL.
-    """
-    lines: list[str] = []
-    seen_urls: set[str] = set()
-
-    for c in citations:
-        url = (c.url or "").strip()
-        if not url or url in seen_urls:
-            continue
-        seen_urls.add(url)
-
-        label_parts: list[str] = []
-        if c.law_id:
-            label_parts.append(c.law_id)
-        elif c.law_name:
-            label_parts.append(c.law_name)
-        if c.dieu and c.dieu not in ("N/A", ""):
-            label_parts.append(f"Điều {c.dieu}")
-        label = " — ".join(label_parts) if label_parts else url
-
-        lines.append(f"- [{label}]({url})")
-
-    if not lines:
-        return ""
-
-    return "\n\n---\n**📚 Tài liệu tham khảo:**\n" + "\n".join(lines)
-
-
 # ─── LLM client ───────────────────────────────────────────────────────────────
 
 
@@ -419,11 +382,18 @@ class AnswerGenerator:
 
     # ── Core pipeline steps ──────────────────────────────────────────────────
 
-    def _retrieve(self, query: str, top_k: int) -> list[SearchResult]:
+    @traceable(name="rag.retrieve", run_type="retriever")
+    def _retrieve(
+        self,
+        query: str,
+        top_k: int,
+        metadata_filter: dict | None = None,
+    ) -> list[SearchResult]:
         """Bước 1: Hybrid search (BM25 + Pinecone + RRF)."""
         searcher = self._get_searcher()
-        return searcher.search(query, top_k=top_k)
+        return searcher.search(query, top_k=top_k, filter=metadata_filter)
 
+    @traceable(name="rag.rerank", run_type="chain")
     def _rerank(
         self,
         query: str,
@@ -436,6 +406,13 @@ class AnswerGenerator:
         ]
         return self._reranker.rerank(query, docs, top_k=self.rerank_top_k)
 
+    @traceable(name="rag.build_prompt", run_type="chain")
+    def _build_user_prompt(self, query: str, contexts: list[RerankResult]) -> str:
+        """Ghép ngữ cảnh + câu hỏi thành user message gửi LLM."""
+        context_block = _format_context_block(contexts)
+        return _build_user_message(query, context_block)
+
+    @traceable(name="rag.llm", run_type="llm")
     def _call_llm(self, user_message: str) -> tuple[str, int]:
         """Bước 4: Gọi LLM, trả về (answer_text, tokens_used)."""
         response = self._llm.chat.completions.create(
@@ -452,8 +429,62 @@ class AnswerGenerator:
         tokens = response.usage.total_tokens if response.usage else 0
         return str(answer).strip(), int(tokens)
 
+    def _iter_llm_stream(
+        self,
+        user_message: str,
+        usage_holder: list[int] | None = None,
+    ) -> Iterator[str]:
+        """
+        Stream token từ LLM. Dùng context manager `trace` để ghi đúng thời gian
+        đọc toàn bộ stream (generator) lên LangSmith.
+        """
+        stream_kwargs: dict = {"stream": True}
+        if usage_holder is not None:
+            stream_kwargs["stream_options"] = {"include_usage": True}
+        with trace(
+            name="rag.llm_stream",
+            run_type="llm",
+            inputs={
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "temperature": self.temperature,
+            },
+        ):
+            stream_response = self._llm.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": self._system_prompt},
+                    {"role": "user",   "content": user_message},
+                ],
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+                top_p=self.top_p,
+                **stream_kwargs,
+            )
+            for chunk in stream_response:
+                if not chunk.choices:
+                    if usage_holder is not None and chunk.usage:
+                        usage_holder[:] = [int(chunk.usage.total_tokens or 0)]
+                    continue
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    yield str(delta.content)
+
+    @traceable(name="rag.finalize", run_type="chain")
+    def _finalize(
+        self,
+        raw_answer: str,
+        contexts: list[RerankResult],
+    ) -> tuple[str, list[Citation], bool, str]:
+        """Hallucination guard + trích citations."""
+        is_risk, risk_reason = _check_hallucination(raw_answer, contexts)
+        answer = raw_answer
+        citations = _extract_citations(raw_answer, contexts)
+        return answer, citations, is_risk, risk_reason
+
     # ── Public API ───────────────────────────────────────────────────────────
 
+    @traceable(name="rag.answer", run_type="chain")
     def answer(
         self,
         query: str,
@@ -475,11 +506,8 @@ class AnswerGenerator:
         t0 = time.perf_counter()
 
         # ── 1. Retrieve ───────────────────────────────────────────────────────
-        searcher = self._get_searcher()
-        search_results = searcher.search(
-            query,
-            top_k=retrieve_top_k,
-            filter=metadata_filter,
+        search_results = self._retrieve(
+            query, retrieve_top_k, metadata_filter=metadata_filter
         )
 
         # ── 2. Rerank ─────────────────────────────────────────────────────────
@@ -488,33 +516,15 @@ class AnswerGenerator:
             contexts = self._rerank(query, search_results)
 
         # ── 3. Build prompt ───────────────────────────────────────────────────
-        context_block = _format_context_block(contexts)
-        user_message = _build_user_message(query, context_block)
+        user_message = self._build_user_prompt(query, contexts)
 
         # ── 4. Call LLM ───────────────────────────────────────────────────────
         raw_answer, tokens_used = self._call_llm(user_message)
 
-        # ── 5. Hallucination guard ────────────────────────────────────────────
-        is_risk, risk_reason = _check_hallucination(raw_answer, contexts)
-
-        # Nếu nguy cơ hallucination → đính disclaimer vào cuối
-        answer = raw_answer
-        if is_risk:
-            answer = (
-                raw_answer
-                + "\n\n---\n"
-                + "⚠️ *Lưu ý: Một phần câu trả lời có thể không có căn cứ "
-                + "từ văn bản pháp luật trong cơ sở dữ liệu. "
-                + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý.*"
-            )
-
-        # ── 6. Extract citations ──────────────────────────────────────────────
-        citations = _extract_citations(raw_answer, contexts)
-
-        # ── 7. Append reference links ─────────────────────────────────────────
-        ref_block = _build_reference_block(citations)
-        if ref_block:
-            answer = answer + ref_block
+        # ── 5–6. Guard + citations ───────────────────────────────────────────
+        answer, citations, is_risk, risk_reason = self._finalize(
+            raw_answer, contexts
+        )
 
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -530,6 +540,7 @@ class AnswerGenerator:
             tokens_used=tokens_used,
         )
 
+    @traceable(name="rag.stream", run_type="chain")
     def stream(
         self,
         query: str,
@@ -545,28 +556,13 @@ class AnswerGenerator:
             for chunk in gen.stream("thuế GTGT 10% áp dụng cho hàng gì?"):
                 print(chunk, end="", flush=True)
         """
-        searcher = self._get_searcher()
-        search_results = searcher.search(query, top_k=retrieve_top_k, filter=metadata_filter)
+        search_results = self._retrieve(
+            query, retrieve_top_k, metadata_filter=metadata_filter
+        )
         contexts = self._rerank(query, search_results) if search_results else []
 
-        context_block = _format_context_block(contexts)
-        user_message = _build_user_message(query, context_block)
-
-        stream_response = self._llm.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": self._system_prompt},
-                {"role": "user",   "content": user_message},
-            ],
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-            top_p=self.top_p,
-            stream=True,
-        )
-        for chunk in stream_response:
-            delta = chunk.choices[0].delta
-            if delta.content:
-                yield str(delta.content)
+        user_message = self._build_user_prompt(query, contexts)
+        yield from self._iter_llm_stream(user_message)
 
 
 # ─── Convenience function ─────────────────────────────────────────────────────
