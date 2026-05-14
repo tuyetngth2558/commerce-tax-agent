@@ -1,5 +1,5 @@
 ﻿import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
-import { ArrowUp, Bot, ExternalLink, Loader2, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { ArrowUp, Bot, ExternalLink, Loader2, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { createUsageEvent, createUserFeedback, ragStreamRich } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
@@ -32,7 +32,6 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
-  const [showSupportMenu, setShowSupportMenu] = useState(false);
   const [panelPosition, setPanelPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [input, setInput] = useState('');
@@ -73,21 +72,34 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     const openSupportMenu = () => {
       setShowChat(false);
       setShowFeedbackModal(false);
-      setShowSupportMenu(true);
+      setShowChat(true);
+    };
+    const openChatPanel = () => {
+      setShowFeedbackModal(false);
+      setShowChat(true);
+    };
+    const openFeedbackPanel = () => {
+      setShowChat(false);
+      setFeedbackError(null);
+      setShowFeedbackModal(true);
     };
     window.addEventListener('scaify.floatingSupport.openMenu', openSupportMenu);
-    return () => window.removeEventListener('scaify.floatingSupport.openMenu', openSupportMenu);
+    window.addEventListener('scaify.floatingSupport.openChat', openChatPanel);
+    window.addEventListener('scaify.floatingSupport.openFeedback', openFeedbackPanel);
+    return () => {
+      window.removeEventListener('scaify.floatingSupport.openMenu', openSupportMenu);
+      window.removeEventListener('scaify.floatingSupport.openChat', openChatPanel);
+      window.removeEventListener('scaify.floatingSupport.openFeedback', openFeedbackPanel);
+    };
   }, []);
 
   const canSend = input.trim().length > 0 && !isLoading;
 
   const openChat = () => {
-    setShowSupportMenu(false);
     setShowChat(true);
   };
 
   const openFeedback = () => {
-    setShowSupportMenu(false);
     setFeedbackError(null);
     setShowFeedbackModal(true);
   };
@@ -245,6 +257,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
 
   return (
     <>
+      {isVisible && (
       <div
         className={`fixed z-[70] flex touch-none select-none flex-col gap-2 ${
           panelPosition ? '' : 'bottom-4 right-4 sm:bottom-6 sm:right-6'
@@ -253,57 +266,6 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
         onPointerDown={handleActionPointerDown}
       >
         <div className="relative rounded-2xl border border-outline-variant bg-white p-1.5 shadow-[0_10px_30px_rgba(26,22,77,0.18)]">
-          <AnimatePresence>
-            {showSupportMenu && (
-              <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.96 }}
-                data-product-tour="floating-support-menu"
-                className="absolute bottom-full right-0 mb-2 w-44 overflow-hidden rounded-2xl border border-outline-variant bg-white p-1.5 shadow-xl"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (suppressClick.current) return;
-                    openChat();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-primary/5 hover:text-primary"
-                >
-                  <Bot className="size-4" />
-                  Kaify Bot
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (suppressClick.current) return;
-                    openFeedback();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-primary/5 hover:text-primary"
-                >
-                  <MessageCircle className="size-4" />
-                  Góp ý
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (suppressClick.current) return;
-              setShowSupportMenu((value) => !value);
-            }}
-            data-product-tour="floating-support"
-            className="group flex w-full flex-col items-center rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
-              <MessageCircle className="h-5 w-5" />
-            </div>
-            <span className="mt-1 text-[10px] font-bold uppercase tracking-tight text-slate-600">Hỗ trợ</span>
-          </button>
-
-          {isVisible && (
             <button
               type="button"
               onClick={() => {
@@ -317,9 +279,9 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
               </div>
               <span className="mt-1 text-[10px] font-bold uppercase tracking-tight text-slate-600">Lên đầu</span>
             </button>
-          )}
         </div>
       </div>
+      )}
 
       <AnimatePresence>
         {showChat && (
