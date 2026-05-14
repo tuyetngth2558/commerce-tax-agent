@@ -103,7 +103,7 @@ const PAGE_TOUR_STEPS: Record<string, TourStep[]> = {
     { id: 'home-session-alerts', page: 'home', target: 'home-session-alerts', title: 'Cáº£nh bÃ¡o phiÃªn xá»­ lÃ½', body: 'Gom phiÃªn lá»—i vÃ  phiÃªn Ä‘ang cháº¡y Ä‘á»ƒ má»Ÿ nhanh Upload/Review hoáº·c Lá»‹ch sá»­ phiÃªn.', placement: 'bottom' },
     { id: 'home-empty-start', page: 'home', target: 'home-empty-start', title: 'Báº¯t Ä‘áº§u khi chÆ°a cÃ³ dá»¯ liá»‡u', body: 'Vá»›i tÃ i khoáº£n má»›i, Ä‘Ã¢y lÃ  Ä‘iá»ƒm nháº¯c thÃªm shop Ä‘áº§u tiÃªn trÆ°á»›c khi upload vÃ  Ä‘á»‘i soÃ¡t.', placement: 'top' },
     { id: 'home-support', page: 'home', target: 'topbar-support', title: 'ThÃ´ng tin phá»¥ trá»£', body: 'Má»Ÿ panel phá»¥ trá»£ Ä‘á»ƒ xem gá»£i Ã½, cáº­p nháº­t sáº£n pháº©m, lá»‘i táº¯t vÃ  nÃºt hÆ°á»›ng dáº«n cá»§a trang hiá»‡n táº¡i.', placement: 'bottom' },
-    { id: 'home-assistant', page: 'home', target: 'floating-support-menu', title: 'Kaify Bot vÃ  gÃ³p Ã½', body: 'Menu há»— trá»£ ná»•i má»Ÿ Kaify Bot hoáº·c gá»­i gÃ³p Ã½ cho Ä‘á»™i váº­n hÃ nh.', placement: 'left' },
+    { id: 'home-assistant', page: 'home', target: 'sidebar-kaify-bot', title: 'Kaify Bot vÃ  gÃ³p Ã½', body: 'Má»Ÿ Kaify Bot hoáº·c gá»­i gÃ³p Ã½ tá»« khu vá»±c cuá»‘i sidebar.', placement: 'right' },
   ],
   shops: [
     { id: 'shops-header', page: 'shops', target: 'shops-header', title: 'Danh má»¥c shop', body: 'Trang khai bÃ¡o vÃ  quáº£n lÃ½ cÃ¡c cá»­a hÃ ng trÆ°á»›c khi upload dá»¯ liá»‡u.', placement: 'bottom' },
@@ -266,7 +266,7 @@ const TOUR_TEXT_OVERRIDES: Record<string, Pick<TourStep, 'title' | 'body'>> = {
   },
   'home-assistant': {
     title: 'Kaify Bot và góp ý',
-    body: 'Menu hỗ trợ nổi mở Kaify Bot hoặc gửi góp ý cho đội vận hành.',
+    body: 'Mở Kaify Bot hoặc gửi góp ý từ khu vực cuối sidebar.',
   },
   'shops-header': { title: 'Danh mục shop', body: 'Trang khai báo và quản lý các cửa hàng trước khi upload dữ liệu.' },
   'shops-table': { title: 'Bảng shop', body: 'Bảng hiển thị nền tảng, trạng thái đối soát, cảnh báo, chứng từ, kỳ gần nhất và thao tác upload.' },
@@ -450,9 +450,6 @@ export default function ProductTour({
   useLayoutEffect(() => {
     if (!isOpen || !step) return;
     if (activePage !== step.page) return;
-    if (step.target === 'floating-support-menu') {
-      window.dispatchEvent(new Event('scaify.floatingSupport.openMenu'));
-    }
     window.setTimeout(() => {
       getTargetElement(step.target)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     }, 80);
