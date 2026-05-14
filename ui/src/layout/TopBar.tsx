@@ -2,8 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell, BookOpen, ChevronRight, Info, Menu, MessageSquareText, Search, Settings, Sparkles, UserPlus, X } from 'lucide-react';
 import { Input } from '../components/ui/Input';
-import { getAdminRagDocuments, getAdminUserFeedback, getAdminUsers, resolvePublicFileUrl } from '../api/client';
-import type { AdminUser, AuthUser, RagDocument, UserFeedback } from '../api/types';
+import {
+  createNotification,
+  getAdminRagDocuments,
+  getAdminUserFeedback,
+  getAdminUsers,
+  getNotifications,
+  markNotificationsRead,
+  resolvePublicFileUrl,
+} from '../api/client';
+import type { AdminUser, AuthUser, NotificationItem, RagDocument, UserFeedback } from '../api/types';
 import { USER_NOTIFICATION_EVENT, type UserNotificationType } from '../utils/notifications';
 
 type AdminNotification = {
@@ -90,13 +98,15 @@ function buildAdminNotifications(
     .slice(0, 10);
 }
 
-function readUserNotifications(key: string): UserNotification[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) || '[]') as UserNotification[];
-    return Array.isArray(raw) ? raw.slice(0, 30) : [];
-  } catch {
-    return [];
-  }
+function mapApiNotification(item: NotificationItem): UserNotification {
+  return {
+    id: item.id,
+    title: item.title,
+    detail: item.detail,
+    time: item.created_at || new Date().toISOString(),
+    type: (item.type as UserNotificationType) || 'system',
+    read: item.read,
+  };
 }
 
 function userAvatarUrl(user?: AuthUser | null): string {
@@ -129,13 +139,10 @@ export default function TopBar({
 }: TopBarProps) {
   const isAdmin = currentUser?.role === 'admin';
   const notificationStorageKey = `scaify.admin.notifications.read.${currentUser?.id ?? 'anonymous'}`;
-  const userNotificationStorageKey = `scaify.user.notifications.${currentUser?.id ?? 'anonymous'}`;
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [supportInfoOpen, setSupportInfoOpen] = useState(false);
-  const [userNotifications, setUserNotifications] = useState<UserNotification[]>(() =>
-    readUserNotifications(userNotificationStorageKey)
-  );
+  const [userNotifications, setUserNotifications] = useState<UserNotification[]>([]);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(notificationStorageKey) || '[]') as string[];
@@ -153,11 +160,31 @@ export default function TopBar({
   }, [notificationStorageKey]);
 
   useEffect(() => {
-    setUserNotifications(readUserNotifications(userNotificationStorageKey));
-  }, [userNotificationStorageKey]);
+    if (isAdmin || !currentUser?.id) {
+      setUserNotifications([]);
+      return;
+    }
+    let alive = true;
+    setUserNotifications([]);
+    const loadUserNotifications = () => {
+      getNotifications(currentUser.id)
+        .then((data) => {
+          if (alive) setUserNotifications(data.notifications.map(mapApiNotification));
+        })
+        .catch(() => {
+          if (alive) setUserNotifications([]);
+        });
+    };
+    loadUserNotifications();
+    const interval = window.setInterval(loadUserNotifications, 60000);
+    return () => {
+      alive = false;
+      window.clearInterval(interval);
+    };
+  }, [currentUser?.id, isAdmin]);
 
   useEffect(() => {
-    if (isAdmin) return;
+    if (isAdmin || !currentUser?.id) return;
     const onUserNotification = (event: Event) => {
       const detail = (event as CustomEvent<Partial<UserNotification>>).detail ?? {};
       const nextItem: UserNotification = {
@@ -168,19 +195,24 @@ export default function TopBar({
         type: detail.type || 'system',
         read: false,
       };
-      setUserNotifications((current) => {
-        const next = [nextItem, ...current].slice(0, 30);
-        try {
-          localStorage.setItem(userNotificationStorageKey, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
+      createNotification({
+        user_id: currentUser.id,
+        title: nextItem.title,
+        detail: nextItem.detail,
+        type: nextItem.type,
+        source: 'client_event',
+      })
+        .then(({ notification }) => {
+          setUserNotifications((current) => {
+            const next = mapApiNotification(notification);
+            return [next, ...current.filter((item) => item.id !== next.id)].slice(0, 30);
+          });
+        })
+        .catch(() => undefined);
     };
     window.addEventListener(USER_NOTIFICATION_EVENT, onUserNotification);
     return () => window.removeEventListener(USER_NOTIFICATION_EVENT, onUserNotification);
-  }, [isAdmin, userNotificationStorageKey]);
+  }, [currentUser?.id, isAdmin]);
 
   useEffect(() => {
     if (!isAdmin || !currentUser?.id) {
@@ -231,11 +263,7 @@ export default function TopBar({
       if (nextOpen && !isAdmin) {
         setUserNotifications((current) => {
           const next = current.map((item) => ({ ...item, read: true }));
-          try {
-            localStorage.setItem(userNotificationStorageKey, JSON.stringify(next));
-          } catch {
-            // ignore
-          }
+          if (currentUser?.id) void markNotificationsRead(currentUser.id, { all: true }).catch(() => undefined);
           return next;
         });
       }
