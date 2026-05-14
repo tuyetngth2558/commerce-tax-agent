@@ -34,14 +34,13 @@ from .routes import (
     admin,
     feedback,
     rag_mongo,
+    notifications,
 )
 
 # Trước mọi request / BackgroundTask — tránh UnicodeEncodeError (emoji, tiếng Việt) trên Windows.
 ensure_stdio_utf8()
 
 STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage"
-AVATAR_STORAGE_DIR = STORAGE_DIR / "avatar"
-AVATAR_STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
@@ -102,6 +101,7 @@ app.include_router(auth.router,       prefix="/api", tags=["11. Auth"])
 app.include_router(admin.router,      prefix="/api", tags=["12. Admin"])
 app.include_router(feedback.router,   prefix="/api", tags=["13. Feedback"])
 app.include_router(rag_mongo.router,  prefix="/api", tags=["14. Mongo RAG"])
+app.include_router(notifications.router, prefix="/api", tags=["15. Notifications"])
 
 
 @app.get("/", tags=["Health"])
