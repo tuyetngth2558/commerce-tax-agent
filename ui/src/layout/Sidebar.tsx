@@ -1,9 +1,9 @@
 import {
   BarChart3,
+  Bot,
   BookOpen,
   ChevronDown,
   FileText,
-  HelpCircle,
   History,
   LayoutDashboard,
   ListOrdered,
@@ -190,6 +190,11 @@ export default function Sidebar({
     );
   };
 
+  const openSupportAction = (eventName: string) => {
+    setCollapsedFlyout(null);
+    window.dispatchEvent(new Event(eventName));
+  };
+
   return (
     <aside
       className={`fixed inset-y-0 left-0 z-50 flex -translate-x-full flex-col gap-2 border-r border-outline-variant bg-white/80 py-6 backdrop-blur-lg transition-[transform,width,padding] duration-200 ease-out ${
@@ -290,14 +295,33 @@ export default function Sidebar({
         );
       })()}
 
-      <div className="mt-auto border-t border-outline-variant pt-6">
-        {!isAdmin && !collapsed && (
+      <div className="mt-auto space-y-1 border-t border-outline-variant pt-6">
+        {!isAdmin && (
           <button
             type="button"
-            className="flex w-full items-center gap-3 px-3 py-2 font-display text-[13px] text-outline transition-colors hover:text-primary"
+            onClick={() => openSupportAction('scaify.floatingSupport.openChat')}
+            title={collapsed ? 'Kaify Bot' : undefined}
+            data-product-tour="sidebar-kaify-bot"
+            className={`flex w-full items-center gap-3 rounded-lg py-2 font-display text-[13px] text-outline transition-colors hover:bg-primary/5 hover:text-primary ${
+              collapsed ? 'justify-center px-0' : 'px-3'
+            }`}
           >
-            <HelpCircle size={18} />
-            <span>Hỗ trợ</span>
+            <Bot size={18} />
+            <span className={collapsed ? 'hidden' : ''}>Kaify Bot</span>
+          </button>
+        )}
+        {!isAdmin && (
+          <button
+            type="button"
+            onClick={() => openSupportAction('scaify.floatingSupport.openFeedback')}
+            title={collapsed ? 'Góp ý' : undefined}
+            data-product-tour="sidebar-feedback"
+            className={`flex w-full items-center gap-3 rounded-lg py-2 font-display text-[13px] text-outline transition-colors hover:bg-primary/5 hover:text-primary ${
+              collapsed ? 'justify-center px-0' : 'px-3'
+            }`}
+          >
+            <MessageSquareText size={18} />
+            <span className={collapsed ? 'hidden' : ''}>Góp ý</span>
           </button>
         )}
         <button
