@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
 
+from bson.binary import Binary
 from bson import ObjectId
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import Response
@@ -27,7 +28,6 @@ PASSWORD_UPPER_RE = re.compile(r"[A-Z]")
 PASSWORD_LOWER_RE = re.compile(r"[a-z]")
 PASSWORD_DIGIT_RE = re.compile(r"\d")
 PASSWORD_SPECIAL_RE = re.compile(r"[^A-Za-z0-9]")
-DEFAULT_AVATAR_URL = "/storage/avatar/default.svg"
 AVATAR_ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 AVATAR_MAX_BYTES = 3 * 1024 * 1024
 
@@ -200,12 +200,17 @@ def _send_password_reset_email(to_email: str, code: str) -> None:
 
 
 def _user_response(user: dict) -> dict:
+    avatar_url = user.get("url_avt")
+    if user.get("avatar_gcs_url") or user.get("avatar_data"):
+        avatar_url = f"/api/auth/avatar/{str(user['_id'])}/file"
+    elif isinstance(avatar_url, str) and avatar_url.startswith("/storage/avatar/"):
+        avatar_url = None
     return {
         "id": str(user["_id"]),
         "email": user["email"],
         "full_name": user["full_name"],
         "phone": user.get("phone"),
-        "url_avt": user.get("url_avt") or DEFAULT_AVATAR_URL,
+        "url_avt": avatar_url,
         "role": user.get("role", "user"),
         "status": user.get("status", "active"),
     }
@@ -252,7 +257,7 @@ async def register(payload: RegisterRequest):
         "password_hash": _hash_password(payload.password),
         "full_name": payload.full_name.strip(),
         "phone": phone,
-        "url_avt": DEFAULT_AVATAR_URL,
+        "url_avt": None,
         "role": "user",
         "status": "active",
         "created_at": now,
@@ -562,24 +567,34 @@ async def upload_avatar(user_id: str = Form(...), avatar: UploadFile = File(...)
 
         filename = f"{user_id}_{int(datetime.now(timezone.utc).timestamp())}{suffix}"
         object_name = f"avatar/{filename}"
-        gs_url = upload_bytes_to_storage(
-            content,
-            object_name,
-            content_type=avatar.content_type or AVATAR_CONTENT_TYPES.get(suffix),
-        )
+        try:
+            gs_url = upload_bytes_to_storage(
+                content,
+                object_name,
+                content_type=avatar.content_type or AVATAR_CONTENT_TYPES.get(suffix),
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=f"Khong luu duoc anh dai dien len Google Storage: {exc}") from exc
+
         url_avt = f"/api/auth/avatar/{user_id}/file"
+        content_type = avatar.content_type or AVATAR_CONTENT_TYPES.get(suffix) or "application/octet-stream"
         now = datetime.now(timezone.utc)
-        await db.users.update_one(
-            {"_id": user_object_id},
-            {"$set": {"url_avt": url_avt, "avatar_gcs_url": gs_url, "updated_at": now}},
-        )
+        update_fields = {
+            "url_avt": url_avt,
+            "avatar_gcs_url": gs_url,
+            "avatar_object_name": object_name,
+            "avatar_filename": avatar.filename or filename,
+            "avatar_content_type": content_type,
+            "avatar_size": len(content),
+            "avatar_data": Binary(content),
+            "updated_at": now,
+        }
+        await db.users.update_one({"_id": user_object_id}, {"$set": update_fields})
         user["url_avt"] = url_avt
         user["avatar_gcs_url"] = gs_url
         user["updated_at"] = now
     except HTTPException:
         raise
-    except (OSError, RuntimeError) as exc:
-        raise HTTPException(status_code=502, detail=f"Khong luu duoc anh dai dien len Google Storage: {exc}") from exc
     except PyMongoError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -596,7 +611,10 @@ async def view_avatar(user_id: str):
 
     try:
         db = get_database()
-        user = await db.users.find_one({"_id": ObjectId(user_id)}, {"avatar_gcs_url": 1, "url_avt": 1})
+        user = await db.users.find_one(
+            {"_id": ObjectId(user_id)},
+            {"avatar_gcs_url": 1, "url_avt": 1, "avatar_data": 1, "avatar_content_type": 1},
+        )
     except PyMongoError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -609,16 +627,25 @@ async def view_avatar(user_id: str):
     gs_url = user.get("avatar_gcs_url")
     if not gs_url and isinstance(user.get("url_avt"), str) and str(user["url_avt"]).startswith("gs://"):
         gs_url = user["url_avt"]
-    if not gs_url:
-        raise HTTPException(status_code=404, detail="Tai khoan chua co avatar tren Google Storage.")
 
-    try:
-        content, media_type = download_storage_bytes(str(gs_url))
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Khong doc duoc avatar tu Google Storage: {exc}") from exc
+    if gs_url:
+        try:
+            content, media_type = download_storage_bytes(str(gs_url))
+            return Response(
+                content=content,
+                media_type=media_type,
+                headers={"Cache-Control": "public, max-age=300"},
+            )
+        except Exception as exc:
+            if not user.get("avatar_data"):
+                raise HTTPException(status_code=502, detail=f"Khong doc duoc avatar tu Google Storage: {exc}") from exc
 
-    return Response(
-        content=content,
-        media_type=media_type,
-        headers={"Cache-Control": "public, max-age=300"},
-    )
+    avatar_data = user.get("avatar_data")
+    if avatar_data:
+        return Response(
+            content=bytes(avatar_data),
+            media_type=user.get("avatar_content_type") or "application/octet-stream",
+            headers={"Cache-Control": "public, max-age=300"},
+        )
+
+    raise HTTPException(status_code=404, detail="Tai khoan chua co avatar.")
