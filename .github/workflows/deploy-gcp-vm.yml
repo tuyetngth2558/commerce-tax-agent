@@ -55,8 +55,6 @@ jobs:
           key: ${{ secrets.GCP_VM_SSH_KEY }}
           port: 22
           envs: GIT_BRANCH
-          # Lần đầu: tránh fail vì chưa có host key trên runner. Có thể thắt chặt sau (host_public_key).
-          ssh_extra_args: -o StrictHostKeyChecking=accept-new
           script_stop: true
           script: |
             set -e
