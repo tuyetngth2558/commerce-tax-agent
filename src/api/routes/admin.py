@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from ..db import get_database, serialize_mongo
+from .notifications import bump_kaify_bot_version, create_broadcast_notification
 from ..services.mongo_rag_ingest import PUBLIC_NAMESPACE, MongoRagIngestor
 router = APIRouter()
 
@@ -222,6 +223,16 @@ async def create_rag_document(
         result = await db.rag_documents.insert_one(doc)
         doc["_id"] = result.inserted_id
         if doc["status"] == "active":
+            version = await bump_kaify_bot_version(db, admin["_id"])
+            await create_broadcast_notification(
+                db,
+                title=f"Kaify Bot bản {version} đã được cập nhật",
+                detail=f"Nội dung chatbot mới: {doc['title']}",
+                version=version,
+                entity_type="rag_documents",
+                entity_id=doc["_id"],
+                created_by=admin["_id"],
+            )
             background_tasks.add_task(_sync_rag_document_index, str(doc["_id"]))
         return {"document": _rag_document_response(doc)}
     except Exception as exc:
@@ -235,7 +246,7 @@ async def update_rag_document(
     background_tasks: BackgroundTasks,
     admin_user_id: str = Query(...),
 ):
-    await _require_admin(admin_user_id)
+    admin = await _require_admin(admin_user_id)
     db = get_database()
     oid = _object_id(document_id, "document_id")
     existing = await db.rag_documents.find_one({"_id": oid})
@@ -264,7 +275,18 @@ async def update_rag_document(
         )
         if not result:
             raise HTTPException(status_code=404, detail="Khong tim thay tai lieu RAG.")
-        background_tasks.add_task(_sync_rag_document_index, str(result["_id"]))
+        if result.get("status") == "active":
+            version = await bump_kaify_bot_version(db, admin["_id"])
+            await create_broadcast_notification(
+                db,
+                title=f"Kaify Bot bản {version} đã được cập nhật",
+                detail=f"Nội dung chatbot vừa cập nhật: {result.get('title')}",
+                version=version,
+                entity_type="rag_documents",
+                entity_id=result["_id"],
+                created_by=admin["_id"],
+            )
+            background_tasks.add_task(_sync_rag_document_index, str(result["_id"]))
         return {"document": _rag_document_response(result)}
     except HTTPException:
         raise
