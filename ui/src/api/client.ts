@@ -13,6 +13,7 @@ import type {
   CreateUserFeedbackResponse,
   CreateStorePayload,
   CreateUsageEventPayload,
+  CreateNotificationPayload,
   DatabaseHealthResponse,
   ExtractionResponse,
   ExplainResponse,
@@ -29,6 +30,7 @@ import type {
   MongoRagIngestPayload,
   MongoRagIngestResponse,
   MongoRagStatusResponse,
+  NotificationsResponse,
   PlatformsResponse,
   PrivateRagSearchPayload,
   PrivateRagSearchResponse,
@@ -337,6 +339,35 @@ export async function createUserFeedback(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  });
+}
+
+export async function getNotifications(userId: string): Promise<NotificationsResponse> {
+  return apiFetch(`/api/notifications?user_id=${encodeURIComponent(userId)}`);
+}
+
+export async function createNotification(
+  body: CreateNotificationPayload
+): Promise<{ notification: NotificationsResponse['notifications'][number] }> {
+  return apiFetch('/api/notifications', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function markNotificationsRead(
+  userId: string,
+  options: { notificationId?: string; all?: boolean } = { all: true }
+): Promise<{ ok: boolean }> {
+  return apiFetch('/api/notifications/read', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      user_id: userId,
+      notification_id: options.notificationId ?? null,
+      all: options.all ?? false,
+    }),
   });
 }
 
