@@ -41,6 +41,7 @@ from .routes import (
 ensure_stdio_utf8()
 
 STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage"
+STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager

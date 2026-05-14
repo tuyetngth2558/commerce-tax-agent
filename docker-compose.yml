@@ -11,6 +11,7 @@
 #   Pinecone        — set PINECONE_API_KEY trong .env
 #   Google Cloud Storage — file JSON trên HOST: set GCP_SA_KEY_HOST (đường dẫn tuyệt đối).
 #   Trong container luôn đọc tại /run/secrets/gcp-sa-key.json (xem environment bên dưới).
+#   Backend upload/static: volume scaify-backend-storage → /app/storage (bền khi recreate container).
 # ─────────────────────────────────────────────────────────────────────────────
 
 services:
@@ -32,6 +33,8 @@ services:
       # HOST: đường dẫn tuyệt đối tới file JSON (VM ví dụ: /app/secrets/gcp-sa-key.json)
       # CONTAINER: luôn /run/secrets/gcp-sa-key.json
       - ${GCP_SA_KEY_HOST:-/dev/null}:/run/secrets/gcp-sa-key.json:ro
+      # Upload / file tạm backend — giữ dữ liệu khi docker compose down/up hoặc rebuild image
+      - scaify-backend-storage:/app/storage
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
       interval: 30s
@@ -86,3 +89,7 @@ services:
 networks:
   scaify-net:
     driver: bridge
+
+volumes:
+  scaify-backend-storage:
+    name: scaify-backend-storage
