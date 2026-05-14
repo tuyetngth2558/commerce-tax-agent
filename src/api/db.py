@@ -70,6 +70,9 @@ async def warm_database() -> None:
         await db.user_feedback.create_index([("user_id", 1), ("created_at", -1)])
         await db.usage_events.create_index([("event_type", 1), ("created_at", -1)])
         await db.usage_events.create_index([("user_id", 1), ("created_at", -1)])
+        await db.notifications.create_index([("target_type", 1), ("user_id", 1), ("created_at", -1)])
+        await db.notification_reads.create_index([("user_id", 1), ("notification_id", 1)], unique=True)
+        await db.app_versions.create_index("key", unique=True)
     except Exception as exc:
         logger.warning("MongoDB warm-up/index setup failed: %s", exc)
 
