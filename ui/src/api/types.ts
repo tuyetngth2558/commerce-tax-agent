@@ -261,6 +261,33 @@ export type CreateUserFeedbackResponse = {
   feedback: UserFeedback;
 };
 
+export type NotificationItem = {
+  id: string;
+  target_type: 'broadcast' | 'user' | string;
+  user_id?: string | null;
+  title: string;
+  detail: string;
+  type: string;
+  source?: string | null;
+  version?: string | null;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  created_at?: string | null;
+  read: boolean;
+};
+
+export type NotificationsResponse = {
+  notifications: NotificationItem[];
+};
+
+export type CreateNotificationPayload = {
+  user_id: string;
+  title: string;
+  detail?: string | null;
+  type?: string;
+  source?: string;
+};
+
 export type UserStatsResponse = {
   totals: {
     total_users: number;
