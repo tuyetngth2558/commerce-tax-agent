@@ -31,7 +31,7 @@ PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "tax-law")
 # --- Search ---
 BM25_TOP_K: int = 20
 DENSE_TOP_K: int = 20
-HYBRID_TOP_K: int = 20
+HYBRID_TOP_K: int = 10 
 RERANK_TOP_K: int = 3
 
 # --- Generation (LLM) ---

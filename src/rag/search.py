@@ -38,6 +38,7 @@ from config import (
     PINECONE_API_KEY,
     PINECONE_INDEX_NAME,
 )
+from rag.langsmith_trace import traceable
 
 # Pinecone upsert batch size (hard limit: 2MB per request; 100 vectors is safe)
 _PINECONE_BATCH_SIZE = 100
@@ -362,6 +363,33 @@ class HybridSearch:
             self._dense_ready = False
             print(f"[HybridSearch] Pinecone indexing failed, BM25-only: {exc}")
 
+    @traceable(name="rag.hybrid.bm25", run_type="retriever")
+    def _bm25_search(self, query: str) -> list[SearchResult]:
+        return self.bm25.search(query, top_k=BM25_TOP_K)
+
+    @traceable(name="rag.hybrid.dense", run_type="retriever")
+    def _dense_search(self, query: str, filter: dict | None) -> list[SearchResult]:
+        if self.dense is None or not self._dense_ready:
+            return []
+        try:
+            return self.dense.search(query, top_k=DENSE_TOP_K, filter=filter)
+        except Exception as exc:
+            self._dense_ready = False
+            print(f"[HybridSearch] Dense search error, fallback BM25: {exc}")
+            return []
+
+    @traceable(name="rag.hybrid.rrf", run_type="chain")
+    def _fuse_rrf(
+        self,
+        bm25_results: list[SearchResult],
+        dense_results: list[SearchResult],
+        top_k: int,
+    ) -> list[SearchResult]:
+        return reciprocal_rank_fusion(
+            [bm25_results, dense_results], top_k=top_k
+        )
+
+    @traceable(name="rag.hybrid_search", run_type="chain")
     def search(
         self,
         query: str,
@@ -377,21 +405,9 @@ class HybridSearch:
             filter: Metadata filter chuyển thẳng cho Pinecone
                     (e.g. {"chuong": {"$eq": "I"}, "dieu": {"$eq": "5"}}).
         """
-        bm25_results = self.bm25.search(query, top_k=BM25_TOP_K)
-        dense_results: list[SearchResult] = []
-
-        if self.dense is not None and self._dense_ready:
-            try:
-                dense_results = self.dense.search(
-                    query, top_k=DENSE_TOP_K, filter=filter
-                )
-            except Exception as exc:
-                self._dense_ready = False
-                print(f"[HybridSearch] Dense search error, fallback BM25: {exc}")
-
-        return reciprocal_rank_fusion(
-            [bm25_results, dense_results], top_k=top_k
-        )
+        bm25_results = self._bm25_search(query)
+        dense_results = self._dense_search(query, filter)
+        return self._fuse_rrf(bm25_results, dense_results, top_k)
 
 
 # ─── CLI smoke test ───────────────────────────────────────────────────────────

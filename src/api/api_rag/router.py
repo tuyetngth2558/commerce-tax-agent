@@ -32,7 +32,7 @@ from config import (  # noqa: E402
     DATA_DIR,
 )
 from rag.generation import AnswerGenerator, Citation  # noqa: E402
-from rag.generation import _check_hallucination, _extract_citations  # noqa: E402
+from rag.langsmith_trace import trace  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
 
 from .schemas import (  # noqa: E402
@@ -116,62 +116,38 @@ def stream_rich(
         gen.rerank_top_k = req.rerank_top_k
 
         try:
-            # 1) Retrieve + rerank (giống ask)
-            searcher = gen._get_searcher()
-            search_results = searcher.search(
-                req.query,
-                top_k=req.retrieve_top_k,
-                filter=req.metadata_filter,
-            )
-            contexts = gen._rerank(req.query, search_results) if search_results else []
+            with trace(
+                name="rag.stream_rich",
+                run_type="chain",
+                inputs={"query": req.query, "retrieve_top_k": req.retrieve_top_k},
+            ):
+                # 1) Retrieve + rerank (cùng span con như rag.answer)
+                search_results = gen._retrieve(
+                    req.query,
+                    req.retrieve_top_k,
+                    metadata_filter=req.metadata_filter,
+                )
+                contexts = gen._rerank(req.query, search_results) if search_results else []
 
-            # 2) Build prompt
-            from rag.generation import _build_user_message, _format_context_block  # noqa: E402
+                # 2) Build prompt
+                user_message = gen._build_user_prompt(req.query, contexts)
 
-            context_block = _format_context_block(contexts)
-            user_message = _build_user_message(req.query, context_block)
-
-            # 3) Stream token realtime
-            answer_parts: list[str] = []
-            tokens_used = 0
-            stream_response = gen._llm.chat.completions.create(
-                model=gen.model,
-                messages=[
-                    {"role": "system", "content": gen._system_prompt},
-                    {"role": "user",   "content": user_message},
-                ],
-                temperature=gen.temperature,
-                max_tokens=gen.max_tokens,
-                top_p=gen.top_p,
-                stream=True,
-                stream_options={"include_usage": True},
-            )
-            for chunk in stream_response:
-                if not chunk.choices:
-                    # chunk cuối chứa usage (stream_options)
-                    if chunk.usage:
-                        tokens_used = chunk.usage.total_tokens or 0
-                    continue
-                delta = chunk.choices[0].delta
-                token = delta.content or ""
-                if token:
+                # 3) Stream token realtime
+                answer_parts: list[str] = []
+                usage_holder: list[int] = []
+                for token in gen._iter_llm_stream(
+                    user_message, usage_holder=usage_holder
+                ):
                     answer_parts.append(token)
                     yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
 
-            # 4) Finalize (giống ask)
-            raw_answer = "".join(answer_parts).strip()
-            is_risk, risk_reason = _check_hallucination(raw_answer, contexts)
-            citations = _extract_citations(raw_answer, contexts)
+                tokens_used = usage_holder[0] if usage_holder else 0
 
-            answer = raw_answer
-            if is_risk:
-                answer = (
-                    raw_answer
-                    + "\n\n---\n"
-                    + "⚠️ *Lưu ý: Một phần câu trả lời có thể không có căn cứ "
-                    + "từ văn bản pháp luật trong cơ sở dữ liệu. "
-                    + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý.*"
-                )
+            # 4) Finalize (giống ask) — ngoài trace stream_rich để root span chỉ tới hết stream
+            raw_answer = "".join(answer_parts).strip()
+            answer, citations, is_risk, risk_reason = gen._finalize(
+                raw_answer, contexts
+            )
 
             final_payload = {
                 "type": "final",

@@ -51,6 +51,14 @@ async def lifespan(app: FastAPI):
     khi nhận request đầu tiên để tránh timeout.
     """
     logger.info("RAG API — khởi động, warm-up pipeline...")
+    tracing_on = (
+        os.getenv("LANGSMITH_TRACING", "").lower() in ("true", "1")
+        or os.getenv("LANGCHAIN_TRACING_V2", "").lower() in ("true", "1")
+    )
+    if tracing_on:
+        proj = os.getenv("LANGSMITH_PROJECT") or os.getenv("LANGCHAIN_PROJECT", "")
+        logger.info("LangSmith tracing bật — project=%s", proj or "(default)")
+
     try:
         gen = get_generator()
         searcher = gen._get_searcher()

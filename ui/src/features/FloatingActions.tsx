@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { createUsageEvent, createUserFeedback, ragStreamRich } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
 import { pushUserNotification } from '../utils/notifications';
+import { RagMarkdown } from '../components/RagMarkdown';
+import { groupRagCitationsByDocument } from '../utils/groupRagCitations';
 
 type Role = 'assistant' | 'user';
 
@@ -132,6 +134,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
               latency_ms: resp.latency_ms,
               model: resp.model,
               tokens_used: resp.tokens_used,
+              is_hallucination_risk: resp.is_hallucination_risk,
             },
           }).catch(() => undefined);
           if (!showChatRef.current) {
@@ -350,12 +353,17 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                       m.role === 'assistant' ? 'border-slate-200 bg-white' : 'ml-auto border-primary/20 bg-primary text-white'
                     }`}
                   >
-                    {/* Nội dung tin nhắn — whitespace-pre-wrap để giữ xuống dòng markdown */}
-                    {m.isStreaming && !m.text ? (
-                      <span className="flex items-center gap-1.5 text-slate-400">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        Đang tìm kiếm văn bản pháp luật...
-                      </span>
+                    {m.role === 'assistant' ? (
+                      m.isStreaming && !m.text ? (
+                        <span className="flex items-center gap-1.5 text-slate-400">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Đang tìm kiếm văn bản pháp luật...
+                        </span>
+                      ) : m.isStreaming ? (
+                        <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-800">{m.text}</p>
+                      ) : (
+                        <RagMarkdown content={m.text} />
+                      )
                     ) : (
                       <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
                     )}
@@ -365,36 +373,42 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                       <span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-primary" />
                     )}
 
-                    {/* Citations với URL + fallback URL parse từ answer text */}
-                    {m.role === 'assistant' && !m.isStreaming && (
-                      <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
-                        {(m.citations || []).some((c) => Boolean(c.url)) && (
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                            Tài liệu tham khảo
-                          </p>
-                        )}
-                        {(m.citations || [])
-                          .filter((c) => Boolean(c.url))
-                          .map((c, i) => (
-                            <div key={`cite-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
-                              <span className="mt-0.5 shrink-0 font-semibold text-primary">§</span>
-                              <span>
-                                {c.law_id && <span className="font-medium">{c.law_id}</span>}
-                                {c.dieu && c.dieu !== 'N/A' && <span> — Điều {c.dieu}</span>}
-                                <a
-                                  href={c.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline"
-                                >
-                                  <ExternalLink className="h-3 w-3" />
-                                  Xem văn bản
-                                </a>
-                              </span>
-                            </div>
-                          ))}
-                      </div>
-                    )}
+                    {m.role === 'assistant' &&
+                      !m.isStreaming &&
+                      (() => {
+                        const grouped = groupRagCitationsByDocument(m.citations || []);
+                        if (grouped.length === 0) return null;
+                        return (
+                          <div className="mt-2 space-y-1 border-t border-slate-100 pt-2">
+                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                              Tài liệu tham khảo
+                            </p>
+                            {grouped.map((g, i) => (
+                              <div key={`cite-${g.url}-${i}`} className="flex items-start gap-1.5 text-[11px] text-slate-500">
+                                <span className="mt-0.5 shrink-0 font-semibold text-primary">•</span>
+                                <span>
+                                  <span className="font-medium">{g.lawLabel}</span>
+                                  {g.dieuList.length > 0 && (
+                                    <span>
+                                      {' '}
+                                      — Điều {g.dieuList.join(', ')}
+                                    </span>
+                                  )}
+                                  <a
+                                    href={g.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    Xem văn bản
+                                  </a>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
                     {/* Nút feedback */}
                     {m.role === 'assistant' && !m.isStreaming && (
