@@ -128,7 +128,7 @@ flowchart TB
 
 ## 9. Tài liệu liên quan
 
-- Scope & thuế mới: `docs/explain_tax_new_scope/`
+- Scope & thuế mới: `docs/explain_tax_new_scope/` (xem `12-tax-logic-new-scope.md`, `13-alert-rules-new-scope.md`, `14-explain-and-editable-fields.md`)
 - Hướng dẫn agent: `AGENTS.md`
 
 ---

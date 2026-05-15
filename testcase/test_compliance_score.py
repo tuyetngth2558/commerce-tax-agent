@@ -27,7 +27,8 @@ def test_case1_beautiful_profile_score_100():
     assert compliance_ui_band(r["score"]) == "OK"
 
 
-def test_case2_medium_profile_score_49():
+def test_case2_medium_profile_score_59():
+    """Penalties: VLM 15 + recon(4%) 20 + correction 3 + freshness(>7d) 3 = 41 → score 59."""
     r = compute_compliance_score(
         missing_required_fields=0,
         vlm_needs_confirmation=True,
@@ -36,5 +37,5 @@ def test_case2_medium_profile_score_49():
         correction_count_last_30d=1,
         days_since_last_upload=10,
     )
-    assert r["score"] == 49
+    assert r["score"] == 59
     assert compliance_ui_band(r["score"]) == "BLOCK"

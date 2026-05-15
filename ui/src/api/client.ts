@@ -169,18 +169,26 @@ export function auditLogFileUrl(
   return b ? `${b}${p}` : p;
 }
 
-export async function getComplianceSummary(userId?: string | null): Promise<ComplianceSummaryResponse> {
-  const query = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+export async function getComplianceSummary(
+  userId?: string | null,
+  storeId?: string | null
+): Promise<ComplianceSummaryResponse> {
+  const params = new URLSearchParams();
+  if (userId) params.set('user_id', userId);
+  if (storeId) params.set('store_id', storeId);
+  const query = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/api/compliance/summary${query}`);
 }
 
 export async function getYearEndSummary(
   year?: number,
-  userId?: string | null
+  userId?: string | null,
+  storeId?: string | null
 ): Promise<YearEndSummaryResponse> {
   const params = new URLSearchParams();
   if (typeof year === 'number') params.set('year', String(year));
   if (userId) params.set('user_id', userId);
+  if (storeId) params.set('store_id', storeId);
   const query = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/api/year-end/summary${query}`);
 }

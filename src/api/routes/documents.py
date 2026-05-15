@@ -387,6 +387,7 @@ async def list_documents(
         if not ObjectId.is_valid(store_id):
             raise HTTPException(status_code=400, detail="store_id khong hop le.")
         store_filter = [ObjectId(store_id)]
+    selected_store_id = str(store_filter[0]) if store_id and store_filter else None
 
     # ── Collect documents từ các collection ──────────────────────────────
     items: list[DocumentItem] = []
@@ -489,6 +490,11 @@ async def list_documents(
         "actor_id": user_oid,
         "new_value.job_id": {"$exists": True, "$ne": None},
     }
+    if selected_store_id:
+        store_match_values: list[Any] = [selected_store_id]
+        if ObjectId.is_valid(selected_store_id):
+            store_match_values.append(ObjectId(selected_store_id))
+        audit_query["new_value.store_id"] = {"$in": store_match_values}
     try:
         audit_docs = await db.audit_logs.find(audit_query).sort("created_at", -1).limit(200).to_list(length=200)
     except Exception as exc:
