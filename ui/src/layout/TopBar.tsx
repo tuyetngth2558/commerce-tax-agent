@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell, BookOpen, ChevronRight, Info, Menu, MessageSquareText, Search, Settings, Sparkles, UserPlus, X } from 'lucide-react';
 import { Input } from '../components/ui/Input';
@@ -143,6 +143,7 @@ export default function TopBar({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [supportInfoOpen, setSupportInfoOpen] = useState(false);
   const [userNotifications, setUserNotifications] = useState<UserNotification[]>([]);
+  const sentClientNotificationKeys = useRef<Set<string>>(new Set());
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem(notificationStorageKey) || '[]') as string[];
@@ -195,6 +196,9 @@ export default function TopBar({
         type: detail.type || 'system',
         read: false,
       };
+      const dedupeKey = detail.id || `${nextItem.type}:${nextItem.title}:${nextItem.detail}`;
+      if (sentClientNotificationKeys.current.has(dedupeKey)) return;
+      sentClientNotificationKeys.current.add(dedupeKey);
       createNotification({
         user_id: currentUser.id,
         title: nextItem.title,

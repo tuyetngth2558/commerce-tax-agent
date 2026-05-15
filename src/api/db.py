@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import logging
 from functools import lru_cache
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -86,7 +86,11 @@ def close_mongo_client() -> None:
 def serialize_mongo(value: Any) -> Any:
     if isinstance(value, ObjectId):
         return str(value)
-    if isinstance(value, (datetime, date)):
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.isoformat()
+    if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, list):
         return [serialize_mongo(item) for item in value]
