@@ -27,6 +27,9 @@ EMBEDDING_DIM: int = 1024
 # --- Pinecone ---
 PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
 PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "tax-law")
+# Namespace vector từ admin upload — "" = Pinecone default namespace
+PINECONE_PUBLIC_NAMESPACE: str = os.getenv("PINECONE_PUBLIC_NAMESPACE", "")
+PINECONE_PRIVATE_NAMESPACE: str = os.getenv("PINECONE_PRIVATE_NAMESPACE", "user-data")
 
 # --- Search ---
 BM25_TOP_K: int = 20

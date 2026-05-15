@@ -4,7 +4,7 @@ router.py — FastAPI router cho RAG pipeline.
 Endpoints:
     GET  /rag/health        — kiểm tra trạng thái pipeline
     POST /rag/stream-rich   — hỏi đáp pháp lý (stream + metadata đầy đủ)
-    POST /rag/ingest        — nạp / cập nhật văn bản pháp luật vào Pinecone
+    POST /rag/ingest        — re-index tài liệu admin (MongoDB → Pinecone)
 """
 
 from __future__ import annotations
@@ -28,9 +28,10 @@ if _src_dir not in sys.path:
 from config import (  # noqa: E402
     LLM_MODEL,
     PINECONE_INDEX_NAME,
+    PINECONE_PUBLIC_NAMESPACE,
     RERANK_TOP_K,
-    DATA_DIR,
 )
+from api.services.mongo_rag_ingest import MongoRagIngestor  # noqa: E402
 from rag.generation import AnswerGenerator, Citation  # noqa: E402
 from rag.langsmith_trace import trace  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
@@ -187,55 +188,48 @@ def stream_rich(
 @router.post(
     "/ingest",
     response_model=IngestResponse,
-    summary="Nạp văn bản pháp luật vào Pinecone",
+    summary="Re-index tài liệu admin (MongoDB → Pinecone)",
     description=(
-        "Load file .md / .txt từ thư mục data, chunk, embed, upsert lên Pinecone.\n\n"
-        "Dùng khi mới thêm / cập nhật văn bản pháp luật.\n\n"
-        "⚠️ Endpoint này chạy đồng bộ và có thể mất vài phút tuỳ số lượng file."
+        "Index lại các bản ghi `rag_documents` (status=active) đã upload từ trang admin.\n\n"
+        "Nguồn duy nhất cho corpus pháp luật công khai — không đọc file .md từ thư mục data.\n\n"
+        "Thêm/sửa từng bài trên admin thường tự index nền; endpoint này dùng khi cần re-index hàng loạt.\n\n"
+        "⚠️ Chạy đồng bộ, có thể mất vài phút."
     ),
 )
 def ingest(req: IngestRequest) -> IngestResponse:
-    import importlib
+    namespace = (req.namespace or PINECONE_PUBLIC_NAMESPACE).strip()
 
+    ingestor = MongoRagIngestor()
     try:
-        ingest_mod = importlib.import_module("rag.ingest")
-    except ModuleNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail=f"Module rag.ingest không tìm thấy: {exc}",
-        ) from exc
-
-    data_dir = req.data_dir or DATA_DIR
-    if not os.path.isdir(data_dir):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"data_dir không tồn tại: {data_dir}",
-        )
-
-    try:
-        result = ingest_mod.run_ingest(
-            data_dir=data_dir,
-            strategy=req.strategy,
-            namespace=req.namespace,
+        result = ingestor.ingest_public(
+            limit=req.limit,
+            namespace=namespace,
             dry_run=req.dry_run,
-        )
-    except AttributeError:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="rag.ingest chưa export hàm run_ingest(). Xem hướng dẫn trong ingest.py.",
+            clear=req.clear_namespace,
         )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Ingest thất bại: {exc}",
         ) from exc
+    finally:
+        ingestor.close()
+
+    chunks = int(result.get("chunks", 0))
+    upserted = int(result.get("upserted", 0))
+
+    ns_display = namespace or "(default)"
 
     return IngestResponse(
         status="ok" if not req.dry_run else "dry_run",
-        strategy=req.strategy,
-        namespace=req.namespace or "(default)",
-        chunks_total=result.get("chunks_total", 0),
-        chunks_upserted=result.get("chunks_upserted", 0),
+        namespace=ns_display,
+        documents=int(result.get("documents", 0)),
+        chunks_total=chunks,
+        chunks_upserted=upserted,
         dry_run=req.dry_run,
-        message=result.get("message", "Ingest hoàn tất."),
+        message=(
+            f"[DRY RUN] {chunks:,} chunks tính từ {result.get('documents', 0)} tài liệu admin."
+            if req.dry_run
+            else f"{upserted:,} vectors upsert từ {result.get('documents', 0)} tài liệu admin."
+        ),
     )

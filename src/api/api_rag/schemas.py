@@ -28,21 +28,27 @@ class AskRequest(BaseModel):
 
 
 class IngestRequest(BaseModel):
-    data_dir: str | None = Field(
-        None,
-        description="Đường dẫn thư mục chứa file .md/.txt (để trống = dùng DATA_DIR từ config)",
+    """Re-index toàn bộ tài liệu active từ MongoDB rag_documents (nguồn admin upload)."""
+
+    limit: int = Field(500, ge=1, le=2000, description="Số tài liệu active tối đa cần index")
+    namespace: str = Field(
+        "",
+        description='Pinecone namespace ("" = default namespace, hoặc PINECONE_PUBLIC_NAMESPACE)',
     )
-    strategy: str = Field(
-        "hierarchical",
-        pattern="^(hierarchical|structure_aware)$",
-        description="Chiến lược chunking: 'hierarchical' (mặc định) hoặc 'structure_aware'",
-    )
-    namespace: str = Field("", description="Pinecone namespace (để trống = default namespace)")
     dry_run: bool = Field(False, description="Nếu True, chỉ tính chunk không upsert lên Pinecone")
+    clear_namespace: bool = Field(
+        False,
+        description="Xóa toàn bộ vectors trong namespace trước khi upsert",
+    )
 
     model_config = {
         "json_schema_extra": {
-            "example": {"strategy": "hierarchical", "namespace": "", "dry_run": False}
+            "example": {
+                "limit": 500,
+                "namespace": "",
+                "dry_run": False,
+                "clear_namespace": False,
+            }
         }
     }
 
@@ -82,8 +88,8 @@ class AskResponse(BaseModel):
 
 class IngestResponse(BaseModel):
     status: str
-    strategy: str
     namespace: str
+    documents: int = 0
     chunks_total: int
     chunks_upserted: int
     dry_run: bool

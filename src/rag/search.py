@@ -37,6 +37,7 @@ from config import (
     HYBRID_TOP_K,
     PINECONE_API_KEY,
     PINECONE_INDEX_NAME,
+    PINECONE_PUBLIC_NAMESPACE,
 )
 from rag.langsmith_trace import traceable
 
@@ -340,12 +341,14 @@ class HybridSearch:
 
         try:
             self.dense = DenseSearch()
-            # Auto-probe Pinecone: nếu index đã có data (qua ingest.py),
-            # set _dense_ready = True ngay để search-only pipeline hoạt động
-            # mà không cần gọi .index() trước.
+            # Auto-probe Pinecone (dữ liệu từ admin → namespace PINECONE_PUBLIC_NAMESPACE).
             self.dense._get_index()
             self._dense_ready = True
-            print(f"[HybridSearch] Pinecone index '{PINECONE_INDEX_NAME}' connected — dense search ready.")
+            ns_label = PINECONE_PUBLIC_NAMESPACE or "(default)"
+            print(
+                f"[HybridSearch] Pinecone '{PINECONE_INDEX_NAME}' "
+                f"ns='{ns_label}' — dense search ready."
+            )
         except Exception as exc:
             print(f"[HybridSearch] Dense search unavailable, BM25-only mode: {exc}")
 
@@ -372,7 +375,12 @@ class HybridSearch:
         if self.dense is None or not self._dense_ready:
             return []
         try:
-            return self.dense.search(query, top_k=DENSE_TOP_K, filter=filter)
+            return self.dense.search(
+                query,
+                top_k=DENSE_TOP_K,
+                namespace=PINECONE_PUBLIC_NAMESPACE,
+                filter=filter,
+            )
         except Exception as exc:
             self._dense_ready = False
             print(f"[HybridSearch] Dense search error, fallback BM25: {exc}")

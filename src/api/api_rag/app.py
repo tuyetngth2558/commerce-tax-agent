@@ -14,7 +14,7 @@ ReDoc:       http://localhost:8001/redoc
 Endpoints:
     GET  /rag/health      — kiểm tra trạng thái (Pinecone + model)
     POST /rag/stream-rich — hỏi đáp pháp lý streaming SSE (token realtime + metadata đầy đủ)
-    POST /rag/ingest      — nạp văn bản pháp luật vào Pinecone
+    POST /rag/ingest      — re-index tài liệu admin (MongoDB → Pinecone)
 """
 
 from __future__ import annotations
@@ -94,8 +94,8 @@ app = FastAPI(
         "  → GenerationResult\n"
         "```\n\n"
         "**Bắt đầu nhanh:**\n"
-        "1. Đảm bảo `.env` có `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`, `DEFAULT_API_KEY`, `DEFAULT_BASE_URL`, `DEFAULT_MODEL_ID`, và **`JINA_API_KEY`** (rerank).\n"
-        "2. Nếu Pinecone index chưa có dữ liệu, gọi `POST /rag/ingest` trước.\n"
+        "1. Đảm bảo `.env` có `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PUBLIC_NAMESPACE`, `DEFAULT_API_KEY`, `DEFAULT_BASE_URL`, `DEFAULT_MODEL_ID`, và **`JINA_API_KEY`** (rerank).\n"
+        "2. Thêm nội dung trên **trang admin** (status=active) — tự index Pinecone; hoặc `POST /rag/ingest` để re-index hàng loạt.\n"
         "3. Gọi `POST /rag/stream-rich` với `{\"query\": \"câu hỏi của bạn\"}`."
     ),
     docs_url="/docs",

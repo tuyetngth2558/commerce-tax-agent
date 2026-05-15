@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -13,12 +14,20 @@ from bson import ObjectId
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
-
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
+_SRC_DIR = _PROJECT_ROOT / "src"
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
 load_dotenv(_PROJECT_ROOT / ".env")
 load_dotenv()
 
-PUBLIC_NAMESPACE = os.getenv("PINECONE_PUBLIC_NAMESPACE", "tax-law")
+from config import PINECONE_PUBLIC_NAMESPACE  # noqa: E402
+from rag.ingest import _get_pinecone_index, ingest_documents  # noqa: E402
+
+_PUBLIC_CHUNK_STRATEGY = "structure_then_hierarchical"
+
+PUBLIC_NAMESPACE = PINECONE_PUBLIC_NAMESPACE  # "" = Pinecone default namespace
 PRIVATE_NAMESPACE = os.getenv("PINECONE_PRIVATE_NAMESPACE", "user-data")
 INDEX_VERSION = os.getenv("MONGO_RAG_INDEX_VERSION", "mongo-rag-v1")
 CHUNK_CHARS = int(os.getenv("MONGO_RAG_CHUNK_CHARS", "1800"))
@@ -26,7 +35,6 @@ CHUNK_OVERLAP = int(os.getenv("MONGO_RAG_CHUNK_OVERLAP", "220"))
 MAX_TEXT_CHARS = int(os.getenv("MONGO_RAG_MAX_TEXT_CHARS", "24000"))
 UPSERT_BATCH = 100
 ENCODE_BATCH = 32
-
 
 @dataclass
 class PreparedDocument:
@@ -171,6 +179,27 @@ def _scalar_lines(value: Any, prefix: str = "", limit: int = 120) -> list[str]:
     return lines
 
 
+def to_ingest_document(prepared: PreparedDocument) -> dict[str, Any]:
+    """
+    Chuyển bản ghi MongoDB → format ingest_documents / load_documents.
+
+    Chunk + upsert dùng pipeline src/rag/ingest.py + src/rag/chunking.py.
+    """
+    source_key = re.sub(r"[^A-Za-z0-9_-]", "_", f"rag_{prepared.source_id}")
+    return {
+        "text": prepared.text,
+        "metadata": {
+            **prepared.metadata,
+            "source": source_key,
+            "path": f"rag_documents/{prepared.source_id}",
+            "title": prepared.title,
+            "source_collection": prepared.source_collection,
+            "source_id": prepared.source_id,
+            "index_version": INDEX_VERSION,
+        },
+    }
+
+
 def chunk_document(doc: PreparedDocument) -> list[PreparedChunk]:
     text = clean_text(doc.text)
     if not text:
@@ -214,7 +243,6 @@ class MongoRagIngestor:
         self.client = MongoClient(_mongo_uri(), serverSelectionTimeoutMS=5000)
         self.db = self.client[_mongo_db_name()]
         self._encoder = None
-        self._pinecone_index = None
 
     def close(self) -> None:
         self.client.close()
@@ -413,10 +441,34 @@ class MongoRagIngestor:
         return str(store.get("user_id")) if store and store.get("user_id") else None
 
     def prepare_chunks(self, docs: list[PreparedDocument]) -> list[PreparedChunk]:
+        """Chunk dữ liệu private (doanh thu, shop) — sliding window; không dùng ingest.py."""
         chunks: list[PreparedChunk] = []
         for doc in docs:
             chunks.extend(chunk_document(doc))
         return chunks
+
+    def _ingest_prepared_documents(
+        self,
+        prepared_docs: list[PreparedDocument],
+        namespace: str,
+        dry_run: bool = False,
+        clear: bool = False,
+    ) -> dict[str, Any]:
+        """Admin corpus: chunk hierarchical + embed + Pinecone qua rag.ingest.ingest_documents."""
+        ingest_docs = [to_ingest_document(p) for p in prepared_docs if p.text.strip()]
+        if not ingest_docs:
+            return {
+                "chunks_total": 0,
+                "chunks_upserted": 0,
+                "chunk_ids_by_source": {},
+            }
+        return ingest_documents(
+            ingest_docs,
+            strategy=_PUBLIC_CHUNK_STRATEGY,
+            namespace=namespace,
+            dry_run=dry_run,
+            clear=clear,
+        )
 
     def _chunk_ids_by_source(self, chunks: list[PreparedChunk]) -> dict[tuple[str, str], list[str]]:
         grouped: dict[tuple[str, str], list[str]] = {}
@@ -428,40 +480,22 @@ class MongoRagIngestor:
             grouped.setdefault((collection, source_id), []).append(chunk.vector_id)
         return grouped
 
-    def _get_pinecone_index(self):
-        from pinecone import Pinecone  # type: ignore[import-untyped]
-
-        api_key = os.getenv("PINECONE_API_KEY", "").strip()
-        if not api_key:
-            raise RuntimeError("Missing PINECONE_API_KEY in environment")
-
-        if self._pinecone_index is None:
-            pc = Pinecone(api_key=api_key)
-            existing = [idx.name for idx in pc.list_indexes()]
-            index_name = _pinecone_index_name()
-            if index_name not in existing:
-                raise RuntimeError(f"Pinecone index '{index_name}' not found. Existing: {existing}")
-            self._pinecone_index = pc.Index(index_name)
-        return self._pinecone_index
-
     def delete_vector_ids(self, vector_ids: list[str], namespace: str) -> int:
         ids = [str(vector_id) for vector_id in vector_ids if vector_id]
         if not ids:
             return 0
-        index = self._get_pinecone_index()
+        index = _get_pinecone_index(namespace, clear=False)
         for start in range(0, len(ids), UPSERT_BATCH):
             index.delete(ids=ids[start:start + UPSERT_BATCH], namespace=namespace)
         return len(ids)
 
     def upsert_chunks(self, chunks: list[PreparedChunk], namespace: str, clear: bool = False) -> int:
+        """Upsert private chunks (sliding window) — admin corpus dùng ingest_documents."""
         if not chunks:
             return 0
         from sentence_transformers import SentenceTransformer  # type: ignore[import-untyped]
 
-        index = self._get_pinecone_index()
-
-        if clear:
-            index.delete(delete_all=True, namespace=namespace)
+        index = _get_pinecone_index(namespace, clear=clear)
 
         if self._encoder is None:
             self._encoder = SentenceTransformer(_embedding_model())
@@ -485,14 +519,26 @@ class MongoRagIngestor:
             index.upsert(vectors=records[start:start + UPSERT_BATCH], namespace=namespace)
         return len(records)
 
-    def ingest_public(self, limit: int = 500, namespace: str = PUBLIC_NAMESPACE, dry_run: bool = False, clear: bool = False) -> dict[str, Any]:
+    def ingest_public(
+        self,
+        limit: int = 500,
+        namespace: str = PUBLIC_NAMESPACE,
+        dry_run: bool = False,
+        clear: bool = False,
+    ) -> dict[str, Any]:
         docs = self.public_documents(limit=limit)
-        chunks = self.prepare_chunks(docs)
-        chunk_ids = self._chunk_ids_by_source(chunks)
-        upserted = 0 if dry_run else self.upsert_chunks(chunks, namespace=namespace, clear=clear)
+        result = self._ingest_prepared_documents(
+            docs, namespace=namespace, dry_run=dry_run, clear=clear,
+        )
+        chunk_ids = result.get("chunk_ids_by_source") or {}
         if not dry_run:
             self._mark_indexed(docs, namespace, chunk_ids)
-        return {"documents": len(docs), "chunks": len(chunks), "upserted": upserted, "namespace": namespace}
+        return {
+            "documents": len(docs),
+            "chunks": int(result.get("chunks_total", 0)),
+            "upserted": int(result.get("chunks_upserted", 0)),
+            "namespace": namespace,
+        }
 
     def ingest_private(
         self,
@@ -537,11 +583,19 @@ class MongoRagIngestor:
         indexed_namespace = _string(doc.get("rag_index_namespace")) or namespace
         old_ids = [str(vector_id) for vector_id in doc.get("rag_vector_ids", []) if vector_id]
         deleted = self.delete_vector_ids(old_ids, indexed_namespace)
-        chunks = self.prepare_chunks([prepared])
-        chunk_ids = self._chunk_ids_by_source(chunks)
-        upserted = self.upsert_chunks(chunks, namespace=namespace)
+        result = self._ingest_prepared_documents(
+            [prepared], namespace=namespace, clear=False,
+        )
+        chunk_ids = result.get("chunk_ids_by_source") or {}
+        upserted = int(result.get("chunks_upserted", 0))
         self._mark_indexed([prepared], namespace, chunk_ids)
-        return {"documents": 1, "chunks": len(chunks), "upserted": upserted, "deleted": deleted, "namespace": namespace}
+        return {
+            "documents": 1,
+            "chunks": int(result.get("chunks_total", 0)),
+            "upserted": upserted,
+            "deleted": deleted,
+            "namespace": namespace,
+        }
 
     def remove_public_document_vectors(self, document_id: str, namespace: str = PUBLIC_NAMESPACE) -> int:
         if not ObjectId.is_valid(document_id):
@@ -593,7 +647,7 @@ class MongoRagIngestor:
                         "rag_index_version": INDEX_VERSION,
                         "rag_vector_ids": ids,
                     },
-                    "$unset": {"rag_index_error": ""},
+                    "$unset": {"rag_index_error": "", "rag_chunk_strategy": ""},
                 },
             )
 

@@ -1,13 +1,14 @@
 """
-Ingest Pipeline — Load → Chunk → Upsert Pinecone
-==================================================
-Chạy script này để đẩy toàn bộ corpus vào Pinecone.
+Ingest Pipeline — Chunk (chunking.py) → Upsert Pinecone
+======================================================
+Pipeline chuẩn dùng chung cho mọi nguồn tài liệu:
 
-Pipeline:
-    1. Load  : đọc tất cả *.md từ DATA_DIR
-    2. Chunk : chunk_hierarchical (children → embed, parents → lưu cache)
-               hoặc chunk_structure_aware (mỗi section = 1 vector)
-    3. Upsert: encode bằng SentenceTransformer → upsert batch lên Pinecone
+    ingest_documents(docs, strategy, namespace)  ← production: MongoDB admin upload
+    run_ingest()                                 ← dev: load *.md từ DATA_DIR
+
+    1. Chunk : structure_then_hierarchical (mặc định) — section → parent/child
+    2. Context store → .cache/parents.json (sections + parents)
+    3. Upsert: SentenceTransformer + Pinecone (_stable_id vector IDs)
 
 Thiết kế:
     • Vector ID stable  : "{source}_{type}_{index}" — idempotent khi re-ingest.
@@ -43,9 +44,11 @@ from config import (
 )
 from rag.chunking import (
     Chunk,
+    build_context_store,
     build_parent_map,
     chunk_hierarchical,
     chunk_structure_aware,
+    chunk_structure_then_hierarchical,
     load_documents,
 )
 
@@ -85,8 +88,11 @@ def _stable_id(chunk: Chunk) -> str:
     chunk_idx = meta.get("chunk_index", 0)
 
     if chunk_type == "child":
-        # parent_id dạng "01-Luat-..._p5" → lấy phần số sau "_p"
-        raw_pid = meta.get("parent_id", "_p0")
+        sec_idx = meta.get("section_index")
+        parent_id = str(meta.get("parent_id") or "").strip()
+        if sec_idx is not None and not parent_id:
+            return f"{source}_sec{sec_idx}_c{chunk_idx}"
+        raw_pid = parent_id or "_p0"
         p_num = raw_pid.rsplit("_p", 1)[-1]
         return f"{source}_c{p_num}_{chunk_idx}"
 
@@ -176,6 +182,32 @@ def load_parent_store() -> dict[str, dict]:
         return {}
     with open(_PARENT_STORE_PATH, encoding="utf-8") as f:
         return json.load(f)
+
+
+def expand_retrieval_context(child_text: str, metadata: dict | None) -> str:
+    """
+    Mở rộng snippet child → full section (Điều) hoặc parent trước khi đưa LLM.
+
+    Ưu tiên: section_id → parent_id → giữ nguyên child_text.
+    """
+    meta = metadata or {}
+    store = load_parent_store()
+    if not store:
+        return child_text
+
+    section_id = str(meta.get("section_id") or "").strip()
+    if section_id and section_id in store:
+        full = str(store[section_id].get("text") or "")
+        if len(full) > len(child_text):
+            return full
+
+    parent_id = str(meta.get("parent_id") or "").strip()
+    if parent_id and parent_id in store:
+        full = str(store[parent_id].get("text") or "")
+        if len(full) > len(child_text):
+            return full
+
+    return child_text
 
 
 # ─── Pinecone upsert ──────────────────────────────────────────────────────────
@@ -275,11 +307,113 @@ def upsert_chunks(
     print(f"      Upsert done in {time.time() - t1:.1f}s")
 
 
-# ─── Main pipeline ────────────────────────────────────────────────────────────
+# ─── Shared document ingest (MongoDB admin, file load, …) ─────────────────────
+
+
+def normalize_ingest_strategy(strategy: str) -> str:
+    """Chuẩn hóa tên strategy."""
+    s = (strategy or "structure_then_hierarchical").strip().lower()
+    if s in ("structure", "structure-aware", "structure_aware"):
+        return "structure_aware"
+    if s in ("combined", "hybrid", "structure_then_hierarchical", "structure-hierarchical"):
+        return "structure_then_hierarchical"
+    if s == "hierarchical":
+        return "hierarchical"
+    return "structure_then_hierarchical"
+
+
+def chunk_documents(
+    docs: list[dict],
+    strategy: str = "structure_then_hierarchical",
+) -> tuple[list[Chunk], dict[str, Chunk]]:
+    """
+    Chunk danh sách documents (cùng format load_documents: {text, metadata}).
+
+    Returns:
+        (index_chunks, context_store) — chỉ children vào Pinecone;
+        sections + parents trong context_store (.cache/parents.json).
+    """
+    effective = normalize_ingest_strategy(strategy)
+    index_chunks: list[Chunk] = []
+    context_store: dict[str, Chunk] = {}
+
+    for doc in docs:
+        text = doc.get("text") or ""
+        meta = doc.get("metadata") or {}
+        if effective == "structure_then_hierarchical":
+            parents, children, sections = chunk_structure_then_hierarchical(
+                text, metadata=meta,
+            )
+            context_store.update(build_context_store(parents, sections))
+            index_chunks.extend(children)
+        elif effective == "hierarchical":
+            parents, children = chunk_hierarchical(text, metadata=meta)
+            context_store.update(build_parent_map(parents))
+            index_chunks.extend(children)
+        else:
+            index_chunks.extend(chunk_structure_aware(text, metadata=meta))
+
+    return index_chunks, context_store
+
+
+def vector_ids_by_chunks(chunks: list[Chunk]) -> dict[tuple[str, str], list[str]]:
+    """Nhóm Pinecone vector ID (_stable_id) theo (source_collection, source_id) trong metadata."""
+    grouped: dict[tuple[str, str], list[str]] = {}
+    for chunk in chunks:
+        collection = str(chunk.metadata.get("source_collection") or "").strip()
+        source_id = str(chunk.metadata.get("source_id") or "").strip()
+        if not collection or not source_id:
+            continue
+        grouped.setdefault((collection, source_id), []).append(_stable_id(chunk))
+    return grouped
+
+
+def ingest_documents(
+    docs: list[dict],
+    strategy: str = "hierarchical",
+    namespace: str = "",
+    dry_run: bool = False,
+    clear: bool = False,
+) -> dict:
+    """
+    Chunk + (tuỳ chọn) upsert Pinecone — pipeline giống run_ingest, không đọc file từ disk.
+
+    Args:
+        docs:      list[{"text": str, "metadata": dict}]
+        strategy:  structure_then_hierarchical | hierarchical | structure_aware
+        namespace: Pinecone namespace ("" = default)
+        dry_run:   Chỉ chunk, không upsert
+        clear:     Xóa namespace trước upsert (batch re-index)
+
+    Returns:
+        chunks_total, chunks_upserted, chunk_ids_by_source, strategy
+    """
+    effective = normalize_ingest_strategy(strategy)
+    index_chunks, context_store = chunk_documents(docs, strategy=effective)
+
+    if context_store:
+        save_parent_store(context_store)
+
+    if not dry_run and index_chunks:
+        if not PINECONE_API_KEY:
+            raise EnvironmentError(
+                "PINECONE_API_KEY chưa set. Thêm vào file .env: PINECONE_API_KEY=pc-..."
+            )
+        upsert_chunks(index_chunks, namespace=namespace, clear=clear)
+
+    return {
+        "chunks_total": len(index_chunks),
+        "chunks_upserted": len(index_chunks) if not dry_run else 0,
+        "chunk_ids_by_source": vector_ids_by_chunks(index_chunks),
+        "strategy": effective,
+    }
+
+
+# ─── File-based CLI pipeline ─────────────────────────────────────────────────
 
 
 def run_ingest(
-    strategy: str = "hierarchical",
+    strategy: str = "structure_then_hierarchical",
     namespace: str = "",
     dry_run: bool = False,
     clear: bool = False,
@@ -289,7 +423,7 @@ def run_ingest(
     Chạy toàn bộ pipeline: load → chunk → (save parents) → upsert.
 
     Args:
-        strategy:  "hierarchical" hoặc "structure_aware".
+        strategy:  "structure_then_hierarchical" (mặc định), "hierarchical", "structure_aware".
         namespace: Pinecone namespace.
         dry_run:   Nếu True → chỉ chunk + in thống kê, không upsert.
         clear:     Nếu True → xóa namespace trước khi upsert.
@@ -327,43 +461,18 @@ def run_ingest(
         sys.exit(1)
     print(f"      {len(docs)} documents loaded in {time.time() - t:.2f}s")
 
-    # ── Step 2: Chunking ──────────────────────────────────────────────────────
-    print(f"\n[2/3] Chunking ({strategy}) ...")
+    effective_strategy = normalize_ingest_strategy(strategy)
+
+    # ── Step 2–3: Chunk + upsert (shared pipeline) ───────────────────────────
+    print(f"\n[2/3] Chunking ({effective_strategy}) ...")
     t = time.time()
 
-    index_chunks: list[Chunk] = []    # chunks đẩy lên Pinecone
-    all_parent_maps: dict[str, Chunk] = {}  # parent_id → Chunk (hierarchical only)
-
-    for doc in docs:
-        name = doc["metadata"]["source"]
-
-        if strategy == "hierarchical":
-            parents, children = chunk_hierarchical(
-                doc["text"], metadata=doc["metadata"]
-            )
-            pmap = build_parent_map(parents)
-            all_parent_maps.update(pmap)
-            index_chunks.extend(children)
-            print(f"      {name}: {len(parents)} parents  {len(children)} children")
-
-        else:  # structure_aware
-            chunks = chunk_structure_aware(doc["text"], metadata=doc["metadata"])
-            index_chunks.extend(chunks)
-            print(f"      {name}: {len(chunks)} chunks")
-
-    n = len(index_chunks)
-    avg = sum(len(c.text) for c in index_chunks) // max(n, 1)
-    print(f"\n      Vectors to index : {n:,}")
-    if strategy == "hierarchical":
-        print(f"      Parents (cache)  : {len(all_parent_maps):,}")
-    print(f"      Avg chunk size   : {avg} chars")
-    print(f"      Chunked in {time.time() - t:.2f}s")
-
-    # Lưu parent store (hierarchical only, luôn lưu dù dry_run)
-    if strategy == "hierarchical" and all_parent_maps:
-        save_parent_store(all_parent_maps)
-
     if dry_run:
+        index_chunks, context_store = chunk_documents(docs, strategy=effective_strategy)
+        if context_store:
+            save_parent_store(context_store)
+        n = len(index_chunks)
+        print(f"      {len(docs)} documents → {n:,} chunks in {time.time() - t:.2f}s")
         print("\n[DRY RUN] Bỏ qua upsert. Pipeline hoàn tất.")
         _print_sample(index_chunks)
         return {
@@ -372,17 +481,23 @@ def run_ingest(
             "message": f"[DRY RUN] {n:,} chunks đã tính, không upsert.",
         }
 
-    # ── Step 3: Upsert ────────────────────────────────────────────────────────
-    print(f"\n[3/3] Upsert → Pinecone '{PINECONE_INDEX_NAME}' ...")
-    upsert_chunks(index_chunks, namespace=namespace, clear=clear)
+    print(f"\n[2/3–3/3] Chunk + upsert ({effective_strategy}) ...")
+    result = ingest_documents(
+        docs,
+        strategy=effective_strategy,
+        namespace=namespace,
+        dry_run=False,
+        clear=clear,
+    )
+    n = int(result["chunks_total"])
 
     total_elapsed = time.time() - t_total
     print("\n" + "=" * 68)
     print(f"  Done in {total_elapsed:.1f}s — {n:,} vectors indexed.")
     print(f"  Index     : {PINECONE_INDEX_NAME}")
     print(f"  Namespace : {ns_label}")
-    if strategy == "hierarchical":
-        print(f"  Parents   : {_PARENT_STORE_PATH}")
+    if effective_strategy in ("hierarchical", "structure_then_hierarchical"):
+        print(f"  Context   : {_PARENT_STORE_PATH}")
     print("=" * 68)
 
     return {
@@ -415,8 +530,12 @@ def _print_sample(chunks: list[Chunk], n: int = 2) -> None:
 
 
 if __name__ == "__main__":
+    print(
+        "⚠️  LEGACY: ingest từ file .md. Production: upload admin → MongoDB "
+        "(POST /api/admin/rag-documents hoặc POST /api/rag/mongo/ingest).\n"
+    )
     parser = argparse.ArgumentParser(
-        description="Ingest tài liệu pháp luật thuế vào Pinecone.",
+        description="[LEGACY] Ingest file .md từ DATA_DIR vào Pinecone (dev only).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -428,9 +547,9 @@ Examples:
     )
     parser.add_argument(
         "--strategy",
-        choices=["hierarchical", "structure"],
-        default="hierarchical",
-        help="Chunking strategy (default: hierarchical).",
+        choices=["combined", "hierarchical", "structure"],
+        default="combined",
+        help="Chunking: combined=structure→hierarchical (default), hierarchical, structure.",
     )
     parser.add_argument(
         "--namespace",

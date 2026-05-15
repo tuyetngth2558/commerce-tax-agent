@@ -56,6 +56,7 @@ from config import (
 )
 from rag.langsmith_trace import trace, traceable
 from rag.rerank import JinaReranker, RerankResult
+from rag.ingest import expand_retrieval_context
 from rag.search import HybridSearch, SearchResult
 
 
@@ -399,6 +400,19 @@ class AnswerGenerator:
         searcher = self._get_searcher()
         return searcher.search(query, top_k=top_k, filter=metadata_filter)
 
+    def _expand_search_results(self, results: list[SearchResult]) -> list[SearchResult]:
+        """Child hit → full section (Điều) hoặc parent trước rerank/LLM."""
+        expanded: list[SearchResult] = []
+        for r in results:
+            text = expand_retrieval_context(r.text, r.metadata)
+            expanded.append(SearchResult(
+                text=text,
+                score=r.score,
+                metadata=r.metadata,
+                method=r.method,
+            ))
+        return expanded
+
     @traceable(name="rag.rerank", run_type="chain")
     def _rerank(
         self,
@@ -406,6 +420,7 @@ class AnswerGenerator:
         results: list[SearchResult],
     ) -> list[RerankResult]:
         """Bước 2: Rerank qua Jina API → giữ top-k tốt nhất."""
+        results = self._expand_search_results(results)
         docs = [
             {"text": r.text, "score": r.score, "metadata": r.metadata}
             for r in results
