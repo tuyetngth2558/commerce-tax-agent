@@ -318,21 +318,39 @@ docker image prune -f
 
 ## Phần 6: (Tùy chọn) Cài SSL với Let's Encrypt
 
-Nếu có domain trỏ vào VM:
+Nếu có domain trỏ vào VM (ví dụ nip.io: `a20-app-072.35.198.225.24.nip.io` — IP VM phải là `35.198.225.24`):
 
 ```bash
 # Cài Certbot
 sudo apt-get install -y certbot
 
-# Tạm dừng Nginx trong container để lấy cert
+# Tạm dừng Nginx trong container để giải phóng port 80
+cd /app/scaify   # hoặc thư mục chứa docker-compose.yml
 docker compose stop ui
 
-# Lấy SSL cert
-sudo certbot certonly --standalone -d yourdomain.com
+# Lấy SSL cert — -d phải TRÙNG hostname bạn dùng trên trình duyệt / curl
+sudo certbot certonly --standalone -d a20-app-072.35.198.225.24.nip.io
 
 # Cert được lưu tại:
-# /etc/letsencrypt/live/yourdomain.com/fullchain.pem
-# /etc/letsencrypt/live/yourdomain.com/privkey.pem
+# /etc/letsencrypt/live/a20-app-072.35.198.225.24.nip.io/fullchain.pem
+# /etc/letsencrypt/live/a20-app-072.35.198.225.24.nip.io/privkey.pem
+
+# Cập nhật nginx.ssl.conf (server_name + đường dẫn ssl_certificate*) rồi:
+docker compose up -d ui
+```
+
+### Đổi subdomain nip.io (lỗi curl SSL 60)
+
+Nếu thấy: `no alternative certificate subject name matches target host name`:
+
+- Chứng chỉ cũ cấp cho domain **khác** (ví dụ `scaify....nip.io`) trong khi bạn gọi `a20-app-072....nip.io`.
+- **Không** sửa được chỉ bằng đổi `nginx.ssl.conf` — phải **cấp cert mới** cho hostname mới (lệnh `certbot` ở trên), sau đó khớp `server_name` và `ssl_certificate*` trong `nginx.ssl.conf`.
+
+Kiểm tra nhanh trên VM:
+
+```bash
+echo | openssl s_client -connect a20-app-072.35.198.225.24.nip.io:443 -servername a20-app-072.35.198.225.24.nip.io 2>/dev/null | openssl x509 -noout -subject -dates
+curl -I https://a20-app-072.35.198.225.24.nip.io
 ```
 
 Cập nhật `nginx.conf` để thêm HTTPS:
