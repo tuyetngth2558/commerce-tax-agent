@@ -4,10 +4,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from bson import ObjectId
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..db import get_database, serialize_mongo
+from ..services.rag_auto_ingest import auto_ingest_private_store
 
 router = APIRouter()
 
@@ -237,7 +238,7 @@ async def list_platforms():
 
 
 @router.post("/stores", response_model=StoreResponse, status_code=201)
-async def create_store(payload: CreateStoreRequest):
+async def create_store(payload: CreateStoreRequest, background_tasks: BackgroundTasks):
     db = get_database()
     now = datetime.now(timezone.utc)
     platform_code = payload.platform_code.strip().lower()
@@ -273,6 +274,13 @@ async def create_store(payload: CreateStoreRequest):
         }
         result = await db.stores.insert_one(doc)
         doc["_id"] = result.inserted_id
+        background_tasks.add_task(
+            auto_ingest_private_store,
+            user_id=str(owner_id),
+            store_id=str(result.inserted_id),
+            reason="store_created",
+            inserted=None,
+        )
         return {"store": await _store_response(doc)}
     except HTTPException:
         raise

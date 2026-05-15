@@ -284,10 +284,41 @@ class MongoRagIngestor:
         if not store_ids:
             return docs
 
+        docs.extend(self._store_docs(stores))
         docs.extend(self._revenue_docs(store_ids, store_labels, limit))
         docs.extend(self._deduction_docs(store_ids, store_labels, limit))
         docs.extend(self._tax_estimation_docs(store_ids, store_labels, limit))
         return docs
+
+    def _store_docs(self, stores: list[dict[str, Any]]) -> list[PreparedDocument]:
+        out: list[PreparedDocument] = []
+        for store in stores:
+            platform = store.get("platform") if isinstance(store.get("platform"), dict) else {}
+            store_id = str(store["_id"])
+            user_id = str(store.get("user_id")) if store.get("user_id") else None
+            title = _string(store.get("store_name")) or _string(store.get("store_code")) or f"Shop {store_id}"
+            lines = [
+                "Loai du lieu: Ho so shop/cua hang cua nguoi dung.",
+                f"Ten shop: {title}",
+                f"Ma shop: {_string(store.get('store_code')) or '-'}",
+                f"Nen tang: {_string(platform.get('name')) or _string(platform.get('code')) or '-'}",
+                f"Ma so thue: {_string(store.get('tax_code')) or '-'}",
+                f"Loai kinh doanh: {_string(store.get('business_type')) or '-'}",
+            ]
+            out.append(PreparedDocument(
+                source_collection="stores",
+                source_id=store_id,
+                title=title,
+                text=clean_text("\n".join(lines)),
+                metadata={
+                    "scope": "private",
+                    "doc_type": "store_profile",
+                    "user_id": user_id,
+                    "store_id": store_id,
+                    "store_name": title,
+                },
+            ))
+        return out
 
     def _revenue_docs(self, store_ids: list[ObjectId], store_labels: dict[str, str], limit: int) -> list[PreparedDocument]:
         out: list[PreparedDocument] = []

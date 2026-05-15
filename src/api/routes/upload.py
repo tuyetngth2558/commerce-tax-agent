@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from ..db import get_database
 from ..session_store import SessionData, delete_session, set_session, update_session
 from ..services.pipeline_persistence import persist_pipeline_result
+from ..services.rag_auto_ingest import auto_ingest_private_store
 from ..services.storage_service import upload_file_to_storage
 
 logger = logging.getLogger(__name__)
@@ -169,7 +170,13 @@ def _run_pipeline(
             upload_kind=upload_kind,
             evidence_category=evidence_category,
         )
-        update_session(job_id, status="done", result=result, db_inserted=inserted)
+        rag_index = auto_ingest_private_store(
+            user_id=user_id,
+            store_id=store_id,
+            reason="upload_processed",
+            inserted=inserted,
+        )
+        update_session(job_id, status="done", result=result, db_inserted=inserted, rag_index=rag_index)
         logger.info("[Upload] Pipeline hoan tat - job_id=%s", job_id)
     except Exception as exc:
         logger.error("[Upload] Pipeline loi - job_id=%s | %s", job_id, exc)

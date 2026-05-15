@@ -222,13 +222,23 @@ export default function UploadData({ currentUser, onNavigate }: UploadDataProps)
     if (!panelJobId || notifiedAlertsJobRef.current === panelJobId) return;
     const alerts = panelTax?.alerts ?? [];
     if (alerts.length === 0) return;
+    const notifiedKey = `scaify.upload.alert-notified.${currentUser?.id ?? 'anonymous'}.${panelJobId}`;
+    try {
+      if (window.localStorage.getItem(notifiedKey) === '1') {
+        notifiedAlertsJobRef.current = panelJobId;
+        return;
+      }
+      window.localStorage.setItem(notifiedKey, '1');
+    } catch {
+      // If localStorage is unavailable, fall back to the in-memory guard.
+    }
     notifiedAlertsJobRef.current = panelJobId;
     pushNotification(
       'Có cảnh báo sau xử lý file',
       `${alerts.length} cảnh báo cần xem lại trong phiên ${panelJobId.slice(0, 8)}…`,
       'alert'
     );
-  }, [panelJobId, panelTax?.alerts]);
+  }, [currentUser?.id, panelJobId, panelTax?.alerts]);
 
   const openExplain = (code: string | null) => {
     setExplainCode(code);

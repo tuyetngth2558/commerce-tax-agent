@@ -30,6 +30,7 @@ class SessionData:
     error:        Optional[str]       = None
     result:       Optional[dict]      = None           # main_output từ main()
     db_inserted:  Optional[dict]      = None
+    rag_index:    Optional[dict]      = None
     corrections:  dict[str, Any]      = field(default_factory=dict)
 
 
