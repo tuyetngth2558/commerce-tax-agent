@@ -7,7 +7,7 @@ Module cuối trong pipeline RAG:
       │
       ├─[1]→ HybridSearch  (BM25 + Pinecone Dense + RRF)
       │        ↓ top-20 candidates
-      ├─[2]→ CrossEncoderReranker  (rerank → top-3)
+      ├─[2]→ JinaReranker  (rerank API → top-3)
       │        ↓ top-3 contexts
       ├─[3]→ ContextBuilder  (format ngữ cảnh + citation)
       │        ↓ prompt
@@ -44,6 +44,7 @@ from typing import Iterator
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import (
+    JINA_API_KEY,
     LLM_API_KEY,
     LLM_BASE_URL,
     LLM_MAX_TOKENS,
@@ -54,7 +55,7 @@ from config import (
     SYSTEM_PROMPT_PATH,
 )
 from rag.langsmith_trace import trace, traceable
-from rag.rerank import CrossEncoderReranker, RerankResult
+from rag.rerank import JinaReranker, RerankResult
 from rag.search import HybridSearch, SearchResult
 
 
@@ -364,7 +365,12 @@ class AnswerGenerator:
 
         self._system_prompt = _load_system_prompt(system_prompt_path)
         self._llm = _build_llm(model, temperature, max_tokens, top_p)
-        self._reranker = CrossEncoderReranker()
+        if not JINA_API_KEY:
+            raise ValueError(
+                "JINA_API_KEY chưa được set — rerank chỉ dùng Jina API.\n"
+                "Thêm vào .env: JINA_API_KEY=<key từ https://jina.ai>"
+            )
+        self._reranker = JinaReranker()
 
         # HybridSearch được inject từ ngoài hoặc khởi tạo lazy
         self._searcher: HybridSearch | None = None
@@ -399,7 +405,7 @@ class AnswerGenerator:
         query: str,
         results: list[SearchResult],
     ) -> list[RerankResult]:
-        """Bước 2: Cross-encoder rerank → giữ top-k tốt nhất."""
+        """Bước 2: Rerank qua Jina API → giữ top-k tốt nhất."""
         docs = [
             {"text": r.text, "score": r.score, "metadata": r.metadata}
             for r in results
