@@ -2,10 +2,11 @@ import { motion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { useCallback, useState } from 'react';
 import {
-  ArrowRight, BarChart3, BookOpen, Check, FileSpreadsheet,
+  ArrowRight, BarChart3, BookOpen, Bot, Brain, Check, FileSpreadsheet,
   HelpCircle, LayoutGrid, Lock, LineChart, PieChart, Shield, Sparkles,
   Store, Upload, Zap, Users, Info, Settings, Clock, CheckCircle2,
-  AlertTriangle, RotateCcw, FileText, HeartHandshake, Target, CheckSquare
+  AlertTriangle, RotateCcw, FileText, HeartHandshake, Target, CheckSquare,
+  Package, Building2,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 
@@ -33,12 +34,199 @@ const PERIOD_LABELS: Record<ChartPeriod, string> = {
   year: 'Năm',
 };
 
+const PRICING_TIERS: {
+  id: string;
+  name: string;
+  badge?: string;
+  priceLabel: string;
+  priceHint: string;
+  description: string;
+  features: string[];
+  cta: string;
+  href: string;
+  highlighted?: boolean;
+  icon: typeof Package;
+}[] = [
+    {
+      id: 'starter',
+      name: 'Starter',
+      priceLabel: '0đ',
+      priceHint: 'Freemium — không cần thẻ, không ràng buộc thời hạn',
+      description:
+        'Dùng thử workflow đối soát bằng dữ liệu thật: 10–20 upload/tháng, thấy lệch, hiểu cảnh báo.',
+      features: [
+        '1 shop',
+        '10–20 lượt upload/tháng',
+        'OCR cơ bản + cảnh báo cốt lõi',
+        'Compliance score ngắn',
+      ],
+      cta: 'Bắt đầu miễn phí',
+      href: '/register',
+      icon: Zap,
+    },
+    {
+      id: 'pro',
+      name: 'Professional',
+      badge: 'Phổ biến nhất',
+      priceLabel: '299.000đ',
+      priceHint: '/ tháng',
+      description:
+        'Gói chính cho shop chạy đều: đối soát sâu hơn, Explain Tax rõ hơn, báo cáo theo kỳ.',
+      features: [
+        'Nhiều shop theo gói',
+        'Upload & đối soát mở rộng',
+        'Explain Tax + monthly report',
+        'Hỗ trợ email ưu tiên',
+      ],
+      cta: 'Trải nghiệm demo — ưu tiên mở gói',
+      href: '/register',
+      highlighted: true,
+      icon: Sparkles,
+    },
+    {
+      id: 'business',
+      name: 'Business',
+      priceLabel: 'Liên hệ',
+      priceHint: 'Workspace + API theo khối lượng',
+      description:
+        'Dành cho kế toán dịch vụ hoặc đội nhiều shop: workspace, API và SLA riêng.',
+      features: [
+        'Nhiều workspace & phân quyền',
+        'OCR/API theo SLA',
+        'Tích hợp theo lộ trình',
+        'Onboarding riêng',
+      ],
+      cta: 'Nhận báo giá & tư vấn gói',
+      href: 'mailto:support.scaify.app@gmail.com?subject=%5BScaify%5D%20B%C3%A1o%20gi%C3%A1%20g%C3%B3i%20Business',
+      icon: Building2,
+    },
+  ];
+
+/** Hàng so sánh: diễn đạt theo “nhận thêm gì” khi nâng gói (tham chiếu roadmap). */
+const PRICING_COMPARE_ROWS: { label: string; starter: string; pro: string; business: string }[] = [
+  { label: 'Số shop', starter: '1 shop', pro: 'Theo gói', business: 'Nhiều workspace' },
+  { label: 'Upload / tháng', starter: '10–20 lượt', pro: 'Cao hơn Starter', business: 'Theo SLA' },
+  { label: 'Explain Tax & cảnh báo', starter: 'Nhìn được rủi ro sớm', pro: 'Đầy đủ — giải thích “vì sao”', business: 'Tuỳ chỉnh theo quy trình agency' },
+  { label: 'Báo cáo & vết kiểm tra', starter: 'Bản ngắn', pro: 'Theo tháng + log', business: 'Xuất theo kỳ + nhiều workspace' },
+  { label: 'API / tích hợp kế toán', starter: '—', pro: 'Lộ trình', business: 'MISA / Kiot / Sapo / Nhanh.vn' },
+  { label: 'Đồng hành', starter: 'Tài liệu & cộng đồng', pro: 'Email ưu tiên', business: 'Dedicated + onboarding' },
+];
+
 const sectionMotion = {
   initial: { opacity: 0, y: 28 },
   whileInView: { opacity: 1, y: 0 },
   viewport: { once: true, amount: 0.18 },
   transition: { duration: 0.65, ease: 'easeOut' },
 } as const;
+
+const CHATBOT_HIGHLIGHTS = [
+  {
+    title: 'Hỏi luật thuế bằng tiếng Việt thường ngày',
+    desc: 'Không cần tra từ khóa pháp lý — đặt câu hỏi như bạn nhắn kế toán.',
+    icon: HelpCircle,
+  },
+  {
+    title: 'Căn cứ từ văn bản chính thức',
+    desc: 'Câu trả lời kèm trích dẫn Nghị định, Thông tư — biết “vì sao” chứ không chỉ nghe kết luận.',
+    icon: BookOpen,
+  },
+  {
+    title: 'Gắn với cảnh báo trong app',
+    desc: 'Khi có alert lệch dữ liệu, bot giúp giải thích ý nghĩa và hướng xử lý an toàn.',
+    icon: Shield,
+  },
+] as const;
+
+const CHATBOT_DEMO = {
+  userQuestion: 'Shop bán trên Facebook, nhận chuyển khoản — cần lưu loại chứng từ nào?',
+  assistantAnswer:
+    'Với hình thức bán không qua sàn thanh toán tích hợp, bạn nên lưu đủ chứng cứ giao dịch theo kỳ: file doanh thu (CSV/Excel), ảnh/PDF chuyển khoản, biên nhận COD nếu có. Scaify đối soát các nguồn này để phát hiện thiếu hoặc lệch trước kỳ kê khai.',
+  citations: ['NĐ 141/2026/NĐ-CP', 'TT 152/2025/TT-BTC'],
+} as const;
+
+function ChatbotMock() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.7, ease: 'easeOut' }}
+      className="relative mx-auto w-full max-w-md lg:max-w-none"
+    >
+      <motion.div
+        animate={{ y: [0, -6, 0] }}
+        transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -right-4 -top-4 hidden h-24 w-24 rounded-full bg-secondary/20 blur-2xl lg:block"
+        aria-hidden
+      />
+      <div className="relative overflow-hidden rounded-2xl border border-outline-variant/50 bg-white shadow-[0_28px_70px_-28px_rgba(65,54,195,0.35)]">
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.15, duration: 0.5 }}
+          className="flex items-center gap-3 border-b border-outline-variant/40 bg-gradient-to-r from-primary to-primary-container px-4 py-3 text-white"
+        >
+          <motion.div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
+            <Bot className="size-5" aria-hidden />
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: -6 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.25, duration: 0.45 }}
+          >
+            <p className="font-display text-sm font-bold">Kaify Bot</p>
+            <p className="text-[11px] text-white/80">Trợ lý pháp lý thuế · có trích dẫn</p>
+          </motion.div>
+          <span className="ml-auto rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-100">
+            Online
+          </span>
+        </motion.div>
+        <div className="space-y-4 p-4 sm:p-5">
+          <motion.div
+            initial={{ opacity: 0, x: 12 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.35, duration: 0.45 }}
+            className="ml-auto max-w-[92%] rounded-2xl rounded-tr-md bg-primary/10 px-4 py-3 text-sm text-on-surface"
+          >
+            {CHATBOT_DEMO.userQuestion}
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, x: -12 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.5, duration: 0.45 }}
+            className="max-w-[95%] rounded-2xl rounded-tl-md border border-outline-variant/30 bg-surface-container-low/80 px-4 py-3 text-sm leading-relaxed text-on-surface"
+          >
+            {CHATBOT_DEMO.assistantAnswer}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {CHATBOT_DEMO.citations.map((cite) => (
+                <span
+                  key={cite}
+                  className="inline-flex items-center gap-1 rounded-lg border border-primary/20 bg-primary/5 px-2 py-1 text-[10px] font-semibold text-primary"
+                >
+                  <BookOpen className="size-3 shrink-0" aria-hidden />
+                  {cite}
+                </span>
+              ))}
+            </div>
+          </motion.div>
+          <motion.p
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.65, duration: 0.4 }}
+            className="text-center text-[10px] text-outline"
+          >
+            Minh họa giao diện — sau đăng nhập bạn hỏi trực tiếp trong app.
+          </motion.p>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
 
 function DashboardMock() {
   const [chartPeriod, setChartPeriod] = useState<ChartPeriod>('month');
@@ -134,11 +322,10 @@ function DashboardMock() {
                     key={p}
                     type="button"
                     onClick={() => setChartPeriod(p)}
-                    className={`rounded-lg px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wide transition-colors ${
-                      chartPeriod === p
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'bg-white text-outline hover:bg-primary/10 hover:text-primary'
-                    }`}
+                    className={`rounded-lg px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-wide transition-colors ${chartPeriod === p
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'bg-white text-outline hover:bg-primary/10 hover:text-primary'
+                      }`}
                   >
                     {PERIOD_LABELS[p]}
                   </button>
@@ -172,6 +359,9 @@ export default function LandingPage() {
   const scrollToFlow = useCallback(() => {
     document.getElementById('flow')?.scrollIntoView({ behavior: 'smooth' });
   }, []);
+  const scrollToPricing = useCallback(() => {
+    document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
 
   return (
     <div className="intro-page bg-[#f7f6fb] text-on-surface overflow-hidden">
@@ -189,8 +379,8 @@ export default function LandingPage() {
               transition={{ duration: 0.85, ease: 'easeOut' }}
               className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 font-display text-[11px] font-bold uppercase tracking-[0.16em] backdrop-blur-sm"
             >
-               <Sparkles className="size-4 text-amber-200" />
-               Đối soát dữ liệu đa nguồn
+              <Sparkles className="size-4 text-amber-200" />
+              Hỗ trợ các chủ shop TMĐT trên nền tảng phi thanh toán
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 18 }}
@@ -241,6 +431,9 @@ export default function LandingPage() {
               </Link>
               <button type="button" onClick={scrollToFlow} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-2 border-white/50 bg-white/5 px-8 py-4 font-display text-base font-bold text-white backdrop-blur-sm transition-all hover:bg-white/15">
                 Xem cách hoạt động
+              </button>
+              <button type="button" onClick={scrollToPricing} className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border-2 border-amber-200/40 bg-amber-400/15 px-8 py-4 font-display text-base font-bold text-amber-100 backdrop-blur-sm transition-all hover:bg-amber-400/25">
+                Xem bảng giá
               </button>
             </motion.div>
           </div>
@@ -303,13 +496,13 @@ export default function LandingPage() {
           <div className="text-center max-w-4xl mx-auto">
             <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary mb-4">Không chỉ là máy tính thuế</p>
             <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
-              Một nơi để hiểu toàn bộ dữ liệu <br className="hidden md:block"/> tài chính của shop
+              Một nơi để hiểu toàn bộ dữ liệu <br className="hidden md:block" /> tài chính của shop
             </h2>
             <p className="mt-5 text-base text-outline leading-relaxed">
               Scaify không chỉ tính thuế. Scaify là <strong className="text-primary">Compliance Copilot</strong> & <strong className="text-primary">Data Room</strong> cho shop TMĐT.
             </p>
           </div>
-          
+
           <div className="mt-16 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
               { title: 'Thu thập dữ liệu', desc: 'Thu thập dữ liệu từ nhiều nguồn và chuẩn bị thành hồ sơ sẵn sàng cho cuối năm.' },
@@ -368,7 +561,7 @@ export default function LandingPage() {
             </h2>
             <p className="mt-4 text-base text-white/70">Một quy trình chuẩn mực, tự động hóa toàn bộ công sức thủ công.</p>
           </div>
-          
+
           <div className="rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur-sm md:p-12">
             <ol className="relative border-l-2 border-white/20 ml-4 md:ml-6 space-y-8">
               {[
@@ -421,7 +614,240 @@ export default function LandingPage() {
         </div>
       </motion.section>
 
-      {/* 7. Dành cho ai */}
+      {/* 7. Kaify Bot — Siêu trợ lý cá nhân hóa */}
+      <motion.section
+        {...sectionMotion}
+        id="chatbot"
+        className="relative overflow-hidden border-b border-black/[0.06] bg-[#0A051E] py-20 sm:py-32"
+      >
+        {/* Nền dark mode premium */}
+        <div className="absolute inset-0">
+          <div className="absolute -left-[20%] top-0 size-[40rem] rounded-full bg-indigo-600/20 blur-[120px]" />
+          <div className="absolute -right-[10%] bottom-0 size-[35rem] rounded-full bg-violet-600/20 blur-[120px]" />
+          <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-[0.03]" />
+        </div>
+
+        <div className="relative mx-auto max-w-[85rem] px-4 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-12 lg:grid-cols-[1fr_1.1fr] lg:gap-20">
+            {/* Nội dung bên trái */}
+            <div className="order-2 lg:order-1">
+              <div className="mb-6 inline-flex items-center gap-2.5 rounded-full border border-violet-400/20 bg-violet-500/10 px-4 py-2 font-display text-xs font-bold uppercase tracking-[0.15em] text-violet-300 backdrop-blur-sm">
+                <Bot className="size-4" />
+                Kaify Bot
+              </div>
+
+              <h2 className="mb-6 font-display text-4xl font-black leading-[1.1] tracking-tight text-white md:text-5xl lg:text-[3.5rem]">
+                Không chỉ là AI.<br />
+                Đây là{' '}
+                <span className="bg-gradient-to-r from-violet-400 via-fuchsia-400 to-indigo-400 bg-clip-text text-transparent">
+                  trợ lý kế toán riêng
+                </span>{' '}
+                của bạn.
+              </h2>
+
+              <p className="mb-8 text-lg leading-relaxed text-indigo-100/80">
+                Kaify Bot vượt xa các công cụ hỏi đáp thông thường. Nó <strong className="text-white">hiểu sâu sắc bối cảnh</strong> của bạn: từ shop bạn đang quản lý, kỳ kế toán, đến từng chứng từ và cảnh báo cụ thể. Sự cá nhân hóa tuyệt đối giúp nâng tầm giá trị sản phẩm.
+              </p>
+
+              <div className="space-y-6">
+                {[
+                  {
+                    icon: Brain,
+                    title: 'Trí tuệ thấu hiểu bối cảnh',
+                    desc: 'Bot phân tích đúng hồ sơ đang mở, kết hợp với RAG pháp lý để đưa ra tư vấn chính xác, sát thực tế, không chung chung.'
+                  },
+                  {
+                    icon: HeartHandshake,
+                    title: 'Cá nhân hóa như kế toán chuyên trách',
+                    desc: 'Nhớ lịch sử, gợi ý xử lý chứng từ thiếu, và hướng dẫn từng bước chuẩn bị trước khi kê khai dựa trên thực trạng shop của bạn.'
+                  },
+                  {
+                    icon: Target,
+                    title: 'Ra quyết định điềm tĩnh, có căn cứ',
+                    desc: 'Mọi tư vấn đều trích dẫn rõ ràng từ dữ liệu thực tế và quy định hiện hành, mang lại sự an tâm tuyệt đối.'
+                  }
+                ].map((feat, idx) => (
+                  <div key={idx} className="group relative rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm transition-all hover:bg-white/10">
+                    <div className="flex gap-4">
+                      <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-lg shadow-violet-500/25">
+                        <feat.icon className="size-6" />
+                      </div>
+                      <div>
+                        <h3 className="font-display text-lg font-bold text-white mb-1.5">{feat.title}</h3>
+                        <p className="text-indigo-100/70 leading-relaxed text-sm">{feat.desc}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-8">
+                <Link to="/register">
+                  <span className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-7 py-4 font-display text-base font-bold text-white shadow-xl shadow-violet-500/30 transition-all hover:opacity-90 hover:scale-[1.02]">
+                    Dùng thử demo — mở Kaify Bot
+                    <ArrowRight className="size-5" />
+                  </span>
+                </Link>
+              </div>
+
+              <p className="mt-6 text-xs text-indigo-300/50 max-w-md">
+                Nội dung bot mang tính tham khảo từ văn bản pháp luật trong hệ thống; luôn đối chiếu với cơ quan thuế hoặc chuyên gia khi ra quyết định.
+              </p>
+            </div>
+
+            {/* Hình minh họa bên phải */}
+            <div className="order-1 lg:order-2 relative">
+              <div className="relative rounded-[2rem] border border-white/10 bg-white/5 p-2 shadow-2xl backdrop-blur-xl">
+                <div className="absolute -inset-1 rounded-[2rem] bg-gradient-to-tr from-violet-500 via-fuchsia-500 to-indigo-500 opacity-20 blur-xl" />
+                <div className="relative overflow-hidden rounded-3xl bg-[#0f0d1f] aspect-square lg:aspect-auto lg:h-[600px]">
+                  <img
+                    src="/kaify_bot.png"
+                    alt="Kaify Bot - Trợ lý AI cá nhân hóa"
+                    className="w-full h-full object-cover opacity-90 transition-transform duration-700 hover:scale-105"
+                  />
+                  {/* Overlay chat UI ảo */}
+                  <div className="absolute bottom-6 left-6 right-6 rounded-2xl border border-white/10 bg-black/60 p-4 backdrop-blur-xl">
+                    <div className="flex gap-3 mb-4">
+                      <div className="size-8 shrink-0 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white shadow-lg shadow-violet-500/30">
+                        <Bot size={16} />
+                      </div>
+                      <div className="rounded-2xl rounded-tl-sm bg-white/10 px-4 py-3 text-sm leading-relaxed text-white/95 shadow-sm border border-white/10 backdrop-blur-md">
+                        <p>Dữ liệu Shop A kỳ 05/2026 có mức độ hoàn thiện 86/100. Tôi đã rà soát và thấy thiếu 3 chứng từ doanh thu. Bạn có muốn xem danh sách chi tiết để xử lý không?</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="h-11 flex-1 rounded-xl bg-white/5 border border-white/10 px-4 flex items-center transition-colors hover:bg-white/10">
+                        <span className="text-white/40 text-sm">Nhập yêu cầu cho Kaify...</span>
+                      </div>
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-600/30 transition-transform hover:scale-105 cursor-pointer">
+                        <ArrowRight size={18} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* 8. Bảng giá */}
+      <motion.section {...sectionMotion} id="pricing" className="py-16 sm:py-20 bg-white border-b border-outline-variant/30">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-12">
+            <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary mb-3 inline-flex items-center justify-center gap-2">
+              <Package className="size-4" aria-hidden />
+              Gói giá
+            </p>
+            <h2 className="font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
+              Bắt đầu miễn phí. Nâng gói khi bạn thấy giá trị rõ ràng.
+            </h2>
+            <p className="mt-4 text-base text-outline leading-relaxed">
+              Thử miễn phí để xem Scaify có khớp workflow của bạn không. Khi shop chạy đều, lên gói Professional để có đối soát sâu hơn, Explain Tax rõ hơn và hỗ trợ nhanh hơn.
+            </p>
+          </div>
+          <div className="grid gap-6 lg:grid-cols-3 lg:items-stretch">
+            {PRICING_TIERS.map((tier) => {
+              const Icon = tier.icon;
+              const inner = (
+                <>
+                  {tier.highlighted && (
+                    <span className="absolute -top-3 left-1/2 max-w-[min(100%,20rem)] -translate-x-1/2 rounded-full bg-gradient-to-r from-primary to-primary-container px-3 py-1.5 text-center font-display text-[11px] font-bold leading-snug tracking-wide text-white shadow-md">
+                      {tier.badge ?? 'Phổ biến'}
+                    </span>
+                  )}
+                  <div className={`mb-6 flex h-12 w-12 items-center justify-center rounded-2xl ${tier.highlighted ? 'bg-primary text-white shadow-lg shadow-primary/30' : 'bg-primary/10 text-primary'}`}>
+                    <Icon className="size-6" aria-hidden />
+                  </div>
+                  <h3 className="font-display text-lg font-bold text-on-surface">{tier.name}</h3>
+                  <div className="mt-4">
+                    <p className="font-display text-3xl font-black tracking-tight text-on-surface md:text-4xl">{tier.priceLabel}</p>
+                    <p className="mt-1 text-sm text-outline">{tier.priceHint}</p>
+                  </div>
+                  <p className="mt-4 text-sm leading-relaxed text-outline">{tier.description}</p>
+                  <ul className="mt-6 flex flex-1 flex-col gap-3 border-t border-outline-variant/40 pt-6">
+                    {tier.features.map((f) => (
+                      <li key={f} className="flex gap-2 text-sm text-on-surface">
+                        <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {tier.href.startsWith('mailto:') ? (
+                    <a href={tier.href} className="mt-8 block">
+                      <span className="inline-flex w-full items-center justify-center rounded-2xl border-2 border-primary/25 bg-surface px-6 py-3.5 font-display text-sm font-bold text-primary transition-colors hover:bg-primary/5">
+                        {tier.cta}
+                      </span>
+                    </a>
+                  ) : (
+                    <Link to={tier.href} className="mt-8 block">
+                      <span
+                        className={`inline-flex w-full items-center justify-center rounded-2xl px-6 py-3.5 font-display text-sm font-bold transition-all ${tier.highlighted
+                          ? 'bg-primary text-white shadow-lg shadow-primary/25 hover:opacity-95'
+                          : 'border-2 border-outline-variant/60 bg-white text-on-surface hover:border-primary/40 hover:text-primary'
+                          }`}
+                      >
+                        {tier.cta}
+                      </span>
+                    </Link>
+                  )}
+                </>
+              );
+              return (
+                <div
+                  key={tier.id}
+                  className={`intro-lift relative flex flex-col rounded-3xl border p-8 shadow-sm ${tier.highlighted
+                    ? 'border-primary/40 bg-gradient-to-b from-primary/[0.06] to-white ring-2 ring-primary/20 lg:scale-[1.02] lg:z-[1]'
+                    : 'border-outline-variant/40 bg-surface'
+                    }`}
+                >
+                  {inner}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-14">
+            <h3 className="mb-6 text-center font-display text-sm font-bold uppercase tracking-wider text-primary">
+              So sánh nhanh
+            </h3>
+            <div className="overflow-x-auto rounded-2xl border border-outline-variant/50 shadow-sm">
+              <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-outline-variant/50 bg-surface-container-low/90">
+                    <th className="px-4 py-3 font-display font-bold text-on-surface">Tiêu chí</th>
+                    <th className="px-4 py-3 font-display font-bold text-on-surface">Starter</th>
+                    <th className="px-4 py-3 font-display font-bold text-primary">Professional</th>
+                    <th className="px-4 py-3 font-display font-bold text-on-surface">Business</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PRICING_COMPARE_ROWS.map((row, i) => (
+                    <tr
+                      key={row.label}
+                      className={`border-b border-outline-variant/25 last:border-b-0 ${i % 2 === 0 ? 'bg-white' : 'bg-surface/60'}`}
+                    >
+                      <td className="px-4 py-3 font-medium text-on-surface">{row.label}</td>
+                      <td className="px-4 py-3 text-outline">{row.starter}</td>
+                      <td className="bg-primary/[0.04] px-4 py-3 font-medium text-on-surface">{row.pro}</td>
+                      <td className="px-4 py-3 text-outline">{row.business}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-4 text-center text-xs text-outline">
+              Gợi ý: giá và ưu đãi theo năm sẽ công bố khi mở bán chính thức.
+            </p>
+          </div>
+
+          <p className="mx-auto mt-10 max-w-2xl text-center text-xs text-outline">
+            Giá và giới hạn có thể thay đổi theo giai đoạn triển khai. Nội dung mang tính tham khảo, không thay thế tư vấn thuế.
+          </p>
+        </div>
+      </motion.section>
+
+      {/* 9. Dành cho ai */}
       <motion.section {...sectionMotion} className="py-16 sm:py-20 bg-[#f7f6fb]">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
@@ -448,7 +874,7 @@ export default function LandingPage() {
         </div>
       </motion.section>
 
-      {/* 9. Final CTA */}
+      {/* 10. Final CTA (đăng ký) */}
       <motion.section {...sectionMotion} className="py-16 sm:py-24 bg-primary text-white relative overflow-hidden">
         <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1554224154-26032ffc0d04?auto=format&fit=crop&w=2000&q=80')] opacity-10 mix-blend-overlay bg-cover bg-center" />
         <div className="relative mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 text-center">
@@ -473,6 +899,15 @@ export default function LandingPage() {
               Liên hệ team
             </a>
           </div>
+          <p className="mt-8 text-center">
+            <button
+              type="button"
+              onClick={scrollToPricing}
+              className="text-sm font-medium text-white/75 underline decoration-white/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white"
+            >
+              Xem lại bảng giá và so sánh gói
+            </button>
+          </p>
         </div>
       </motion.section>
     </div>

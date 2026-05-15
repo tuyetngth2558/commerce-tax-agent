@@ -87,12 +87,20 @@ async def _correction_count_last_30d(db: Any, user_id: str) -> int:
     return int(n)
 
 
-async def _store_ids_for_user(user_id: str | None) -> list[ObjectId] | None:
+async def _store_ids_for_user(user_id: str | None, store_id: str | None = None) -> list[ObjectId] | None:
     if not user_id:
         return None
     if not ObjectId.is_valid(user_id):
         raise HTTPException(status_code=400, detail="user_id khong hop le.")
     db = get_database()
+    if store_id:
+        if not ObjectId.is_valid(store_id):
+            raise HTTPException(status_code=400, detail="store_id khong hop le.")
+        store_oid = ObjectId(store_id)
+        doc = await db.stores.find_one({"_id": store_oid, "user_id": ObjectId(user_id)}, {"_id": 1})
+        if not doc:
+            raise HTTPException(status_code=404, detail="Khong tim thay shop.")
+        return [store_oid]
     docs = await db.stores.find({"user_id": ObjectId(user_id)}, {"_id": 1}).to_list(length=500)
     return [doc["_id"] for doc in docs]
 
@@ -120,7 +128,7 @@ async def _latest_year(store_ids: list[ObjectId] | None = None) -> int | None:
 
 
 @router.get("/compliance/summary", response_model=ComplianceSummaryResponse)
-async def compliance_summary(user_id: str | None = Query(None)):
+async def compliance_summary(user_id: str | None = Query(None), store_id: str | None = Query(None)):
     """Tổng hợp điểm tuân thủ và chỉ số từ các bản ghi ước tính thuế gần nhất."""
     db = get_database()
     try:
@@ -140,7 +148,7 @@ async def compliance_summary(user_id: str | None = Query(None)):
                 "difference_amount": 0,
                 "trend": [],
             }
-        store_ids = await _store_ids_for_user(user_id)
+        store_ids = await _store_ids_for_user(user_id, store_id)
         query = _with_store_filter({}, store_ids)
         latest = await db.tax_estimations.find_one(query, sort=[("created_at", -1)])
         latest_by_store = await db.tax_estimations.aggregate(
@@ -304,6 +312,7 @@ async def compliance_summary(user_id: str | None = Query(None)):
 async def year_end_summary(
     year: int | None = Query(None, ge=2000, le=2100),
     user_id: str | None = Query(None),
+    store_id: str | None = Query(None),
 ):
     """Checklist cuối năm và số liệu gộp từ DB (không phải báo cáo quyết toán đã nộp)."""
     db = get_database()
@@ -321,7 +330,7 @@ async def year_end_summary(
                 "checklist": [],
                 "latest_document": None,
             }
-        store_ids = await _store_ids_for_user(user_id)
+        store_ids = await _store_ids_for_user(user_id, store_id)
         target_year = year or await _latest_year(store_ids)
         if target_year is None:
             return {

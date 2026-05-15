@@ -36,7 +36,9 @@ import type {
   StoreSummary,
   YearEndSummaryResponse,
 } from '../../api/types';
+import ComplianceScoreChart from '../../components/charts/ComplianceScoreChart';
 import { formatVnd } from '../../lib/format';
+import { buildShopComplianceRows, pickRiskiestShop } from '../../lib/storeCompliance';
 import TrendChart from '../../components/charts/TrendChart';
 import { useJobs } from '../../hooks/useJobs';
 
@@ -76,24 +78,6 @@ function persistActiveStore(id: string) {
 
 function storeIdSearchParam(id: string) {
   return `store_id=${encodeURIComponent(id)}`;
-}
-
-function extractStoreComplianceScore(est: Record<string, unknown> | null | undefined): number {
-  if (!est) return 0;
-  const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
-  const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
-  const v = Number(dash?.compliance_score ?? 0);
-  return Number.isFinite(v) ? v : 0;
-}
-
-function extractStoreAlertsCount(est: Record<string, unknown> | null | undefined): number {
-  if (!est) return 0;
-  const cd = est.calculation_detail as Record<string, unknown> | null | undefined;
-  const dash = (cd?.dashboard ?? {}) as Record<string, unknown>;
-  const fromDash = Number(dash?.alerts_count ?? 0);
-  if (Number.isFinite(fromDash) && fromDash > 0) return fromDash;
-  const alerts = cd?.alerts;
-  return Array.isArray(alerts) ? alerts.length : 0;
 }
 
 function shopHasNoFiles(s: StoreSummary): boolean {
@@ -198,25 +182,19 @@ export default function Home({ onNavigate, currentUser, onStartProductTour }: Ho
 
   const shopScoreData = useMemo(() => {
     if (stores.length < 2) return null;
-    return stores.map((s) => {
-      const est = s.latest_estimation as Record<string, unknown> | null | undefined;
-      return {
-        name: s.store_name?.trim() || s.store_code || 'Shop',
-        score: extractStoreComplianceScore(est),
-        alertCount: extractStoreAlertsCount(est),
-      };
-    });
+    return buildShopComplianceRows(stores);
   }, [stores]);
 
-  const shopScoreSortedAsc = useMemo(() => {
-    if (!shopScoreData?.length) return null;
-    return [...shopScoreData].sort((a, b) => {
-      if (a.score !== b.score) return a.score - b.score;
-      return b.alertCount - a.alertCount;
-    });
+  const shopScoreChartData = useMemo(() => {
+    if (!shopScoreData) return null;
+    const rows = shopScoreData.filter((r): r is typeof r & { score: number } => r.score != null);
+    return rows.length ? rows : null;
   }, [shopScoreData]);
 
-  const riskiestShop = shopScoreSortedAsc?.[0] ?? null;
+  const riskiestShop = useMemo(
+    () => (shopScoreData ? pickRiskiestShop(shopScoreData) : null),
+    [shopScoreData]
+  );
 
   const storeIdByDisplayName = useMemo(() => {
     const m = new Map<string, string>();
@@ -279,13 +257,8 @@ export default function Home({ onNavigate, currentUser, onStartProductTour }: Ho
   const shopsTracked = stores.length;
   const shopsNeedingAction = useMemo(
     () =>
-      stores.filter((s) => {
-        const est = s.latest_estimation as Record<string, unknown> | undefined;
-        const score = extractStoreComplianceScore(est);
-        const ac = extractStoreAlertsCount(est);
-        return (score > 0 && score < 70) || ac > 0;
-      }).length,
-    [stores]
+      (shopScoreData ?? []).filter((r) => (r.score != null && r.score < 70) || r.alertCount > 0).length,
+    [shopScoreData]
   );
 
   const shopsMissingFiles = useMemo(() => stores.filter(shopHasNoFiles).length, [stores]);
@@ -666,8 +639,23 @@ export default function Home({ onNavigate, currentUser, onStartProductTour }: Ho
         )}
 
         {/* ── Đa shop: shop rủi ro nhất + tổng hợp theo kỳ ── */}
+        {isMultiShop && shopScoreChartData && (
+          <section className="mb-6" data-product-tour="home-shop-scores">
+            <ComplianceScoreChart
+              data={shopScoreChartData}
+              onShopBarClick={goComplianceForShopName}
+            />
+          </section>
+        )}
+
         {isMultiShop && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.6, ease: 'easeOut' }}
+            className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8"
+          >
             <section className="lg:col-span-5" data-product-tour="home-risk-shop">
               <div className="rounded-2xl border-2 border-red-100 bg-gradient-to-b from-red-50/50 to-white p-5 shadow-sm sm:p-6">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-red-700">Shop rủi ro nhất</p>
@@ -739,7 +727,7 @@ export default function Home({ onNavigate, currentUser, onStartProductTour }: Ho
                 <EmptyChart message="Chưa có đủ kỳ để vẽ xu hướng (cần ít nhất 2 kỳ có dữ liệu)." />
               )}
             </section>
-          </div>
+          </motion.div>
         )}
 
         <section data-product-tour="home-alerts">

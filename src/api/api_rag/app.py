@@ -80,7 +80,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
-    title="RAG Pipeline API — Pháp Lý Thuế",
+    title="Scaify RAG API",
     version="1.0.0",
     description=(
         "API test pipeline RAG cho tra cứu văn bản pháp lý thuế Việt Nam.\n\n"
@@ -115,7 +115,7 @@ app.include_router(router)
 
 @app.get("/", tags=["Health"], summary="Root health check")
 def root():
-    return {"status": "ok", "service": "RAG Pipeline API", "docs": "/docs"}
+    return {"status": "ok", "service": "Scaify RAG API", "docs": "/docs"}
 
 
 # ─── Dev runner ──────────────────────────────────────────────────────────────

@@ -147,8 +147,8 @@ Code thay đổi: `src/csv_parser.py` dòng 23.
 
 - **Liên kết tài liệu liên quan:**  
   - [JOURNAL.md](./JOURNAL.md) – nhật ký tuần.  
-  - [PRD.md](./docs/prd.md) – chi tiết tính năng.  
-  - [System Architecture](./docs/system-architecture.md) – sơ đồ luồng dữ liệu.
+  - [PRD](./docs/02-prd.md) – chi tiết tính năng.
+  - [System Architecture](./docs/04-system-architecture.md) – sơ đồ luồng dữ liệu.
 
 ---
 

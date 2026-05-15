@@ -71,7 +71,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
 
   useEffect(() => {
     let alive = true;
-    void getComplianceSummary(currentUser?.id)
+    void getComplianceSummary(currentUser?.id, selectedStoreId || undefined)
       .then((data) => {
         if (alive) setSummary(data);
       })
@@ -84,7 +84,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
     return () => {
       alive = false;
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, selectedStoreId]);
 
   useEffect(() => {
     let alive = true;

@@ -42,6 +42,39 @@ function platformMeta(code?: string | null) {
   return { icon: Store, color: 'text-primary bg-primary/10' };
 }
 
+function formatVnd(value: number | null | undefined) {
+  const amount = Number(value ?? 0);
+  if (!Number.isFinite(amount) || amount <= 0) return '0 đ';
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount)} đ`;
+}
+
+function latestRevenueValue(shop: StoreSummary): number {
+  const report = shop.latest_report as Record<string, unknown> | null | undefined;
+  if (!report) return 0;
+  const candidates = [
+    report.total_revenue,
+    report.net_revenue,
+    report.taxable_revenue,
+    report.revenue_raw,
+  ];
+  for (const candidate of candidates) {
+    const value = Number(candidate ?? 0);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return 0;
+}
+
+function formatUpdatedAt(value?: string | null) {
+  if (!value) return 'Chưa có dữ liệu';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Chưa có dữ liệu';
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+}
+
 type ShopsProps = {
   currentUser?: AuthUser | null;
   onNavigate?: (id: string, search?: string) => void;
@@ -173,7 +206,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
     return Array.isArray(alerts) ? alerts.length : 0;
   }
 
-  function shopHasWithholdingDoc(shop: StoreSummary): boolean {
+  function shopHasEvidence(shop: StoreSummary): boolean {
     const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
     const cd = est?.calculation_detail as Record<string, unknown> | null | undefined;
     const ocrRef = (cd?.ocr_ref ?? {}) as Record<string, unknown>;
@@ -188,15 +221,10 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
     if (!hasAnyData) return { status: 'processing', label: 'Đang chờ xử lý' };
 
     const alerts = shopAlertCount(shop);
-    const hasDoc = shopHasWithholdingDoc(shop);
-    if (!hasDoc) return { status: 'error', label: 'Thiếu chứng cứ' };
-    if (alerts > 0) return { status: 'processing', label: 'Cần xác nhận' };
-    return { status: 'synced', label: 'Đã đối soát' };
-  }
-
-  function shopDocumentBadge(shop: StoreSummary): { status: 'synced' | 'processing' | 'error'; label: string } {
-    const hasDoc = shopHasWithholdingDoc(shop);
-    return hasDoc ? { status: 'synced', label: 'Đã có chứng cứ' } : { status: 'error', label: 'Thiếu chứng cứ' };
+    const hasEvidence = shopHasEvidence(shop);
+    if (!hasEvidence) return { status: 'error', label: 'Cần bổ sung chứng cứ' };
+    if (alerts > 0) return { status: 'processing', label: 'Cần kiểm tra' };
+    return { status: 'synced', label: 'Đã đủ hồ sơ' };
   }
 
   const submitStore = async (event: FormEvent<HTMLFormElement>) => {
@@ -238,11 +266,13 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
             Danh mục shop đang kiểm soát
           </h1>
           <p className="text-sm leading-relaxed text-outline">
-            Theo dõi kỳ gần nhất, trạng thái đối soát, cảnh báo và chứng cứ theo từng shop.
+            Theo dõi doanh thu kỳ gần nhất, tình trạng hồ sơ, cảnh báo và cập nhật cuối cùng theo từng shop.
           </p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
         </div>
-        <Button className="w-full sm:w-auto" onClick={() => setShowCreate(true)}>Thêm shop</Button>
+        <Button className="w-full sm:w-auto" onClick={() => setShowCreate(true)}>
+          Thêm shop
+        </Button>
       </div>
 
       {showCreate && (
@@ -363,29 +393,30 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
           </div>
         </div>
 
-        <Table bare className="min-w-[720px] rounded-none border-0 shadow-none">
+        <Table bare className="min-w-[920px] rounded-none border-0 shadow-none">
           <TableHead>
             <TableRow className="bg-surface/30 hover:bg-surface/30">
               <TableHeaderCell>Tên cửa hàng</TableHeaderCell>
               <TableHeaderCell>Nền tảng</TableHeaderCell>
-              <TableHeaderCell>Trạng thái đối soát</TableHeaderCell>
+              <TableHeaderCell>Doanh thu kỳ gần nhất</TableHeaderCell>
+              <TableHeaderCell>Tình trạng hồ sơ</TableHeaderCell>
               <TableHeaderCell>Cảnh báo</TableHeaderCell>
-              <TableHeaderCell>Chứng từ</TableHeaderCell>
               <TableHeaderCell>Kỳ gần nhất</TableHeaderCell>
+              <TableHeaderCell>Cập nhật lần cuối</TableHeaderCell>
               <TableHeaderCell className="text-right">Thao tác</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-outline">
+                <TableCell colSpan={8} className="py-10 text-center text-sm text-outline">
                   Đang tải dữ liệu cửa hàng...
                 </TableCell>
               </TableRow>
             )}
             {!loading && filteredShops.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-outline">
+                <TableCell colSpan={8} className="py-10 text-center text-sm text-outline">
                   {shops.length === 0
                     ? 'Chưa có shop nào. Bấm “Thêm shop” để bắt đầu.'
                     : 'Không tìm thấy shop phù hợp với từ khóa.'}
@@ -396,8 +427,8 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
               const meta = platformMeta(shop.platform.code);
               const PlatformIcon = meta.icon;
               const recon = shopReconBadge(shop);
-              const doc = shopDocumentBadge(shop);
               const alerts = shopAlertCount(shop);
+              const revenue = latestRevenueValue(shop);
               const isActive = activeShopId === shop.id;
               return (
                 <TableRow key={shop.id} className="group">
@@ -416,13 +447,15 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2.5">
-                      <div
-                        className={`flex size-8 items-center justify-center rounded-lg ${meta.color}`}
-                      >
+                      <div className={`flex size-8 items-center justify-center rounded-lg ${meta.color}`}>
                         <PlatformIcon size={16} />
                       </div>
                       <span className="font-medium">{shop.platform.name ?? 'Chưa có nền tảng'}</span>
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-semibold text-on-surface">{formatVnd(revenue)}</div>
+                    <div className="text-[11px] text-outline">Tổng từ báo cáo gần nhất</div>
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={recon.status} label={recon.label} />
@@ -430,11 +463,11 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
                   <TableCell className="font-mono text-xs">
                     {alerts}
                   </TableCell>
-                  <TableCell>
-                    <StatusBadge status={doc.status} label={doc.label} />
-                  </TableCell>
                   <TableCell className="font-mono text-xs text-outline">
                     {shop.latest_period ?? 'Chưa có báo cáo'}
+                  </TableCell>
+                  <TableCell className="text-xs text-outline">
+                    {formatUpdatedAt(shop.updated_at)}
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CartesianGrid,
   Line,
@@ -33,8 +34,9 @@ import {
 } from '../../components/ui/Table';
 import { formatNumberVi, formatVnd } from '../../lib/format';
 import { alertLevelToSync } from '../../lib/jobStatus';
-import { getComplianceSummary, reportDownloadUrl } from '../../api/client';
+import { getComplianceSummary, getStores, reportDownloadUrl } from '../../api/client';
 import type { AlertItem, AuthUser, ComplianceSummaryResponse } from '../../api/types';
+import type { StoreSummary } from '../../api/types';
 
 type MonthlyReportProps = {
   currentUser?: AuthUser | null;
@@ -56,6 +58,33 @@ function asAlerts(value: unknown): AlertItem[] {
       message: String(record.message ?? ''),
     };
   });
+}
+
+function latestRevenueValue(shop: StoreSummary): number {
+  const report = shop.latest_report as Record<string, unknown> | null | undefined;
+  if (!report) return 0;
+  const candidates = [
+    report.total_revenue,
+    report.net_revenue,
+    report.taxable_revenue,
+    report.revenue_raw,
+  ];
+  for (const candidate of candidates) {
+    const value = Number(candidate ?? 0);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return 0;
+}
+
+function formatUpdatedAt(value?: string | null) {
+  if (!value) return 'Chưa có dữ liệu';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Chưa có dữ liệu';
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
 }
 
 type TrendPoint = {
@@ -139,11 +168,20 @@ function TrendChart({
 }
 
 export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
+  const [searchParams] = useSearchParams();
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
+  const [stores, setStores] = useState<StoreSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setExplainOpen] = useState(false);
   const [, setExplainCode] = useState<string | null>(null);
   const [, setCorrectionOpen] = useState(false);
+  const [selectedStoreId, setSelectedStoreId] = useState<string>(() => {
+    try {
+      return searchParams.get('store_id') ?? window.localStorage.getItem('scaify_active_store_id') ?? '';
+    } catch {
+      return searchParams.get('store_id') ?? '';
+    }
+  });
   const latest = asRecord(summary?.latest_estimation);
   const detail = asRecord(latest.calculation_detail);
   const dash = asRecord(detail.dashboard);
@@ -158,14 +196,64 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
     total_revenue: Number(point.total_revenue) || 0,
     alerts_count: Number(point.alerts_count) || 0,
   }));
+  const displayStores = useMemo(
+    () => (selectedStoreId ? stores.filter((shop) => shop.id === selectedStoreId) : stores),
+    [stores, selectedStoreId]
+  );
+
+  const shopRows = useMemo(() => {
+    return displayStores
+      .map((shop) => {
+        const report = shop.latest_report as Record<string, unknown> | null | undefined;
+        const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
+        const detail = (est?.calculation_detail as Record<string, unknown> | null | undefined) ?? {};
+        const ocrRef = (detail.ocr_ref as Record<string, unknown> | null | undefined) ?? {};
+        const hasEvidence = String(ocrRef.document_no ?? '').trim().length > 0;
+        const alerts = Number((detail.dashboard as Record<string, unknown> | null | undefined)?.alerts_count ?? 0) || 0;
+        const revenue = latestRevenueValue(shop) || Number(
+          report?.total_revenue ?? report?.net_revenue ?? report?.taxable_revenue ?? report?.revenue_raw ?? 0
+        ) || 0;
+        const status = !hasEvidence ? 'Cần bổ sung chứng cứ' : alerts > 0 ? 'Cần kiểm tra' : 'Đã đủ hồ sơ';
+        return {
+          id: shop.id,
+          name: shop.store_name ?? shop.store_code ?? 'Shop',
+          platform: shop.platform?.name ?? shop.platform?.code ?? 'Chưa có nền tảng',
+          revenue,
+          status,
+          alerts,
+          latestPeriod: shop.latest_period ?? 'Chưa có báo cáo',
+          updatedAt: formatUpdatedAt(shop.updated_at),
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue);
+  }, [displayStores]);
   const jobId = '';
+
+  useEffect(() => {
+    const sid = searchParams.get('store_id');
+    if (sid !== null && sid !== selectedStoreId) setSelectedStoreId(sid);
+  }, [searchParams, selectedStoreId]);
+
+  useEffect(() => {
+    if (!selectedStoreId) return;
+    try {
+      window.localStorage.setItem('scaify_active_store_id', selectedStoreId);
+    } catch {
+      /* ignore */
+    }
+  }, [selectedStoreId]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    void getComplianceSummary(currentUser?.id)
-      .then((data) => {
-        if (alive) setSummary(data);
+      void Promise.all([
+        getComplianceSummary(currentUser?.id, selectedStoreId || undefined),
+        getStores(currentUser?.id),
+      ])
+      .then(([summaryData, storesData]) => {
+        if (!alive) return;
+        setSummary(summaryData);
+        setStores(storesData.stores ?? []);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -173,10 +261,11 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
     return () => {
       alive = false;
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, selectedStoreId]);
 
   const lastPeriod = summary?.trend?.length ? summary.trend[summary.trend.length - 1]?.period : null;
   const periodLabel = lastPeriod ? `Kỳ ${lastPeriod}` : 'Theo tháng (chưa đủ dữ liệu kỳ)';
+  const scopeLabel = selectedStoreId ? 'Shop đã chọn' : 'Tổng các shop';
 
   return (
     <motion.div
@@ -198,7 +287,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             <span className="size-2 rounded-full bg-sky-700" />
             {periodLabel}
           </span>
-          <Badge variant="outline">Tổng các shop</Badge>
+          <Badge variant="outline">{scopeLabel}</Badge>
           {jobId && (
             <button
               type="button"
@@ -289,6 +378,48 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             So với ngưỡng tham khảo
           </p>
         </div>
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-outline-variant bg-white shadow-[0_4px_20px_rgba(26,22,77,0.08)]">
+        <div className="flex flex-col gap-2 border-b border-outline-variant px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <h2 className="font-display text-lg font-bold text-primary">Doanh thu theo shop</h2>
+            <p className="text-sm text-outline">
+              Đây là phần tổng hợp để xem shop nào đóng góp nhiều nhất và shop nào cần xử lý trước.
+            </p>
+          </div>
+          <Badge variant="outline">Tổng hợp theo shop</Badge>
+        </div>
+        {shopRows.length === 0 ? (
+          <p className="p-6 text-sm text-outline">Chưa có shop nào để tổng hợp.</p>
+        ) : (
+          <Table bare className="min-w-[760px]">
+            <TableHead>
+              <TableRow className="hover:bg-transparent">
+                <TableHeaderCell>Tên shop</TableHeaderCell>
+                <TableHeaderCell>Nền tảng</TableHeaderCell>
+                <TableHeaderCell>Doanh thu</TableHeaderCell>
+                <TableHeaderCell>Trạng thái hồ sơ</TableHeaderCell>
+                <TableHeaderCell>Cảnh báo</TableHeaderCell>
+                <TableHeaderCell>Kỳ gần nhất</TableHeaderCell>
+                <TableHeaderCell>Cập nhật lần cuối</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {shopRows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="font-semibold text-on-surface">{row.name}</TableCell>
+                  <TableCell className="text-sm text-outline">{row.platform}</TableCell>
+                  <TableCell className="font-semibold text-primary">{formatVnd(row.revenue)}</TableCell>
+                  <TableCell className="text-sm text-on-surface">{row.status}</TableCell>
+                  <TableCell className="font-mono text-xs">{formatNumberVi(row.alerts)}</TableCell>
+                  <TableCell className="text-sm text-outline">{row.latestPeriod}</TableCell>
+                  <TableCell className="text-sm text-outline">{row.updatedAt}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
