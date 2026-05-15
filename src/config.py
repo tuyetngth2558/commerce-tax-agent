@@ -34,6 +34,17 @@ DENSE_TOP_K: int = 20
 HYBRID_TOP_K: int = 10 
 RERANK_TOP_K: int = 3
 
+# --- Rerank (Jina API — bắt buộc cho pipeline RAG; model mặc định jina-reranker-v3) ---
+JINA_API_KEY: str = os.getenv("JINA_API_KEY", "").strip()
+JINA_RERANK_MODEL: str = os.getenv("JINA_RERANK_MODEL", "jina-reranker-v3")
+JINA_RERANK_URL: str = os.getenv("JINA_RERANK_URL", "https://api.jina.ai/v1/rerank")
+JINA_RERANK_TIMEOUT: float = float(os.getenv("JINA_RERANK_TIMEOUT", "60"))
+# Cloudflare trên api.jina.ai thường chặn UA mặc định Python-urllib (lỗi 1010).
+JINA_HTTP_USER_AGENT: str = os.getenv(
+    "JINA_HTTP_USER_AGENT",
+    "Mozilla/5.0 (compatible; TaxLawRAG/1.0; +https://jina.ai/)",
+).strip()
+
 # --- Generation (LLM) ---
 # OpenAI API (hoặc bất kỳ endpoint tương thích OpenAI nào)
 LLM_API_KEY: str    = os.getenv("DEFAULT_API_KEY")

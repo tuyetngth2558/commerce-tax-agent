@@ -1,39 +1,44 @@
 """
-Reranking — Cross-encoder top-N → top-K
-=========================================
-Hai reranker dùng sau retrieval (BM25 / dense / hybrid) để nâng độ chính xác:
+Reranking — Jina API top-N → top-K
+===================================
+Sau retrieval (BM25 / dense / hybrid), rerank qua **Jina Search Foundation API**
+(model mặc định `jina-reranker-v3`). Cần `JINA_API_KEY` trong môi trường.
 
-    CrossEncoderReranker  — BAAI/bge-reranker-v2-m3 qua sentence-transformers.
-                            Chính xác cao, độ trễ ~50–300ms tùy GPU/CPU.
-
-    FlashrankReranker     — flashrank (model nhỏ, quantized).
-                            Độ trễ <5ms, không cần GPU; fallback về CrossEncoder
-                            khi flashrank chưa cài.
-
-Interface chung:
+Interface:
     reranker.rerank(query, documents, top_k) → list[RerankResult]
 
     documents: list[{"text": str, "score": float, "metadata": dict}]
                (cấu trúc giống SearchResult từ search.py)
 
 Usage:
-    from src.rag.rerank import CrossEncoderReranker, FlashrankReranker, benchmark_reranker
+    from src.rag.rerank import JinaReranker, benchmark_reranker
 
-    reranker = CrossEncoderReranker()        # or FlashrankReranker()
+    reranker = JinaReranker()
     results  = reranker.rerank(query, docs, top_k=3)
     bench    = benchmark_reranker(reranker, query, docs, n_runs=5)
 """
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from statistics import mean
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import RERANK_TOP_K
+
+from config import (
+    JINA_API_KEY,
+    JINA_HTTP_USER_AGENT,
+    JINA_RERANK_MODEL,
+    JINA_RERANK_TIMEOUT,
+    JINA_RERANK_URL,
+    RERANK_TOP_K,
+)
 
 # ─── Data model ───────────────────────────────────────────────────────────────
 
@@ -42,7 +47,7 @@ from config import RERANK_TOP_K
 class RerankResult:
     text: str
     original_score: float   # score từ retrieval (BM25 / dense)
-    rerank_score: float     # score từ cross-encoder
+    rerank_score: float     # score từ Jina rerank API
     metadata: dict
     rank: int               # 1-based final rank
 
@@ -92,114 +97,53 @@ def _sort_combined(
     return [(rs, os_, doc) for rs, os_, _, doc in combined]
 
 
-# ─── CrossEncoder Reranker ─────────────────────────────────────────────────────
+# ─── Jina API Reranker ─────────────────────────────────────────────────────────
 
 
-class CrossEncoderReranker:
+class JinaReranker:
     """
-    Reranker dùng sentence-transformers CrossEncoder.
+    Rerank qua Jina (`POST /v1/rerank`), model mặc định `jina-reranker-v3`.
 
-    Model mặc định: BAAI/bge-reranker-v2-m3
-        • Hỗ trợ tiếng Việt (multilingual)
-        • Tốt hơn các bge-reranker-base / large cho văn bản pháp luật
-        • Có thể thay bằng "cross-encoder/ms-marco-MiniLM-L-6-v2" để nhanh hơn
-
-    Singleton model: load một lần, reuse mọi lần gọi rerank().
+    Biến môi trường: JINA_API_KEY (bắt buộc), JINA_RERANK_MODEL, JINA_RERANK_URL,
+    JINA_RERANK_TIMEOUT, JINA_HTTP_USER_AGENT (tránh Cloudflare 1010 với UA mặc định Python).
     """
 
-    def __init__(self, model_name: str = "BAAI/bge-reranker-v2-m3") -> None:
-        self.model_name = model_name
-        self._model = None
-
-    def _load_model(self):
-        if self._model is None:
-            try:
-                from sentence_transformers import CrossEncoder  # type: ignore[import-untyped]
-            except ImportError as exc:
-                raise ImportError(
-                    "sentence-transformers is required for CrossEncoder reranking.\n"
-                    "Install: pip install sentence-transformers"
-                ) from exc
-            self._model = CrossEncoder(
-                self.model_name,
-                max_length=512,   # tránh truncation ngầm làm mất nội dung cuối đoạn
-            )
-        return self._model
-
-    def rerank(
+    def __init__(
         self,
-        query: str,
-        documents: list[dict],
-        top_k: int = RERANK_TOP_K,
-    ) -> list[RerankResult]:
-        """
-        Rerank top-N candidates về top_k kết quả tốt nhất.
+        api_key: str | None = None,
+        model: str | None = None,
+        base_url: str | None = None,
+        timeout_s: float | None = None,
+        user_agent: str | None = None,
+    ) -> None:
+        self.api_key = (api_key if api_key is not None else JINA_API_KEY).strip()
+        self.model = model or JINA_RERANK_MODEL
+        self.base_url = (base_url or JINA_RERANK_URL).strip()
+        self.timeout_s = float(JINA_RERANK_TIMEOUT if timeout_s is None else timeout_s)
+        _ua = (user_agent if user_agent is not None else JINA_HTTP_USER_AGENT).strip()
+        self._user_agent = _ua or "Mozilla/5.0 (compatible; TaxLawRAG/1.0; +https://jina.ai/)"
 
-        Args:
-            query:     Câu hỏi người dùng.
-            documents: list[{"text": str, "score": float, "metadata": dict}]
-            top_k:     Số kết quả trả về sau rerank.
-
-        Returns:
-            list[RerankResult] sắp xếp theo rerank_score giảm dần.
-        """
-        if not documents:
-            return []
-
-        top_k = min(top_k, len(documents))
-        model = self._load_model()
-
-        pairs = [(query, doc.get("text") or "") for doc in documents]
-        raw_scores = model.predict(
-            pairs,
-            show_progress_bar=False,
-            convert_to_numpy=True,
+    def _post_rerank(self, payload: dict) -> dict:
+        body = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            self.base_url,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+                "Accept": "application/json",
+                "User-Agent": self._user_agent,
+            },
+            method="POST",
         )
-
-        combined = [
-            (
-                _safe_float(raw_scores[i]),
-                _safe_float(doc.get("score")),
-                i,
-                doc,
-            )
-            for i, doc in enumerate(documents)
-        ]
-
-        return _to_results(_sort_combined(combined), top_k)
-
-
-# ─── Flashrank Reranker ────────────────────────────────────────────────────────
-
-
-class FlashrankReranker:
-    """
-    Lightweight reranker dùng flashrank (quantized model, <5ms latency).
-
-    Không cần GPU, model tự download khi khởi tạo.
-    Fallback tự động về CrossEncoderReranker nếu flashrank chưa cài.
-
-    Cài: pip install flashrank
-    """
-
-    def __init__(self, model_name: str = "ms-marco-MiniLM-L-12-v2") -> None:
-        self.model_name = model_name
-        self._model = None
-        self._available = self._check_available()
-
-    @staticmethod
-    def _check_available() -> bool:
         try:
-            import flashrank  # type: ignore[import-untyped]  # noqa: F401
-            return True
-        except ImportError:
-            return False
-
-    def _load_model(self):
-        if self._model is None:
-            from flashrank import Ranker  # type: ignore[import-untyped]
-            self._model = Ranker(model_name=self.model_name)
-        return self._model
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:800]
+            raise RuntimeError(
+                f"Jina Rerank API lỗi HTTP {exc.code}: {detail}"
+            ) from exc
 
     def rerank(
         self,
@@ -207,54 +151,54 @@ class FlashrankReranker:
         documents: list[dict],
         top_k: int = RERANK_TOP_K,
     ) -> list[RerankResult]:
-        """
-        Rerank nhanh với flashrank.
-
-        Fallback về CrossEncoderReranker khi flashrank chưa được cài.
-        """
         if not documents:
             return []
-
-        if not self._available:
-            return CrossEncoderReranker().rerank(query, documents, top_k=top_k)
+        if not self.api_key:
+            raise ValueError(
+                "JinaReranker cần JINA_API_KEY (trong .env hoặc tham số api_key)."
+            )
 
         top_k = min(top_k, len(documents))
-        from flashrank import RerankRequest  # type: ignore[import-untyped]
+        payload = {
+            "model": self.model,
+            "query": query,
+            "documents": [doc.get("text") or "" for doc in documents],
+            "top_n": top_k,
+            "return_documents": False,
+        }
+        data = self._post_rerank(payload)
+        raw_results = data.get("results") or []
+        if not raw_results:
+            combined = [
+                (0.0, _safe_float(doc.get("score")), i, doc)
+                for i, doc in enumerate(documents)
+            ]
+            return _to_results(_sort_combined(combined), top_k)
 
-        model = self._load_model()
-        passages = [
-            {
-                "id": str(i),
-                "text": doc.get("text", ""),
-                "meta": {
-                    "original_score": _safe_float(doc.get("score")),
-                    "metadata": doc.get("metadata", {}),
-                },
-            }
-            for i, doc in enumerate(documents)
-        ]
-
-        ranked = model.rerank(RerankRequest(query=query, passages=passages))
-
-        results: list[RerankResult] = []
-        for rank, item in enumerate(ranked[:top_k], start=1):
-            meta = item.get("meta") or {}
-            results.append(RerankResult(
-                text=item.get("text", ""),
-                original_score=_safe_float(meta.get("original_score")),
-                rerank_score=_safe_float(item.get("score")),
-                metadata=meta.get("metadata") or {},
-                rank=rank,
-            ))
-
-        return results
+        out: list[RerankResult] = []
+        for item in raw_results[:top_k]:
+            idx = int(item.get("index", -1))
+            if idx < 0 or idx >= len(documents):
+                continue
+            doc = documents[idx]
+            rs = _safe_float(item.get("relevance_score", item.get("score")))
+            out.append(
+                RerankResult(
+                    text=doc.get("text", ""),
+                    original_score=_safe_float(doc.get("score")),
+                    rerank_score=rs,
+                    metadata=dict(doc.get("metadata") or {}),
+                    rank=len(out) + 1,
+                )
+            )
+        return out
 
 
 # ─── Benchmark ────────────────────────────────────────────────────────────────
 
 
 def benchmark_reranker(
-    reranker: CrossEncoderReranker | FlashrankReranker,
+    reranker: JinaReranker,
     query: str,
     documents: list[dict],
     n_runs: int = 5,
@@ -263,7 +207,7 @@ def benchmark_reranker(
     """
     Đo latency (ms) của reranker trên n_runs lần chạy.
 
-    Lần đầu (warm-up) bị bỏ qua để không tính thời gian load model.
+    Lần đầu (warm-up) bị bỏ qua để không tính cold start mạng vào trung bình.
 
     Returns:
         {"avg_ms": float, "min_ms": float, "max_ms": float, "runs": int}
@@ -315,23 +259,24 @@ if __name__ == "__main__":
         },
     ]
 
+    if not JINA_API_KEY:
+        print("Thiếu JINA_API_KEY — đặt trong .env rồi chạy lại để gọi Jina API.")
+        raise SystemExit(1)
+
     print(f"Query: {_query}\n")
+    r = JinaReranker()
+    results = r.rerank(_query, _docs, top_k=3)
+    bench = benchmark_reranker(r, _query, _docs, n_runs=3)
 
-    for cls in (CrossEncoderReranker, FlashrankReranker):
-        r = cls()  # type: ignore[abstract]
-        name = cls.__name__
-        results = r.rerank(_query, _docs, top_k=3)
-        bench = benchmark_reranker(r, _query, _docs, n_runs=3)
-
-        print(f"── {name} ──")
-        for res in results:
-            print(
-                f"  [{res.rank}] rerank={res.rerank_score:+.4f}"
-                f" | orig={res.original_score:.2f}"
-                f" | {res.text[:70]}"
-            )
+    print("── JinaReranker ──")
+    for res in results:
         print(
-            f"  Latency: avg={bench['avg_ms']:.1f}ms"
-            f"  min={bench['min_ms']:.1f}ms"
-            f"  max={bench['max_ms']:.1f}ms\n"
+            f"  [{res.rank}] rerank={res.rerank_score:+.4f}"
+            f" | orig={res.original_score:.2f}"
+            f" | {res.text[:70]}"
         )
+    print(
+        f"  Latency: avg={bench['avg_ms']:.1f}ms"
+        f"  min={bench['min_ms']:.1f}ms"
+        f"  max={bench['max_ms']:.1f}ms\n"
+    )
