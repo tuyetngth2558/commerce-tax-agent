@@ -4,13 +4,13 @@ Chunking Strategies — Production RAG for Vietnamese Legal/Tax Documents
 Hai chiến lược chunking tối ưu cho pipeline RAG trên văn bản pháp luật thuế.
 
 Strategies:
-    structure_aware  — chunk theo markdown header (H1–H6), phát hiện đơn vị pháp lý
-                       (Điều/Khoản/Điểm), lọc noise (URL/ngày/tiêu đề), gắn breadcrumb
-                       và legal context (chuong, muc, dieu) vào mọi chunk.
+    structure_then_hierarchical (production) — structure-aware tách Điều/Chương,
+                       rồi hierarchical parent-child trong từng section.
+                       Index children; context store = sections + parents.
 
-    hierarchical     — Small-to-Big Retrieval: index children (nhỏ, chính xác) →
-                       retrieve parents (lớn, đủ context cho LLM).
-                       Overlap sliding-window, word-boundary snapping, dedup, legal index.
+    structure_aware  — chunk theo markdown header (H1–H6) — dev/legacy.
+
+    hierarchical     — parent-child trên toàn văn — dev/legacy.
 
 Output metadata mỗi chunk:
     strategy, chunk_type, chunk_index, section, breadcrumb, depth,
@@ -22,7 +22,8 @@ Output metadata mỗi chunk:
 Usage:
     from src.rag.chunking import (
         load_documents, extract_document_meta,
-        chunk_structure_aware, chunk_hierarchical, build_parent_map,
+        chunk_structure_aware, chunk_hierarchical,
+        chunk_structure_then_hierarchical, build_parent_map, build_context_store,
         Chunk,
     )
 """
@@ -606,6 +607,145 @@ def chunk_hierarchical(
     return parents, children
 
 
+# ─── Strategy 3: Structure-aware → Hierarchical (production) ────────────────
+#
+#   1. structure_aware  — tách theo header / Điều / Chương (ranh giới pháp lý)
+#   2. hierarchical     — parent-child trong từng section dài
+#   Index: children only → Pinecone
+#   Context store: sections (full Điều) + parents → LLM khi retrieve
+
+
+def _iter_valid_sections(
+    text: str,
+    min_chars: int = MIN_CHUNK_CHARS,
+) -> Generator[tuple[list[tuple[int, str]], str, int, int, dict], None, None]:
+    """Yield (stack, section_text, start, end, legal_ctx) cho sections không phải noise."""
+    for stack, section_text, start_char, end_char in _iter_sections(text):
+        lines = section_text.splitlines()
+        has_header = bool(lines and re.match(r"^#{1,6}\s+", lines[0]))
+        body = "\n".join(lines[1:]).strip() if has_header else section_text.strip()
+        if _is_noise_body(body):
+            continue
+        if len(section_text) < min_chars:
+            continue
+        legal_ctx = _extract_legal_ctx_from_text(
+            " ".join(t for _, t in stack) + " " + section_text[:300]
+        )
+        yield stack, section_text, start_char, end_char, legal_ctx
+
+
+def chunk_structure_then_hierarchical(
+    text: str,
+    metadata: dict | None = None,
+    parent_size: int = HIERARCHICAL_PARENT_SIZE,
+    child_size: int = HIERARCHICAL_CHILD_SIZE,
+    overlap: int | None = None,
+    min_chars: int = MIN_CHUNK_CHARS,
+) -> tuple[list[Chunk], list[Chunk], list[Chunk]]:
+    """
+    Structure-aware trước (ranh giới Điều/Chương) → hierarchical trong từng section.
+
+    Returns:
+        (parents, children, sections)
+            parents   — lưu context store (không index Pinecone)
+            children  — index vào vector DB
+            sections  — toàn bộ section (Điều) cho LLM khi hit child
+    """
+    metadata = metadata or {}
+    if overlap is None:
+        overlap = HIERARCHICAL_CHILD_OVERLAP
+
+    doc_meta = extract_document_meta(text)
+    base_meta: dict = {**metadata, **doc_meta, "strategy": "structure_then_hierarchical"}
+
+    source_id = re.sub(r"[^A-Za-z0-9\-_]", "_", metadata.get("source", "doc"))
+    source_id = re.sub(r"\.md$", "", source_id, flags=re.IGNORECASE)
+
+    sections: list[Chunk] = []
+    parents: list[Chunk] = []
+    children: list[Chunk] = []
+
+    section_list = list(_iter_valid_sections(text, min_chars=min_chars))
+
+    if not section_list:
+        p, c = chunk_hierarchical(
+            text, parent_size=parent_size, child_size=child_size,
+            overlap=overlap, metadata=metadata,
+        )
+        return p, c, []
+
+    for sec_idx, (stack, section_text, start_char, end_char, legal_ctx) in enumerate(section_list):
+        depth = stack[-1][0] if stack else 0
+        section_title = stack[-1][1] if stack else ""
+        section_id = f"{source_id}_sec{sec_idx}"
+
+        section_meta = {
+            **base_meta,
+            "chunk_type": "section",
+            "section_id": section_id,
+            "section_index": sec_idx,
+            "section": section_title,
+            "breadcrumb": _breadcrumb(stack),
+            "depth": depth,
+            "start_char": start_char,
+            "end_char": end_char,
+            **legal_ctx,
+        }
+        sections.append(Chunk(text=section_text, metadata=section_meta))
+
+        sec_source_id = section_id
+        legal_index = _build_legal_index(section_text)
+
+        if len(section_text) <= child_size:
+            children.append(Chunk(
+                text=section_text,
+                metadata={
+                    **section_meta,
+                    "chunk_type": "child",
+                    "chunk_index": 0,
+                    "parent_id": "",
+                    "start_char": start_char,
+                    "end_char": end_char,
+                },
+            ))
+            continue
+
+        sec_parents = _build_parents(
+            section_text, parent_size, section_meta, sec_source_id, legal_index,
+        )
+        for parent in sec_parents:
+            parent.metadata["section_id"] = section_id
+            parent.metadata["section_index"] = sec_idx
+        parents.extend(sec_parents)
+
+        sec_children: list[Chunk] = []
+        for parent in sec_parents:
+            batch = _build_children(
+                parent, child_size, overlap, section_meta, legal_index,
+            )
+            for child in batch:
+                child.metadata["section_id"] = section_id
+                child.metadata["section_index"] = sec_idx
+            sec_children.extend(batch)
+
+        _offset_children_to_document(sec_children, section_start=start_char)
+        children.extend(sec_children)
+
+    return parents, children, sections
+
+
+def _offset_children_to_document(
+    children: list[Chunk],
+    section_start: int,
+) -> None:
+    """Chuyển start_char/end_char của child từ offset trong section → offset trong tài liệu gốc."""
+    for child in children:
+        rel_start = int(child.metadata.get("start_char", 0))
+        rel_end = int(child.metadata.get("end_char", 0))
+        child.metadata["start_char"] = section_start + rel_start
+        child.metadata["end_char"] = section_start + rel_end
+
+
 # ─── Convenience helpers ──────────────────────────────────────────────────────
 
 
@@ -618,7 +758,24 @@ def build_parent_map(parents: list[Chunk]) -> dict[str, Chunk]:
         pmap = build_parent_map(parents)
         context = pmap[child.parent_id].text
     """
-    return {ch.metadata["parent_id"]: ch for ch in parents}
+    return {ch.metadata["parent_id"]: ch for ch in parents if ch.metadata.get("parent_id")}
+
+
+def build_context_store(
+    parents: list[Chunk],
+    sections: list[Chunk] | None = None,
+) -> dict[str, Chunk]:
+    """
+    Map tra cứu ngữ cảnh LLM: section_id (full Điều) + parent_id (đoạn parent).
+
+    Ưu tiên khi expand: section → parent → child snippet.
+    """
+    store = build_parent_map(parents)
+    for sec in sections or []:
+        sid = sec.metadata.get("section_id")
+        if sid:
+            store[str(sid)] = sec
+    return store
 
 
 # ─── CLI demo ────────────────────────────────────────────────────────────────

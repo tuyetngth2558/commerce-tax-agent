@@ -265,8 +265,11 @@ export default function Documents({ currentUser, onNavigate }: DocumentsProps) {
     })
       .then((data) => {
         if (!alive) return;
-        setRows(data.documents);
-        setTotal(data.total);
+        const scopedDocuments = storeId
+          ? data.documents.filter((doc) => doc.store_id === storeId)
+          : data.documents;
+        setRows(scopedDocuments);
+        setTotal(scopedDocuments.length);
       })
       .catch((err: Error) => {
         if (!alive) return;

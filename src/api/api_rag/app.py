@@ -14,7 +14,7 @@ ReDoc:       http://localhost:8001/redoc
 Endpoints:
     GET  /rag/health      — kiểm tra trạng thái (Pinecone + model)
     POST /rag/stream-rich — hỏi đáp pháp lý streaming SSE (token realtime + metadata đầy đủ)
-    POST /rag/ingest      — nạp văn bản pháp luật vào Pinecone
+    POST /rag/ingest      — re-index tài liệu admin (MongoDB → Pinecone)
 """
 
 from __future__ import annotations
@@ -51,6 +51,14 @@ async def lifespan(app: FastAPI):
     khi nhận request đầu tiên để tránh timeout.
     """
     logger.info("RAG API — khởi động, warm-up pipeline...")
+    tracing_on = (
+        os.getenv("LANGSMITH_TRACING", "").lower() in ("true", "1")
+        or os.getenv("LANGCHAIN_TRACING_V2", "").lower() in ("true", "1")
+    )
+    if tracing_on:
+        proj = os.getenv("LANGSMITH_PROJECT") or os.getenv("LANGCHAIN_PROJECT", "")
+        logger.info("LangSmith tracing bật — project=%s", proj or "(default)")
+
     try:
         gen = get_generator()
         searcher = gen._get_searcher()
@@ -72,7 +80,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
-    title="RAG Pipeline API — Pháp Lý Thuế",
+    title="Scaify RAG API",
     version="1.0.0",
     description=(
         "API test pipeline RAG cho tra cứu văn bản pháp lý thuế Việt Nam.\n\n"
@@ -80,14 +88,14 @@ app = FastAPI(
         "```\n"
         "Query\n"
         "  → Hybrid Search (BM25 + Pinecone Dense + RRF)\n"
-        "  → Cross-Encoder Rerank\n"
+        "  → Rerank (Jina API, model jina-reranker-v3)\n"
         "  → LLM (OpenAI gpt-4o)\n"
         "  → Hallucination Guard\n"
         "  → GenerationResult\n"
         "```\n\n"
         "**Bắt đầu nhanh:**\n"
-        "1. Đảm bảo `.env` có `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`, `DEFAULT_API_KEY`, `DEFAULT_BASE_URL`, `DEFAULT_MODEL_ID`.\n"
-        "2. Nếu Pinecone index chưa có dữ liệu, gọi `POST /rag/ingest` trước.\n"
+        "1. Đảm bảo `.env` có `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`, `PINECONE_PUBLIC_NAMESPACE`, `DEFAULT_API_KEY`, `DEFAULT_BASE_URL`, `DEFAULT_MODEL_ID`, và **`JINA_API_KEY`** (rerank).\n"
+        "2. Thêm nội dung trên **trang admin** (status=active) — tự index Pinecone; hoặc `POST /rag/ingest` để re-index hàng loạt.\n"
         "3. Gọi `POST /rag/stream-rich` với `{\"query\": \"câu hỏi của bạn\"}`."
     ),
     docs_url="/docs",
@@ -107,7 +115,7 @@ app.include_router(router)
 
 @app.get("/", tags=["Health"], summary="Root health check")
 def root():
-    return {"status": "ok", "service": "RAG Pipeline API", "docs": "/docs"}
+    return {"status": "ok", "service": "Scaify RAG API", "docs": "/docs"}
 
 
 # ─── Dev runner ──────────────────────────────────────────────────────────────

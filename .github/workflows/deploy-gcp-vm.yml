@@ -31,10 +31,9 @@ concurrency:
 
 jobs:
   deploy:
-    name: SSH pull & docker compose
-    runs-on: ubuntu-latest
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
-
+    name: SSH pull & docker compose
+    runs-on: self-hosted
     steps:
       - name: Resolve deploy branch
         id: meta
@@ -56,8 +55,6 @@ jobs:
           key: ${{ secrets.GCP_VM_SSH_KEY }}
           port: 22
           envs: GIT_BRANCH
-          # Lần đầu: tránh fail vì chưa có host key trên runner. Có thể thắt chặt sau (host_public_key).
-          ssh_extra_args: -o StrictHostKeyChecking=accept-new
           script_stop: true
           script: |
             set -e

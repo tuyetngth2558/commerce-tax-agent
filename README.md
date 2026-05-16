@@ -1,82 +1,85 @@
-# Starter Code App
+# Scaify
 
-A template for building AI Agents in Python.
+Scaify là lớp tiền kế toán dùng AI để đối soát doanh thu, trích xuất chứng cứ giao dịch và chuẩn bị dữ liệu đáng tin trước khi đi vào kế toán hoặc kê khai thuế.
 
-## Structure
+## Định vị
 
-```
-├── src/
-│   ├── agent.py        # Main agent loop
-│   ├── tools.py        # Tool definitions
-│   └── config.py       # Configuration
-├── scripts/
-│   ├── setup_hooks.sh  # One-time hook installer
-│   ├── log_hook.py     # AI tool hook handler
-│   └── submit_log.py   # Submits logs on git push
-├── requirements.txt
-├── .env.example
-├── AGENTS.md           # Rules for using AI coding agents
-├── JOURNAL.md          # Weekly journal — product journey & learnings
-└── WORKLOG.md          # Technical decisions, task assignments, brainstorming
-```
+- Không phải phần mềm kế toán đầy đủ
+- Không phải POS hay nền tảng bán hàng đa kênh
+- Tập trung vào dữ liệu rời rạc ngoài hệ thống: CSV, Excel, ảnh chụp, PDF, screenshot, sao kê, chứng cứ trong chat
+- Mục tiêu là làm sạch, đối soát và giải thích dữ liệu trước khi chuyển sang kế toán hoặc tư vấn thuế
 
-## Getting Started
+## Giá trị cốt lõi
 
-### 1. Clone and setup
+- Người bán không cần thay đổi toàn bộ quy trình bán hàng hiện tại
+- Hệ thống phát hiện chênh lệch sớm giữa file doanh thu và chứng cứ
+- OCR/VLM giúp trích xuất dữ liệu từ chứng từ phi cấu trúc
+- Cảnh báo và ước tính thuế được giải thích bằng ngôn ngữ dễ hiểu
+- Luồng chỉnh sửa có log để giữ truy vết
+
+## Khách hàng mục tiêu
+
+- Người bán online nhỏ
+- Hộ kinh doanh bán qua Facebook, Zalo, Instagram, TikTok, website cá nhân
+- Cá nhân cung cấp dịch vụ nhận chuyển khoản và lưu chứng cứ thủ công
+- Kế toán dịch vụ cần đầu vào sạch hơn trước khi lập hồ sơ
+
+## Nên đọc docs theo thứ tự nào?
+
+Mục lục và bảng thứ tự đầy đủ nằm trong **[`docs/README.md`](./docs/README.md)** (thư mục `docs/`). Tóm tắt luồng hiểu sản phẩm:
+
+1. [`docs/01-bao-cao-nghien-cuu-tong-quan-scaify.md`](./docs/01-bao-cao-nghien-cuu-tong-quan-scaify.md) — bối cảnh, persona, competitor, tóm tắt PRD trong báo cáo nghiên cứu.
+2. [`docs/02-prd.md`](./docs/02-prd.md) — PRD đầy đủ (problem, user stories, MoSCoW, hypotheses, timeline, nguồn trích dẫn).
+3. [`docs/03-scope-non-payment-platform.md`](./docs/03-scope-non-payment-platform.md) — scope non-payment (không thanh toán tích hợp).
+4. [`docs/04-system-architecture.md`](./docs/04-system-architecture.md) — kiến trúc & luồng dữ liệu.
+5. Tiếp theo: `05`–`11` (database, vision, competitor, commercialization, retention, legal, RAG) và `12`–`14` trong `docs/explain_tax_new_scope/` — xem bảng trong `docs/README.md`.
+6. **[`docs/pitch_deck_complete.md`](./docs/pitch_deck_complete.md)** — pitch hợp nhất: **Phần A** (slide 1–12) + **Phần B** (8 trụ, số liệu PRD, đối thủ, định giá, CTA).
+
+**Nếu chỉ có ~15 phút:** `docs/01-...` → `docs/02-...` → `docs/03-...` → `docs/04-...`.
+
+**Văn bản luật (phụ lục):** [`docs/data_phapluat_thue/`](./docs/data_phapluat_thue/) (`01-` … `07-`).
+
+
+## Chạy local dev
 
 ```bash
-git clone <repo-url>
-cd <repo>
-
-# Install git pre-push hook (required, run once)
-bash scripts/setup_hooks.sh
+docker compose up --build
 ```
 
-### 2. Configure environment
+Sau khi chạy:
+- UI: `http://localhost:3000`
+- Backend: `http://localhost:8000`
+- RAG: `http://localhost:8001`
+
+## Chạy production
 
 ```bash
-cp .env.example .env
+docker compose -f docker-compose.production.yml up -d --build
 ```
 
-Open `.env` and fill in your `ANTHROPIC_API_KEY`. The `AI_LOG_*` variables are pre-filled.
-
-### 3. Run
+Hoặc deploy trên VM GCP:
 
 ```bash
-python -m venv venv
-venv\Scripts\activate
-# source venv/bin/activate       # Linux/Mac
-# or: venv\Scripts\activate    # Windows
-
-pip install -r requirements.txt
-python -m src.agent
+sudo bash deploy/gcp/nipio/setup.sh
 ```
 
-## Weekly Journal
+Nếu VM có public IP `35.198.225.24`, URL chuẩn là:
 
-Update **[JOURNAL.md](./JOURNAL.md)** at the end of every week to document your product-building journey:
+- `https://a20-app-072.35.198.225.24.nip.io`
+- `https://a20-app-072.35.198.225.24.sslip.io`
 
-- Features shipped
-- AI tools used and how they helped
-- Hardest problem of the week and how you solved it
-- What you'd do differently
-- Plan for next week
+Luôn mở bằng `https://` để tránh cảnh báo "Not secure".
 
-> JOURNAL.md **must be updated** before each PR. It is your learning record for the course.
+## Cấu trúc chính
 
-## Worklog
+- `ui/`: frontend React + Vite
+- `src/`: backend FastAPI + RAG API
+- `docker/`: Dockerfile và Nginx config cho production
+- `deploy/gcp/nipio/`: script deploy trên VM GCP với URL cố định
+- `docs/`: tài liệu sản phẩm; file chính có tiền tố `NN-` theo thứ tự đọc (xem [`docs/README.md`](./docs/README.md))
 
-Update **[WORKLOG.md](./WORKLOG.md)** whenever your team makes a technical decision or changes direction:
+## Ghi chú
 
-- **Technical decisions** — why did you choose this approach over alternatives?
-- **Task assignments** — who does what, by when
-- **Brainstorming** — options considered, pros/cons, conclusion
-- **Important bugs** — root cause and fix
-
-See each file for the format and examples.
-
-## AI Logging
-
-Prompts and tool calls are **automatically logged** when you use any supported AI tool (Claude Code, Cursor, Codex, Gemini, Copilot). No manual steps needed after running `setup_hooks.sh`.
-
-See [AGENTS.md](./AGENTS.md) for details.
+- `docker-compose.yml` + `docker-compose.override.yml` dùng cho dev
+- `docker-compose.production.yml` dùng cho deploy
+- URL `nip.io` / `sslip.io` là hostname theo IP, không phải tunnel tạm

@@ -7,7 +7,7 @@ Module cuối trong pipeline RAG:
       │
       ├─[1]→ HybridSearch  (BM25 + Pinecone Dense + RRF)
       │        ↓ top-20 candidates
-      ├─[2]→ CrossEncoderReranker  (rerank → top-3)
+      ├─[2]→ JinaReranker  (rerank API → top-3)
       │        ↓ top-3 contexts
       ├─[3]→ ContextBuilder  (format ngữ cảnh + citation)
       │        ↓ prompt
@@ -16,29 +16,17 @@ Module cuối trong pipeline RAG:
       └─[5]→ HallucinationGuard  (kiểm tra + cờ cảnh báo)
                ↓ GenerationResult
 
-Tham số LLM được cấu hình trong config.py / .env:
-    LLM_MODEL, LLM_TEMPERATURE, LLM_MAX_TOKENS, LLM_TOP_P
-    LLM_API_KEY, LLM_BASE_URL  (tương thích OpenAI API)
-
 System prompt: src/rag/systemprompt.txt
-
-Usage:
-    from src.rag.generation import AnswerGenerator, GenerationResult
-
-    gen = AnswerGenerator()
-    result = gen.answer("Hộ kinh doanh nộp thuế khoán bao nhiêu?")
-    print(result.answer)
-    print(result.citations)
 """
 
 from __future__ import annotations
 
 import os
+import random
 import re
 import sys
 import time
 import unicodedata
-import random
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
@@ -46,6 +34,7 @@ from typing import Iterator
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config import (
+    JINA_API_KEY,
     LLM_API_KEY,
     LLM_BASE_URL,
     LLM_MAX_TOKENS,
@@ -55,22 +44,22 @@ from config import (
     RERANK_TOP_K,
     SYSTEM_PROMPT_PATH,
 )
-from rag.rerank import CrossEncoderReranker, RerankResult
+from rag.ingest import expand_retrieval_context
+from rag.langsmith_trace import trace, traceable
+from rag.rerank import JinaReranker, RerankResult
 from rag.search import HybridSearch, SearchResult
-
-
-# ─── Data models ──────────────────────────────────────────────────────────────
 
 
 @dataclass
 class Citation:
     """Trích dẫn pháp lý được trích xuất từ câu trả lời."""
-    dieu: str           # số điều (e.g. "5")
-    law_id: str         # số hiệu văn bản (e.g. "68/2026/NĐ-CP")
-    law_name: str       # tên văn bản (ngắn)
-    text_snippet: str   # đoạn trích dẫn trong context
-    source: str         # tên file nguồn
-    url: str = ""       # URL nguồn văn bản (nếu có)
+
+    dieu: str
+    law_id: str
+    law_name: str
+    text_snippet: str
+    source: str
+    url: str = ""
 
 
 @dataclass
@@ -78,18 +67,15 @@ class GenerationResult:
     """Kết quả đầu ra hoàn chỉnh của pipeline RAG."""
 
     query: str
-    answer: str                             # câu trả lời cuối gửi người dùng
-    citations: list[Citation]               # danh sách trích dẫn pháp lý
-    contexts_used: list[RerankResult]       # top-k context đã dùng
-    is_hallucination_risk: bool             # True nếu nghi ngờ không có căn cứ
-    hallucination_reason: str               # mô tả lý do cờ cảnh báo
-    latency_ms: float                       # tổng thời gian sinh (ms)
-    model: str                              # model đã dùng
-    tokens_used: int                        # ước tính token (nếu có)
+    answer: str
+    citations: list[Citation]
+    contexts_used: list[RerankResult]
+    is_hallucination_risk: bool
+    hallucination_reason: str
+    latency_ms: float
+    model: str
+    tokens_used: int
     metadata: dict = field(default_factory=dict)
-
-
-# ─── Load system prompt ───────────────────────────────────────────────────────
 
 
 def _load_system_prompt(path: str = SYSTEM_PROMPT_PATH) -> str:
@@ -103,30 +89,21 @@ def _load_system_prompt(path: str = SYSTEM_PROMPT_PATH) -> str:
     return p.read_text(encoding="utf-8").strip()
 
 
-# ─── Context builder ──────────────────────────────────────────────────────────
-
-
 def _format_context_block(contexts: list[RerankResult]) -> str:
-    """
-    Format danh sách RerankResult thành khối [NGỮ CẢNH] gửi vào prompt.
-
-    Mỗi đoạn được đánh số và gắn metadata (Điều, văn bản, nguồn) để LLM
-    dễ trích dẫn đúng nguồn trong câu trả lời.
-    """
+    """Format danh sách RerankResult thành khối [NGỮ CẢNH] gửi vào prompt."""
     if not contexts:
         return "[NGỮ CẢNH]\nKhông có ngữ cảnh nào được tìm thấy."
 
     parts: list[str] = ["[NGỮ CẢNH]"]
     for i, ctx in enumerate(contexts, start=1):
         m = ctx.metadata or {}
-        law_id    = m.get("law_id", "")
-        law_name  = m.get("law_name", "")
-        dieu      = m.get("dieu", "")
-        chuong    = m.get("chuong", "")
+        law_id = m.get("law_id", "")
+        law_name = m.get("law_name", "")
+        dieu = m.get("dieu", "")
+        chuong = m.get("chuong", "")
         breadcrumb = m.get("breadcrumb", "")
-        source    = m.get("source", "")
+        source = m.get("source", "")
 
-        # Build citation header cho đoạn này
         header_parts: list[str] = []
         if dieu:
             header_parts.append(f"Điều {dieu}")
@@ -160,6 +137,7 @@ def _build_user_message(
 ) -> str:
     """Ghép context + câu hỏi thành user message gửi LLM."""
     no_context = "Không có ngữ cảnh nào được tìm thấy" in context_block
+
     malformed_hint = ""
     if _is_unclear_or_malformed_query(query):
         malformed_hint = (
@@ -191,13 +169,14 @@ def _build_user_message(
     safe_recent_messages = [
         msg for msg in (recent_messages or [])
         if msg.get("role") in {"user", "assistant"} and msg.get("text")
-    ][-10:]
+    ][-20:]
+
     if summary or safe_recent_messages:
         lines: list[str] = ["[LỊCH SỬ HỘI THOẠI TẠM]"]
         if summary:
-            lines.append(f"Tóm tắt: {summary[:1500]}")
+            lines.append(f"Tóm tắt: {summary[:4000]}")
         if safe_recent_messages:
-            lines.append("10 tin gần nhất:")
+            lines.append("Các tin gần nhất:")
             for msg in safe_recent_messages:
                 role = "Người dùng" if msg["role"] == "user" else "Trợ lý"
                 text = re.sub(r"\s+", " ", msg["text"]).strip()[:500]
@@ -240,12 +219,7 @@ def _build_user_message(
 
 
 def _expand_retrieval_query(query: str) -> str:
-    """
-    Mở rộng query quá ngắn/mơ hồ để retrieval kéo đúng ngữ cảnh pháp lý.
-
-    Ví dụ "ngưỡng thuế" thường cần tìm các đoạn chứa "doanh thu tính thuế",
-    "500 triệu" và "01 tỷ" thay vì chỉ khớp hai từ ngắn trong câu hỏi.
-    """
+    """Mở rộng query ngắn/mơ hồ để retrieval kéo đúng ngữ cảnh pháp lý."""
     q = query.strip()
     q_lower = q.lower()
     if _is_revenue_threshold_query(q_lower):
@@ -256,7 +230,6 @@ def _expand_retrieval_query(query: str) -> str:
             "trên 500 triệu đồng dưới 01 tỷ đồng từ 01 tỷ đồng trở lên "
             "hóa đơn điện tử có mã của cơ quan thuế"
         )
-
     return q
 
 
@@ -264,6 +237,7 @@ def _is_revenue_threshold_query(query: str) -> bool:
     """Nhận diện câu hỏi về ngưỡng doanh thu/thuế của HKD, cá nhân kinh doanh."""
     q = query.lower()
     q_plain = _strip_vietnamese_accents(q)
+
     threshold_terms = (
         "ngưỡng",
         "chịu thuế",
@@ -272,7 +246,15 @@ def _is_revenue_threshold_query(query: str) -> bool:
         "nộp thuế",
         "mức doanh thu",
     )
-    tax_terms = ("thuế", "gtgt", "tncn", "hóa đơn", "hoá đơn", "hộ kinh doanh", "cá nhân kinh doanh")
+    tax_terms = (
+        "thuế",
+        "gtgt",
+        "tncn",
+        "hóa đơn",
+        "hoá đơn",
+        "hộ kinh doanh",
+        "cá nhân kinh doanh",
+    )
     plain_threshold_terms = (
         "nguong",
         "chiu thue",
@@ -297,7 +279,7 @@ def _is_revenue_threshold_query(query: str) -> bool:
         term in q_plain for term in plain_tax_terms
     )
     asks_annual_revenue = "doanh thu" in q_plain and (
-        "hang nam" in q_plain or "hang nam" in q_plain or "nam" in q_plain
+        "hang nam" in q_plain or "nam" in q_plain
     )
     return has_threshold and (has_tax or asks_annual_revenue)
 
@@ -341,7 +323,7 @@ def _conversational_intent(query: str) -> str | None:
 
 
 def _fast_conversational_answer(query: str) -> str | None:
-    """Trả lời nhanh cho câu xã giao/giới thiệu, không gọi RAG/LLM."""
+    """Trả lời nhanh cho câu xã giao/giới thiệu nếu caller muốn dùng fast-path."""
     intent = _conversational_intent(query)
     if intent == "identity":
         return random.choice(
@@ -372,7 +354,7 @@ def _fast_conversational_answer(query: str) -> str | None:
 
 
 def _is_unclear_or_malformed_query(query: str) -> bool:
-    """Nhận diện câu hỏi gõ lỗi/mơ hồ đến mức nên hỏi lại trước khi RAG."""
+    """Nhận diện câu hỏi gõ lỗi/mơ hồ đến mức nên hỏi lại."""
     if _is_context_setting_message(query) or _is_history_recall_query(query):
         return False
 
@@ -418,7 +400,7 @@ def _is_unclear_or_malformed_query(query: str) -> bool:
 
 
 def _clarification_fallback_answer(query: str, clarification_count: int = 0) -> str | None:
-    """Trả lời fallback cho câu hỏi mơ hồ/gõ lỗi theo vòng hỏi lại tối đa 3."""
+    """Fallback hỏi lại nếu caller muốn dùng rule-based clarification."""
     if not _is_unclear_or_malformed_query(query):
         return None
 
@@ -456,10 +438,11 @@ def _is_private_case_query(query: str) -> bool:
 
 
 def _is_context_setting_message(query: str) -> bool:
-    """Tin nhắn cung cấp bối cảnh nên được ghi nhận/hỏi tiếp, không trả một mẫu no-context."""
+    """Tin nhắn cung cấp bối cảnh nên được ghi nhận/hỏi tiếp."""
     q = _strip_vietnamese_accents(query.lower()).strip()
     if "?" in query:
         return False
+
     context_starts = (
         "toi dang",
         "minh dang",
@@ -485,7 +468,7 @@ def _no_context_fallback_answer(
     clarification_count: int = 0,
     has_history: bool = False,
 ) -> str | None:
-    """Fallback khi retrieval không tìm được ngữ cảnh phù hợp, có phân nhánh theo intent."""
+    """Fallback khi retrieval không tìm được ngữ cảnh phù hợp nếu caller cần."""
     if clarification_count >= 3:
         return (
             "Mình chưa đủ dữ liệu để trả lời chính xác câu hỏi này.\n\n"
@@ -527,7 +510,7 @@ def _history_recall_answer(
     conversation_summary: str | None = None,
     recent_messages: list[dict[str, str]] | None = None,
 ) -> str | None:
-    """Trả lời nhanh các câu nhắc lại lịch sử hội thoại tạm."""
+    """Trả lời nhanh các câu nhắc lại lịch sử hội thoại tạm nếu caller muốn dùng."""
     if not _is_history_recall_query(query):
         return None
 
@@ -562,12 +545,7 @@ def _strip_vietnamese_accents(text: str) -> str:
 
 
 def _revenue_threshold_contexts() -> list[RerankResult]:
-    """
-    Fallback local context cho câu hỏi ngưỡng doanh thu.
-
-    Các đoạn này trích từ corpus mặc định `docs/data_phapluat_thue`, giúp câu hỏi
-    ngắn như "ngưỡng thuế là gì" vẫn có căn cứ ngay cả khi vector retrieval hụt.
-    """
+    """Fallback local context cho câu hỏi ngưỡng doanh thu."""
     source = "05-Nghi-dinh-68-2026-ND-CP.md"
     law_id = "68/2026/NĐ-CP"
     law_name = "Nghị định 68/2026/NĐ-CP"
@@ -632,10 +610,6 @@ def _supplement_revenue_threshold_contexts(
     return _revenue_threshold_contexts() + contexts
 
 
-# ─── Hallucination guard ──────────────────────────────────────────────────────
-
-
-# Cụm từ LLM thường dùng khi tự sinh ra thông tin không có trong context
 _HALLUCINATION_PATTERNS = [
     r"theo\s+(?:quy\s+định\s+)?(?:chung|thông\s+thường|thực\s+tế)",
     r"thường\s+(?:là|được|áp\s+dụng)",
@@ -648,7 +622,6 @@ _HALLUCINATION_RE = re.compile(
     "|".join(_HALLUCINATION_PATTERNS), re.IGNORECASE | re.UNICODE
 )
 
-# Các cụm khẳng định thiếu thông tin — LLM đã tự nhận thức đúng
 _UNCERTAINTY_MARKERS = [
     "chưa đủ thông tin",
     "chưa có đủ dữ liệu",
@@ -668,16 +641,7 @@ def _check_hallucination(
     contexts: list[RerankResult],
     query: str = "",
 ) -> tuple[bool, str]:
-    """
-    Kiểm tra khả năng hallucination bằng 3 heuristic:
-
-    H1 — Pattern match: LLM dùng cụm "theo thông thường", "tôi nghĩ…" v.v.
-    H2 — Citation absence: câu trả lời dài nhưng không có trích dẫn (Điều X).
-    H3 — Context coverage: không có từ khóa nào từ context xuất hiện trong answer.
-
-    Returns:
-        (is_risk: bool, reason: str)
-    """
+    """Kiểm tra khả năng hallucination bằng một số heuristic nhẹ."""
     if not answer.strip():
         return True, "Câu trả lời rỗng."
 
@@ -685,33 +649,32 @@ def _check_hallucination(
         return False, ""
 
     if query and not contexts and (
-        _is_unclear_or_malformed_query(query) or _is_history_recall_query(query) or _is_context_setting_message(query)
+        _is_unclear_or_malformed_query(query)
+        or _is_history_recall_query(query)
+        or _is_context_setting_message(query)
     ):
         return False, ""
 
     if not contexts and "?" in answer and len(answer) <= 500:
         return False, ""
 
-    # Nếu LLM tự báo không đủ thông tin → không phải hallucination
     answer_lower = answer.lower()
     if any(m in answer_lower for m in _UNCERTAINTY_MARKERS):
         return False, ""
 
     reasons: list[str] = []
 
-    # H1: suspicious language patterns
     h1_match = _HALLUCINATION_RE.search(answer)
     if h1_match:
         reasons.append(f"H1: cụm từ nghi vấn '{h1_match.group()}'")
 
-    # H2: long answer without any legal citation
-    has_citation = bool(re.search(r"Điều\s+\d+|khoản\s+\d+|điểm\s+[a-zđ]\)", answer, re.IGNORECASE))
+    has_citation = bool(
+        re.search(r"Điều\s+\d+|khoản\s+\d+|điểm\s+[a-zđ]\)", answer, re.IGNORECASE)
+    )
     if len(answer) > 300 and not has_citation:
         reasons.append("H2: câu trả lời dài nhưng không có trích dẫn điều/khoản")
 
-    # H3: no keyword overlap between answer and any context
     if contexts:
-        # Lấy top-5 từ khóa dài từ context
         context_words: set[str] = set()
         for ctx in contexts[:3]:
             words = re.findall(r"[A-ZÀ-Ỵa-zà-ỵ]{4,}", ctx.text)
@@ -724,36 +687,23 @@ def _check_hallucination(
         if not overlap and len(answer) > 200:
             reasons.append("H3: không có từ khóa chung với context")
 
-    is_risk = len(reasons) > 0
-    reason = "; ".join(reasons) if reasons else ""
-    return is_risk, reason
-
-
-# ─── Citation extractor ───────────────────────────────────────────────────────
+    return bool(reasons), "; ".join(reasons) if reasons else ""
 
 
 def _extract_citations(
     answer: str,
     contexts: list[RerankResult],
 ) -> list[Citation]:
-    """
-    Trích xuất Citations từ câu trả lời bằng cách:
-    1. Tìm "Điều X" trong answer
-    2. Match với metadata của contexts để lấy law_id, law_name, source
-
-    Fallback: nếu không match được text, lấy metadata từ context gần nhất.
-    """
+    """Trích xuất Citations từ câu trả lời."""
     citations: list[Citation] = []
     seen: set[str] = set()
 
-    # Build lookup: dieu_num → context
     ctx_by_dieu: dict[str, RerankResult] = {}
     for ctx in contexts:
         dieu = ctx.metadata.get("dieu", "")
         if dieu:
             ctx_by_dieu[dieu] = ctx
 
-    # Tìm tất cả "Điều X" trong answer
     for m in re.finditer(r"Điều\s+(\d+)", answer, re.IGNORECASE):
         dieu_num = m.group(1)
         if dieu_num in seen:
@@ -767,30 +717,22 @@ def _extract_citations(
         meta = ctx.metadata or {}
         snippet = ctx.text[:120].replace("\n", " ") + "…"
 
-        citations.append(Citation(
-            dieu=dieu_num,
-            law_id=meta.get("law_id", ""),
-            law_name=meta.get("law_name", "")[:60],
-            text_snippet=snippet,
-            source=meta.get("source", ""),
-            url=meta.get("url", ""),
-        ))
+        citations.append(
+            Citation(
+                dieu=dieu_num,
+                law_id=meta.get("law_id", ""),
+                law_name=meta.get("law_name", "")[:60],
+                text_snippet=snippet,
+                source=meta.get("source", ""),
+                url=meta.get("url", ""),
+            )
+        )
 
     return citations
 
 
-# ─── Reference links builder ─────────────────────────────────────────────────
-
-
 def _build_reference_block(citations: list[Citation]) -> str:
-    """
-    Tạo block **Tài liệu tham khảo** gắn cuối câu trả lời.
-
-    Chỉ hiển thị các citation có URL. Mỗi dòng có dạng:
-        - [Tên văn bản — Điều X](URL)
-
-    Trả về chuỗi rỗng nếu không có citation nào có URL.
-    """
+    """Tạo block tài liệu tham khảo gắn cuối câu trả lời nếu citation có URL."""
     lines: list[str] = []
     seen_urls: set[str] = set()
 
@@ -817,30 +759,17 @@ def _build_reference_block(citations: list[Citation]) -> str:
     return "\n\n---\nTài liệu tham khảo:\n" + "\n".join(lines)
 
 
-# ─── LLM client ───────────────────────────────────────────────────────────────
-
-
 def _build_llm(
     model: str = LLM_MODEL,
     temperature: float = LLM_TEMPERATURE,
     max_tokens: int = LLM_MAX_TOKENS,
     top_p: float = LLM_TOP_P,
 ):
-    """
-    Khởi tạo OpenAI client trỏ đến OpenAI API (hoặc endpoint tương thích).
-
-    Tham số được đọc từ .env qua config.py:
-        DEFAULT_API_KEY    → LLM_API_KEY
-        DEFAULT_BASE_URL   → LLM_BASE_URL
-        DEFAULT_MODEL_ID   → LLM_MODEL
-    temperature, max_tokens, top_p được dùng khi gọi chat.completions.create().
-    """
+    """Khởi tạo OpenAI client trỏ đến OpenAI API hoặc endpoint tương thích."""
     try:
         from openai import OpenAI
     except ImportError as exc:
-        raise ImportError(
-            "openai is required. Install: pip install openai"
-        ) from exc
+        raise ImportError("openai is required. Install: pip install openai") from exc
 
     if not LLM_API_KEY:
         raise EnvironmentError(
@@ -856,23 +785,8 @@ def _build_llm(
     )
 
 
-# ─── Main Generator ───────────────────────────────────────────────────────────
-
-
 class AnswerGenerator:
-    """
-    Orchestrate toàn bộ RAG pipeline: retrieve → rerank → generate → guard.
-
-    Khởi tạo một lần, gọi .answer() nhiều lần (singleton model/reranker).
-
-    Args:
-        rerank_top_k: Số context đưa vào LLM sau rerank (default 3).
-        model:        Tên model LLM (override LLM_MODEL từ config).
-        temperature:  Temperature (override config). Giữ thấp < 0.2 cho pháp lý.
-        max_tokens:   Max tokens trong câu trả lời.
-        top_p:        Top-p sampling.
-        system_prompt_path: Đường dẫn tới file system prompt.
-    """
+    """Orchestrate toàn bộ RAG pipeline: retrieve → rerank → generate → guard."""
 
     def __init__(
         self,
@@ -891,15 +805,17 @@ class AnswerGenerator:
 
         self._system_prompt = _load_system_prompt(system_prompt_path)
         self._llm = _build_llm(model, temperature, max_tokens, top_p)
-        self._reranker = CrossEncoderReranker()
 
-        # HybridSearch được inject từ ngoài hoặc khởi tạo lazy
+        if not JINA_API_KEY:
+            raise ValueError(
+                "JINA_API_KEY chưa được set — rerank chỉ dùng Jina API.\n"
+                "Thêm vào .env: JINA_API_KEY=<key từ https://jina.ai>"
+            )
+        self._reranker = JinaReranker()
         self._searcher: HybridSearch | None = None
 
-    # ── Searcher injection / lazy init ───────────────────────────────────────
-
     def set_searcher(self, searcher: HybridSearch) -> None:
-        """Inject HybridSearch đã khởi tạo (có BM25 index)."""
+        """Inject HybridSearch đã khởi tạo."""
         self._searcher = searcher
 
     def _get_searcher(self) -> HybridSearch:
@@ -907,32 +823,73 @@ class AnswerGenerator:
             self._searcher = HybridSearch()
         return self._searcher
 
-    # ── Core pipeline steps ──────────────────────────────────────────────────
-
-    def _retrieve(self, query: str, top_k: int) -> list[SearchResult]:
-        """Bước 1: Hybrid search (BM25 + Pinecone + RRF)."""
+    @traceable(name="rag.retrieve", run_type="retriever")
+    def _retrieve(
+        self,
+        query: str,
+        top_k: int,
+        metadata_filter: dict | None = None,
+    ) -> list[SearchResult]:
+        """Bước 1: Hybrid search."""
         searcher = self._get_searcher()
-        return searcher.search(query, top_k=top_k)
+        return searcher.search(query, top_k=top_k, filter=metadata_filter)
 
+    def _expand_search_results(self, results: list[SearchResult]) -> list[SearchResult]:
+        """Child hit → full section hoặc parent trước rerank/LLM."""
+        expanded: list[SearchResult] = []
+        for r in results:
+            text = expand_retrieval_context(r.text, r.metadata)
+            expanded.append(
+                SearchResult(
+                    text=text,
+                    score=r.score,
+                    metadata=r.metadata,
+                    method=r.method,
+                )
+            )
+        return expanded
+
+    @traceable(name="rag.rerank", run_type="chain")
     def _rerank(
         self,
         query: str,
         results: list[SearchResult],
     ) -> list[RerankResult]:
-        """Bước 2: Cross-encoder rerank → giữ top-k tốt nhất."""
+        """Bước 2: Rerank qua Jina API."""
+        results = self._expand_search_results(results)
         docs = [
             {"text": r.text, "score": r.score, "metadata": r.metadata}
             for r in results
         ]
         return self._reranker.rerank(query, docs, top_k=self.rerank_top_k)
 
+    @traceable(name="rag.build_prompt", run_type="chain")
+    def _build_user_prompt(
+        self,
+        query: str,
+        contexts: list[RerankResult],
+        clarification_count: int = 0,
+        conversation_summary: str | None = None,
+        recent_messages: list[dict[str, str]] | None = None,
+    ) -> str:
+        """Ghép ngữ cảnh + câu hỏi thành user message gửi LLM."""
+        context_block = _format_context_block(contexts)
+        return _build_user_message(
+            query,
+            context_block,
+            clarification_count=clarification_count,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
+        )
+
+    @traceable(name="rag.llm", run_type="llm")
     def _call_llm(self, user_message: str) -> tuple[str, int]:
-        """Bước 4: Gọi LLM, trả về (answer_text, tokens_used)."""
+        """Bước 4: Gọi LLM, trả về answer_text và tokens_used."""
         response = self._llm.chat.completions.create(
             model=self.model,
             messages=[
                 {"role": "system", "content": self._system_prompt},
-                {"role": "user",   "content": user_message},
+                {"role": "user", "content": user_message},
             ],
             temperature=self.temperature,
             max_tokens=self.max_tokens,
@@ -942,55 +899,56 @@ class AnswerGenerator:
         tokens = response.usage.total_tokens if response.usage else 0
         return str(answer).strip(), int(tokens)
 
-    # ── Public API ───────────────────────────────────────────────────────────
-
-    def answer(
+    def _iter_llm_stream(
         self,
-        query: str,
-        retrieve_top_k: int = 20,
-        metadata_filter: dict | None = None,
-    ) -> GenerationResult:
-        """
-        Full RAG pipeline: query → context → answer → guard.
+        user_message: str,
+        usage_holder: list[int] | None = None,
+    ) -> Iterator[str]:
+        """Stream token từ LLM và trace đúng thời gian đọc stream."""
+        stream_kwargs: dict = {"stream": True}
+        if usage_holder is not None:
+            stream_kwargs["stream_options"] = {"include_usage": True}
 
-        Args:
-            query:           Câu hỏi từ người dùng.
-            retrieve_top_k:  Số candidates lấy từ retrieval (trước rerank).
-            metadata_filter: Pinecone metadata filter
-                             (e.g. {"chuong": {"$eq": "I"}, "dieu": {"$eq": "5"}}).
+        with trace(
+            name="rag.llm_stream",
+            run_type="llm",
+            inputs={
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "temperature": self.temperature,
+            },
+        ):
+            stream_response = self._llm.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": self._system_prompt},
+                    {"role": "user", "content": user_message},
+                ],
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+                top_p=self.top_p,
+                **stream_kwargs,
+            )
+            for chunk in stream_response:
+                if not chunk.choices:
+                    if usage_holder is not None and chunk.usage:
+                        usage_holder[:] = [int(chunk.usage.total_tokens or 0)]
+                    continue
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    yield str(delta.content)
 
-        Returns:
-            GenerationResult với answer, citations, hallucination flag.
-        """
-        t0 = time.perf_counter()
-
-        # ── 1. Retrieve ───────────────────────────────────────────────────────
-        searcher = self._get_searcher()
-        retrieval_query = _expand_retrieval_query(query)
-        search_results = searcher.search(
-            retrieval_query,
-            top_k=retrieve_top_k,
-            filter=metadata_filter,
-        )
-
-        # ── 2. Rerank ─────────────────────────────────────────────────────────
-        contexts: list[RerankResult] = []
-        if search_results:
-            contexts = self._rerank(retrieval_query, search_results)
-        contexts = _supplement_revenue_threshold_contexts(query, contexts)
-
-        # ── 3. Build prompt ───────────────────────────────────────────────────
-        context_block = _format_context_block(contexts)
-        user_message = _build_user_message(query, context_block)
-
-        # ── 4. Call LLM ───────────────────────────────────────────────────────
-        raw_answer, tokens_used = self._call_llm(user_message)
-        raw_answer = _shorten_revenue_threshold_amount_answer(raw_answer, query)
-
-        # ── 5. Hallucination guard ────────────────────────────────────────────
+    @traceable(name="rag.finalize", run_type="chain")
+    def _finalize(
+        self,
+        raw_answer: str,
+        contexts: list[RerankResult],
+        query: str = "",
+    ) -> tuple[str, list[Citation], bool, str]:
+        """Hallucination guard + trích citations + append warning/reference."""
         is_risk, risk_reason = _check_hallucination(raw_answer, contexts, query=query)
+        citations = _extract_citations(raw_answer, contexts)
 
-        # Nếu nguy cơ hallucination → đính disclaimer vào cuối
         answer = raw_answer
         if is_risk:
             answer = (
@@ -1001,13 +959,44 @@ class AnswerGenerator:
                 + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý."
             )
 
-        # ── 6. Extract citations ──────────────────────────────────────────────
-        citations = _extract_citations(raw_answer, contexts)
-
-        # ── 7. Append reference links ─────────────────────────────────────────
         ref_block = _build_reference_block(citations)
         if ref_block:
             answer = answer + ref_block
+
+        return answer, citations, is_risk, risk_reason
+
+    @traceable(name="rag.answer", run_type="chain")
+    def answer(
+        self,
+        query: str,
+        retrieve_top_k: int = 20,
+        metadata_filter: dict | None = None,
+    ) -> GenerationResult:
+        """Full RAG pipeline: query → context → answer → guard."""
+        t0 = time.perf_counter()
+
+        retrieval_query = _expand_retrieval_query(query)
+        search_results = self._retrieve(
+            retrieval_query,
+            retrieve_top_k,
+            metadata_filter=metadata_filter,
+        )
+
+        contexts: list[RerankResult] = []
+        if search_results:
+            contexts = self._rerank(retrieval_query, search_results)
+        contexts = _supplement_revenue_threshold_contexts(query, contexts)
+
+        user_message = self._build_user_prompt(query, contexts)
+
+        raw_answer, tokens_used = self._call_llm(user_message)
+        raw_answer = _shorten_revenue_threshold_amount_answer(raw_answer, query)
+
+        answer, citations, is_risk, risk_reason = self._finalize(
+            raw_answer,
+            contexts,
+            query=query,
+        )
 
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -1023,52 +1012,25 @@ class AnswerGenerator:
             tokens_used=tokens_used,
         )
 
+    @traceable(name="rag.stream", run_type="chain")
     def stream(
         self,
         query: str,
         retrieve_top_k: int = 20,
         metadata_filter: dict | None = None,
     ) -> Iterator[str]:
-        """
-        Streaming variant: yield từng token LLM trả về (SSE / websocket friendly).
-
-        Retrieval và rerank vẫn chạy đồng bộ trước, chỉ phần LLM là streaming.
-
-        Usage:
-            for chunk in gen.stream("thuế GTGT 10% áp dụng cho hàng gì?"):
-                print(chunk, end="", flush=True)
-        """
-        searcher = self._get_searcher()
+        """Streaming variant: yield từng token LLM trả về."""
         retrieval_query = _expand_retrieval_query(query)
-        search_results = searcher.search(
+        search_results = self._retrieve(
             retrieval_query,
-            top_k=retrieve_top_k,
-            filter=metadata_filter,
+            retrieve_top_k,
+            metadata_filter=metadata_filter,
         )
         contexts = self._rerank(retrieval_query, search_results) if search_results else []
         contexts = _supplement_revenue_threshold_contexts(query, contexts)
 
-        context_block = _format_context_block(contexts)
-        user_message = _build_user_message(query, context_block)
-
-        stream_response = self._llm.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": self._system_prompt},
-                {"role": "user",   "content": user_message},
-            ],
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-            top_p=self.top_p,
-            stream=True,
-        )
-        for chunk in stream_response:
-            delta = chunk.choices[0].delta
-            if delta.content:
-                yield str(delta.content)
-
-
-# ─── Convenience function ─────────────────────────────────────────────────────
+        user_message = self._build_user_prompt(query, contexts)
+        yield from self._iter_llm_stream(user_message)
 
 
 def rag_answer(
@@ -1081,24 +1043,7 @@ def rag_answer(
     max_tokens: int = LLM_MAX_TOKENS,
     metadata_filter: dict | None = None,
 ) -> GenerationResult:
-    """
-    One-shot convenience function: tạo AnswerGenerator và trả lời ngay.
-
-    Phù hợp cho script/API endpoint không cần giữ state singleton.
-
-    Args:
-        query:           Câu hỏi người dùng.
-        searcher:        HybridSearch đã có BM25 index (None → tạo mới, chỉ Pinecone).
-        rerank_top_k:    Số context sau rerank đưa vào LLM.
-        retrieve_top_k:  Số candidates từ retrieval trước khi rerank.
-        model:           Override LLM model name.
-        temperature:     Override temperature.
-        max_tokens:      Override max_tokens.
-        metadata_filter: Pinecone metadata filter.
-
-    Returns:
-        GenerationResult
-    """
+    """One-shot convenience function."""
     gen = AnswerGenerator(
         rerank_top_k=rerank_top_k,
         model=model,
@@ -1108,10 +1053,12 @@ def rag_answer(
     if searcher is not None:
         gen.set_searcher(searcher)
 
-    return gen.answer(query, retrieve_top_k=retrieve_top_k, metadata_filter=metadata_filter)
+    return gen.answer(
+        query,
+        retrieve_top_k=retrieve_top_k,
+        metadata_filter=metadata_filter,
+    )
 
-
-# ─── CLI smoke test ───────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     import argparse

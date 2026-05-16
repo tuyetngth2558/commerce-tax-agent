@@ -35,7 +35,14 @@ export default defineConfig(({mode}) => {
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       hmr: process.env.DISABLE_HMR !== 'true',
-      allowedHosts: ['localhost', '127.0.0.1', '.ngrok-free.dev'],
+      allowedHosts: [
+        'localhost',
+        '127.0.0.1',
+        '.ngrok-free.dev',
+        '.trycloudflare.com', // Cloudflare Quick Tunnel (cloudflared --url)
+        '.nip.io',
+        '.sslip.io',
+      ],
       proxy: {
         '/api': {
           target: apiTarget,

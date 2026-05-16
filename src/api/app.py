@@ -41,6 +41,7 @@ from .routes import (
 ensure_stdio_utf8()
 
 STORAGE_DIR = Path(__file__).resolve().parents[2] / "storage"
+STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @asynccontextmanager
@@ -57,7 +58,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
-    title="VIN Tax Agent API",
+    title="Scaify API",
     version="1.0.0",
     description=(
         "Backend tính thuế GTGT + TNCN cho hộ kinh doanh TMĐT Việt Nam.\n\n"
@@ -82,7 +83,7 @@ app.mount("/storage", StaticFiles(directory=str(STORAGE_DIR)), name="storage")
 
 @app.get("/api/health", tags=["Health"])
 def api_health():
-    return {"status": "ok", "service": "VIN Tax Agent API"}
+    return {"status": "ok", "service": "Scaify API"}
 
 
 app.include_router(jobs.router,        prefix="/api", tags=["0. Jobs"])
@@ -106,4 +107,4 @@ app.include_router(notifications.router, prefix="/api", tags=["15. Notifications
 
 @app.get("/", tags=["Health"])
 def health():
-    return {"status": "ok", "service": "VIN Tax Agent API"}
+    return {"status": "ok", "service": "Scaify API"}

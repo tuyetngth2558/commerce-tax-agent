@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -29,15 +30,18 @@ type YearEndProps = {
 };
 
 export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
+  const [searchParams] = useSearchParams();
   const [summary, setSummary] = useState<YearEndSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showOnlyMissing, setShowOnlyMissing] = useState(false);
+  const selectedStoreId = searchParams.get('store_id') ?? window.localStorage.getItem('scaify_active_store_id') ?? '';
+  const scopeLabel = selectedStoreId ? 'Shop đã chọn' : 'Tổng hợp toàn bộ shop';
 
   const fetchSummary = async () => {
     setLoading(true);
     setError(null);
-    const data = await getYearEndSummary(undefined, currentUser?.id);
+    const data = await getYearEndSummary(undefined, currentUser?.id, selectedStoreId || undefined);
     setSummary(data);
     setLoading(false);
   };
@@ -46,7 +50,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
     let alive = true;
     setLoading(true);
     setError(null);
-    void getYearEndSummary(undefined, currentUser?.id)
+    void getYearEndSummary(undefined, currentUser?.id, selectedStoreId || undefined)
       .then((data) => {
         if (alive) setSummary(data);
       })
@@ -59,7 +63,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
     return () => {
       alive = false;
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, selectedStoreId]);
 
   const readiness = summary?.readiness_score ?? 0;
   const checklist = summary?.checklist ?? [];
@@ -91,7 +95,7 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
             Checklist là trung tâm. Hoàn thiện các mục còn thiếu để sẵn sàng chốt năm và xuất bộ hồ sơ.
           </p>
         </div>
-        <Badge>{summary?.year ? `Năm Tài chính ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
+        <Badge>{summary?.year ? `${scopeLabel} • Năm Tài chính ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
       </header>
       {loading && <p className="text-sm text-outline">Đang tải dữ liệu…</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}

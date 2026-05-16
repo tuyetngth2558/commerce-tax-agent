@@ -4,7 +4,7 @@ router.py — FastAPI router cho RAG pipeline.
 Endpoints:
     GET  /rag/health        — kiểm tra trạng thái pipeline
     POST /rag/stream-rich   — hỏi đáp pháp lý (stream + metadata đầy đủ)
-    POST /rag/ingest        — nạp / cập nhật văn bản pháp luật vào Pinecone
+    POST /rag/ingest        — re-index tài liệu admin (MongoDB → Pinecone)
 """
 
 from __future__ import annotations
@@ -28,11 +28,13 @@ if _src_dir not in sys.path:
 from config import (  # noqa: E402
     LLM_MODEL,
     PINECONE_INDEX_NAME,
+    PINECONE_PUBLIC_NAMESPACE,
     RERANK_TOP_K,
-    DATA_DIR,
 )
+from api.services.mongo_rag_ingest import MongoRagIngestor  # noqa: E402
 from rag.generation import AnswerGenerator, Citation  # noqa: E402
 from rag.generation import _check_hallucination, _extract_citations  # noqa: E402
+from rag.langsmith_trace import trace  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
 
 from .schemas import (  # noqa: E402
@@ -136,7 +138,10 @@ def summarize_conversation(
     response = gen._llm.chat.completions.create(
         model=gen.model,
         messages=[
-            {"role": "system", "content": "Bạn là bộ tóm tắt hội thoại nội bộ. Chỉ trả về phần tóm tắt, không giải thích."},
+            {
+                "role": "system",
+                "content": "Bạn là bộ tóm tắt hội thoại nội bộ. Chỉ trả về phần tóm tắt, không giải thích.",
+            },
             {"role": "user", "content": prompt},
         ],
         temperature=0.1,
@@ -145,7 +150,11 @@ def summarize_conversation(
     )
     summary = (response.choices[0].message.content or "").strip()
     tokens = response.usage.total_tokens if response.usage else 0
-    return ConversationSummaryResponse(summary=summary[:2400], model=gen.model, tokens_used=int(tokens))
+    return ConversationSummaryResponse(
+        summary=summary[:2400],
+        model=gen.model,
+        tokens_used=int(tokens),
+    )
 
 
 @router.post(
@@ -172,62 +181,74 @@ def stream_rich(
         gen.rerank_top_k = req.rerank_top_k
 
         try:
-            # 1) Retrieve + rerank (giống ask)
-            searcher = gen._get_searcher()
-            from rag.generation import (  # noqa: E402
-                _expand_retrieval_query,
-                _supplement_revenue_threshold_contexts,
-            )
+            with trace(
+                name="rag.stream_rich",
+                run_type="chain",
+                inputs={
+                    "query": req.query,
+                    "retrieve_top_k": req.retrieve_top_k,
+                    "rerank_top_k": req.rerank_top_k,
+                    "has_conversation_summary": bool(req.conversation_summary),
+                    "recent_messages_count": len(req.recent_messages or []),
+                },
+            ):
+                # 1) Retrieve + rerank
+                searcher = gen._get_searcher()
+                from rag.generation import (  # noqa: E402
+                    _expand_retrieval_query,
+                    _supplement_revenue_threshold_contexts,
+                )
 
-            retrieval_query = _expand_retrieval_query(req.query)
-            search_results = searcher.search(
-                retrieval_query,
-                top_k=req.retrieve_top_k,
-                filter=req.metadata_filter,
-            )
-            contexts = gen._rerank(retrieval_query, search_results) if search_results else []
-            contexts = _supplement_revenue_threshold_contexts(req.query, contexts)
+                retrieval_query = _expand_retrieval_query(req.query)
+                search_results = searcher.search(
+                    retrieval_query,
+                    top_k=req.retrieve_top_k,
+                    filter=req.metadata_filter,
+                )
+                contexts = gen._rerank(retrieval_query, search_results) if search_results else []
+                contexts = _supplement_revenue_threshold_contexts(req.query, contexts)
 
-            # 2) Build prompt
-            from rag.generation import _build_user_message, _format_context_block  # noqa: E402
+                # 2) Build prompt
+                from rag.generation import _build_user_message, _format_context_block  # noqa: E402
 
-            context_block = _format_context_block(contexts)
-            user_message = _build_user_message(
-                req.query,
-                context_block,
-                clarification_count=req.clarification_count,
-                conversation_summary=req.conversation_summary,
-                recent_messages=req.recent_messages,
-            )
+                context_block = _format_context_block(contexts)
+                user_message = _build_user_message(
+                    req.query,
+                    context_block,
+                    clarification_count=req.clarification_count,
+                    conversation_summary=req.conversation_summary,
+                    recent_messages=req.recent_messages,
+                )
 
-            # 3) Stream token realtime
-            answer_parts: list[str] = []
-            tokens_used = 0
-            stream_response = gen._llm.chat.completions.create(
-                model=gen.model,
-                messages=[
-                    {"role": "system", "content": gen._system_prompt},
-                    {"role": "user",   "content": user_message},
-                ],
-                temperature=gen.temperature,
-                max_tokens=gen.max_tokens,
-                top_p=gen.top_p,
-                stream=True,
-                stream_options={"include_usage": True},
-            )
-            for chunk in stream_response:
-                if not chunk.choices:
-                    # chunk cuối chứa usage (stream_options)
-                    if chunk.usage:
-                        tokens_used = chunk.usage.total_tokens or 0
-                    continue
-                delta = chunk.choices[0].delta
-                token = delta.content or ""
-                if token:
-                    answer_parts.append(token)
-                    yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
+                # 3) Stream token realtime
+                answer_parts: list[str] = []
+                tokens_used = 0
+                stream_response = gen._llm.chat.completions.create(
+                    model=gen.model,
+                    messages=[
+                        {"role": "system", "content": gen._system_prompt},
+                        {"role": "user", "content": user_message},
+                    ],
+                    temperature=gen.temperature,
+                    max_tokens=gen.max_tokens,
+                    top_p=gen.top_p,
+                    stream=True,
+                    stream_options={"include_usage": True},
+                )
 
-            # 4) Finalize (giống ask)
+                for chunk in stream_response:
+                    if not chunk.choices:
+                        if chunk.usage:
+                            tokens_used = chunk.usage.total_tokens or 0
+                        continue
+
+                    delta = chunk.choices[0].delta
+                    token = delta.content or ""
+                    if token:
+                        answer_parts.append(token)
+                        yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
+
+            # 4) Finalize
             raw_answer = "".join(answer_parts).strip()
             from rag.generation import _shorten_revenue_threshold_amount_answer  # noqa: E402
 
@@ -283,55 +304,48 @@ def stream_rich(
 @router.post(
     "/ingest",
     response_model=IngestResponse,
-    summary="Nạp văn bản pháp luật vào Pinecone",
+    summary="Re-index tài liệu admin (MongoDB → Pinecone)",
     description=(
-        "Load file .md / .txt từ thư mục data, chunk, embed, upsert lên Pinecone.\n\n"
-        "Dùng khi mới thêm / cập nhật văn bản pháp luật.\n\n"
-        "⚠️ Endpoint này chạy đồng bộ và có thể mất vài phút tuỳ số lượng file."
+        "Index lại các bản ghi `rag_documents` (status=active) đã upload từ trang admin.\n\n"
+        "Nguồn duy nhất cho corpus pháp luật công khai — không đọc file .md từ thư mục data.\n\n"
+        "Thêm/sửa từng bài trên admin thường tự index nền; endpoint này dùng khi cần re-index hàng loạt.\n\n"
+        "⚠️ Chạy đồng bộ, có thể mất vài phút."
     ),
 )
 def ingest(req: IngestRequest) -> IngestResponse:
-    import importlib
+    namespace = (req.namespace or PINECONE_PUBLIC_NAMESPACE).strip()
 
+    ingestor = MongoRagIngestor()
     try:
-        ingest_mod = importlib.import_module("rag.ingest")
-    except ModuleNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail=f"Module rag.ingest không tìm thấy: {exc}",
-        ) from exc
-
-    data_dir = req.data_dir or DATA_DIR
-    if not os.path.isdir(data_dir):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"data_dir không tồn tại: {data_dir}",
-        )
-
-    try:
-        result = ingest_mod.run_ingest(
-            data_dir=data_dir,
-            strategy=req.strategy,
-            namespace=req.namespace,
+        result = ingestor.ingest_public(
+            limit=req.limit,
+            namespace=namespace,
             dry_run=req.dry_run,
-        )
-    except AttributeError:
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="rag.ingest chưa export hàm run_ingest(). Xem hướng dẫn trong ingest.py.",
+            clear=req.clear_namespace,
         )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Ingest thất bại: {exc}",
         ) from exc
+    finally:
+        ingestor.close()
+
+    chunks = int(result.get("chunks", 0))
+    upserted = int(result.get("upserted", 0))
+
+    ns_display = namespace or "(default)"
 
     return IngestResponse(
         status="ok" if not req.dry_run else "dry_run",
-        strategy=req.strategy,
-        namespace=req.namespace or "(default)",
-        chunks_total=result.get("chunks_total", 0),
-        chunks_upserted=result.get("chunks_upserted", 0),
+        namespace=ns_display,
+        documents=int(result.get("documents", 0)),
+        chunks_total=chunks,
+        chunks_upserted=upserted,
         dry_run=req.dry_run,
-        message=result.get("message", "Ingest hoàn tất."),
+        message=(
+            f"[DRY RUN] {chunks:,} chunks tính từ {result.get('documents', 0)} tài liệu admin."
+            if req.dry_run
+            else f"{upserted:,} vectors upsert từ {result.get('documents', 0)} tài liệu admin."
+        ),
     )
