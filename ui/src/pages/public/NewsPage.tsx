@@ -1,5 +1,7 @@
-import { ArrowRight, BookOpen, CheckSquare, FileText, ShieldAlert, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckSquare, FileText, ShieldAlert, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
+
+const NEWS_IMAGE_FALLBACK = '/thue.jpg';
 
 const ARTICLES = [
   {
@@ -9,6 +11,7 @@ const ARTICLES = [
     icon: ShieldAlert,
     href: '/about',
     date: '10/05/2026',
+    image: '/news/article-1.jpg',
   },
   {
     tag: 'Hướng dẫn',
@@ -17,6 +20,7 @@ const ARTICLES = [
     icon: FileText,
     href: '/about',
     date: '08/05/2026',
+    image: '/news/article-2.jpg',
   },
   {
     tag: 'Sản phẩm',
@@ -25,6 +29,7 @@ const ARTICLES = [
     icon: TrendingUp,
     href: '/about',
     date: '05/05/2026',
+    image: '/news/article-3.jpg',
   },
   {
     tag: 'Checklist',
@@ -33,6 +38,7 @@ const ARTICLES = [
     icon: CheckSquare,
     href: '/about',
     date: '01/05/2026',
+    image: '/news/article-4.jpg',
   },
   {
     tag: 'Cảnh báo',
@@ -41,6 +47,7 @@ const ARTICLES = [
     icon: ShieldAlert,
     href: '/about',
     date: '28/04/2026',
+    image: '/news/article-5.jpg',
   },
   {
     tag: 'Kiến thức',
@@ -49,8 +56,27 @@ const ARTICLES = [
     icon: BookOpen,
     href: '/about',
     date: '20/04/2026',
+    image: '/news/article-6.jpg',
   },
 ];
+
+function NewsArticleImage({ src, alt }: { src: string; alt: string }) {
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+      onError={(e) => {
+        const img = e.currentTarget;
+        if (img.dataset.fallbackApplied) return;
+        img.dataset.fallbackApplied = '1';
+        img.src = NEWS_IMAGE_FALLBACK;
+      }}
+    />
+  );
+}
 
 export default function NewsPage() {
   return (
@@ -72,28 +98,34 @@ export default function NewsPage() {
             <Link
               key={item.title}
               to={item.href}
-              className="group relative flex min-h-[320px] flex-col justify-end overflow-hidden rounded-3xl border border-outline-variant/30 bg-on-surface shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-primary/20"
+              className="group relative flex min-h-[420px] flex-col overflow-hidden rounded-3xl border border-outline-variant/30 bg-on-surface shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-primary/20"
             >
-              <div className="absolute inset-0 bg-gradient-to-br from-[#1a1535] via-[#2d265c] to-[#4338ca]" />
-              <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_top_right,white,transparent_60%)] group-hover:opacity-40 transition-opacity duration-500" />
-              <div className="relative p-6 text-white z-10">
-                <div className="mb-6 flex items-start justify-between gap-3">
-                  <span className="inline-block rounded-full bg-white/15 px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
+              <div className="relative h-52 overflow-hidden">
+                <NewsArticleImage src={item.image} alt={item.title} />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#17142f] via-[#17142f]/25 to-transparent" />
+                <div className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 backdrop-blur-md">
+                  <span className="inline-block h-2 w-2 rounded-full bg-amber-300" />
+                  <span className="font-display text-[10px] font-bold uppercase tracking-wider text-white">
                     {item.tag}
                   </span>
-                  <span className="text-[10px] text-white/70">{item.date}</span>
                 </div>
-
-                <div className="mb-5 inline-flex size-12 items-center justify-center rounded-2xl bg-white/12 text-white/90 backdrop-blur-sm">
-                  <item.icon className="size-6" />
+                <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between gap-3 text-white">
+                  <span className="text-[10px] uppercase tracking-[0.22em] text-white/75">{item.date}</span>
+                  <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-white/12 text-white/90 backdrop-blur-sm">
+                    <item.icon className="size-6" />
+                  </div>
                 </div>
+              </div>
 
-                <h3 className="font-display text-2xl font-bold leading-tight group-hover:text-amber-200 transition-colors">
-                  {item.title}
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed text-white/80">
-                  {item.desc}
-                </p>
+              <div className="relative flex flex-1 flex-col justify-between p-6 text-white">
+                <div>
+                  <h3 className="font-display text-2xl font-bold leading-tight transition-colors group-hover:text-amber-200">
+                    {item.title}
+                  </h3>
+                  <p className="mt-3 text-sm leading-relaxed text-white/80">
+                    {item.desc}
+                  </p>
+                </div>
 
                 <span className="mt-6 inline-flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-amber-200">
                   Xem hướng dẫn

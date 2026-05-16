@@ -2,6 +2,7 @@
 
 https://docs.google.com/spreadsheets/d/1607ot6LMRPyM5h1kHQsm8-oQdDejLOv9nTGDx8dgzk4/edit?usp=sharing
 
+*Kiểm tra phần đánh giá mức độ đóng góp từng thành viên trong docs sheet*
 
 ## Quyết định kỹ thuật (ADR)
 
