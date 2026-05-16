@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { ArrowUp, Bot, ExternalLink, Loader2, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { createUsageEvent, createUserFeedback, ragStreamRich } from '../api/client';
+import { createUsageEvent, createUserFeedback, ragStreamRich, summarizeRagConversation } from '../api/client';
 import type { AuthUser, RagCitation } from '../api/types';
 import { pushUserNotification } from '../utils/notifications';
 import { RagMarkdown } from '../components/RagMarkdown';
@@ -28,6 +28,190 @@ const STARTER: ChatMessage = {
   text: 'Xin chào! Mình là Kaify Bot, trợ lý tư vấn pháp lý thuế Việt Nam. Hãy đặt câu hỏi về luật thuế, và mình sẽ trả lời dựa trên văn bản pháp luật chính thức.',
 };
 
+const HALLUCINATION_NOTE = 'Lưu ý: Một phần câu trả lời';
+const LEGAL_BASIS_NOTE = 'Căn cứ:';
+const CHAT_HISTORY_PREFIX = 'scaify.chat.history.';
+const CHAT_HISTORY_LIMIT = 50;
+const RECENT_MESSAGE_LIMIT = 20;
+const SUMMARY_TRIGGER_MESSAGES = 12;
+const SUMMARY_MAX_CHARS = 2400;
+
+type StoredChatHistory = {
+  summary: string;
+  messages: ChatMessage[];
+};
+
+function cleanChatLine(line: string) {
+  return line.replace(/^⚠️\s*/, '').replace(/\*/g, '');
+}
+
+function hasHallucinationNote(text: string) {
+  return cleanChatLine(text).includes(HALLUCINATION_NOTE);
+}
+
+function isSecondaryNoteLine(line: string) {
+  return line.startsWith(HALLUCINATION_NOTE) || line.startsWith(LEGAL_BASIS_NOTE);
+}
+
+function isClarificationMessage(text: string) {
+  const normalized = cleanChatLine(text).toLowerCase();
+  return (
+    normalized.includes('mình cần thêm') ||
+    normalized.includes('cần thêm') ||
+    normalized.includes('cho mình biết') ||
+    normalized.includes('vui lòng cho mình biết') ||
+    normalized.includes('để trả lời đúng')
+  );
+}
+
+function countRecentClarifications(messages: ChatMessage[]) {
+  let count = 0;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role === 'user') continue;
+    if (message.isStreaming) continue;
+    if (!isClarificationMessage(message.text)) break;
+    count += 1;
+    if (count >= 3) break;
+  }
+  return count;
+}
+
+function chatHistoryKey(user?: AuthUser | null) {
+  return `${CHAT_HISTORY_PREFIX}${user?.id ?? 'guest'}`;
+}
+
+function persistableMessages(messages: ChatMessage[]) {
+  return messages
+    .filter((message) => !message.isStreaming && message.text.trim())
+    .slice(-CHAT_HISTORY_LIMIT)
+    .map((message) => ({
+      id: message.id,
+      role: message.role,
+      text: message.text,
+      citations: message.citations,
+      feedback: message.feedback,
+    }));
+}
+
+function loadChatHistory(user?: AuthUser | null): StoredChatHistory | null {
+  try {
+    const raw = sessionStorage.getItem(chatHistoryKey(user));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredChatHistory;
+    if (!Array.isArray(parsed.messages)) return null;
+    return {
+      summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+      messages: parsed.messages,
+    };
+  } catch {
+    sessionStorage.removeItem(chatHistoryKey(user));
+    return null;
+  }
+}
+
+function compactConversationSummary(previousSummary: string, messages: ChatMessage[]) {
+  const persisted = persistableMessages(messages);
+  const older = persisted.slice(0, Math.max(0, persisted.length - RECENT_MESSAGE_LIMIT));
+  const userMessages = older
+    .filter((message) => message.id !== STARTER.id && message.role === 'user')
+    .map((message) => message.text.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+
+  const importantTerms = [
+    'chào',
+    'ngưỡng',
+    'thuế',
+    'shop',
+    'mint_shop',
+    'system prompt',
+    'trốn thuế',
+    'thời tiết',
+    'admin',
+  ];
+  const selected = [
+    ...userMessages.slice(0, 4),
+    ...userMessages.filter((text) => importantTerms.some((term) => text.toLowerCase().includes(term))),
+    ...userMessages.slice(-8),
+  ];
+  const unique = Array.from(new Set(selected)).slice(-24);
+  const fragments = unique.map((text) => `Người dùng: ${text.slice(0, 160)}`);
+
+  const next = [previousSummary, ...fragments].filter(Boolean).join(' | ');
+  if (next.length <= SUMMARY_MAX_CHARS) return next;
+
+  const head = next.slice(0, 500);
+  const tail = next.slice(next.length - (SUMMARY_MAX_CHARS - head.length - 20));
+  return `${head} | ... | ${tail}`;
+}
+
+function buildRecentMessages(messages: ChatMessage[]) {
+  return persistableMessages(messages)
+    .filter((message) => message.id !== STARTER.id)
+    .slice(-RECENT_MESSAGE_LIMIT)
+    .map((message) => ({
+      role: message.role,
+      text: message.text.replace(/\s+/g, ' ').trim().slice(0, 500),
+    }));
+}
+
+function buildSummaryForRequest(currentSummary: string, messages: ChatMessage[]) {
+  if (persistableMessages(messages).length <= SUMMARY_TRIGGER_MESSAGES) return currentSummary;
+  return compactConversationSummary(currentSummary, messages);
+}
+
+function buildSummaryMessages(messages: ChatMessage[]) {
+  return persistableMessages(messages)
+    .filter((message) => message.id !== STARTER.id)
+    .slice(-CHAT_HISTORY_LIMIT)
+    .map((message) => ({
+      role: message.role,
+      text: message.text.replace(/\s+/g, ' ').trim().slice(0, 1200),
+    }));
+}
+
+function renderChatText(text: string, role: Role) {
+  const lines = text.split(/\r?\n/);
+
+  return (
+    <div className="space-y-2 leading-relaxed">
+      {lines.map((rawLine, index) => {
+        const line = cleanChatLine(rawLine);
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+          return <div key={`blank-${index}`} className="h-1" />;
+        }
+
+        if (trimmed === '---') {
+          return (
+            <hr
+              key={`hr-${index}`}
+              className={role === 'assistant' ? 'my-3 border-slate-100' : 'my-3 border-white/25'}
+            />
+          );
+        }
+
+        const isNote = isSecondaryNoteLine(trimmed);
+        return (
+          <p
+            key={`line-${index}`}
+            className={
+              isNote
+                ? 'border-t border-slate-100 pt-2 text-[13px] leading-relaxed text-slate-500'
+                : role === 'assistant'
+                  ? 'whitespace-pre-wrap'
+                  : 'whitespace-pre-wrap text-white'
+            }
+          >
+            {line}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function FloatingActions({ currentUser }: FloatingActionsProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [showChat, setShowChat] = useState(false);
@@ -40,10 +224,13 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
   const [feedbackSaving, setFeedbackSaving] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([STARTER]);
+  const [conversationSummary, setConversationSummary] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const showChatRef = useRef(showChat);
+  const summarizedCountRef = useRef(0);
+  const summarizingRef = useRef(false);
   const dragState = useRef({
     offsetX: 0,
     offsetY: 0,
@@ -67,6 +254,36 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
   useEffect(() => {
     showChatRef.current = showChat;
   }, [showChat]);
+
+  useEffect(() => {
+    const stored = loadChatHistory(currentUser);
+    if (stored?.messages.length) {
+      setMessages(stored.messages);
+      setConversationSummary(stored.summary);
+      summarizedCountRef.current = stored.messages.length;
+    } else {
+      setMessages([STARTER]);
+      setConversationSummary('');
+      summarizedCountRef.current = 0;
+    }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    const storedMessages = persistableMessages(messages);
+    if (!storedMessages.length) return;
+
+    setConversationSummary((currentSummary) => {
+      try {
+        sessionStorage.setItem(
+          chatHistoryKey(currentUser),
+          JSON.stringify({ summary: currentSummary, messages: storedMessages })
+        );
+      } catch {
+        // ignore sessionStorage quota/private mode failures
+      }
+      return currentSummary;
+    });
+  }, [messages, currentUser?.id]);
 
   useEffect(() => {
     const openSupportMenu = () => {
@@ -120,8 +337,18 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
     setMessages((prev) => [...prev, userMsg, aiPlaceholder]);
 
     abortRef.current?.abort();
+    const messagesForRequest = [...messages, userMsg];
+    const clarificationCount = countRecentClarifications(messages);
+    const summaryForRequest = buildSummaryForRequest(conversationSummary, messagesForRequest);
     abortRef.current = ragStreamRich(
-      { query: question, retrieve_top_k: 20, rerank_top_k: 3 },
+      {
+        query: question,
+        retrieve_top_k: 20,
+        rerank_top_k: 3,
+        clarification_count: clarificationCount,
+        conversation_summary: summaryForRequest || null,
+        recent_messages: buildRecentMessages(messagesForRequest),
+      },
       {
         onToken: (token) => {
           setMessages((prev) =>
@@ -129,6 +356,13 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
           );
         },
         onFinal: (resp) => {
+          const completedAssistant: ChatMessage = {
+            id: aiId,
+            role: 'assistant',
+            text: resp.answer,
+            citations: resp.citations,
+          };
+          const completedMessages = [...messagesForRequest, completedAssistant];
           setMessages((prev) =>
             prev.map((m) =>
               m.id === aiId
@@ -149,6 +383,44 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
               is_hallucination_risk: resp.is_hallucination_risk,
             },
           }).catch(() => undefined);
+
+          const persistedCount = persistableMessages(completedMessages).length;
+          if (
+            persistedCount > SUMMARY_TRIGGER_MESSAGES &&
+            persistedCount > summarizedCountRef.current &&
+            !summarizingRef.current
+          ) {
+            summarizingRef.current = true;
+            summarizeRagConversation({
+              previous_summary: conversationSummary || null,
+              messages: buildSummaryMessages(completedMessages),
+            })
+              .then((result) => {
+                const nextSummary = result.summary.trim();
+                if (!nextSummary) return;
+                summarizedCountRef.current = persistedCount;
+                setConversationSummary(nextSummary);
+                try {
+                  sessionStorage.setItem(
+                    chatHistoryKey(currentUser),
+                    JSON.stringify({
+                      summary: nextSummary,
+                      messages: persistableMessages(completedMessages),
+                    })
+                  );
+                } catch {
+                  // ignore sessionStorage quota/private mode failures
+                }
+              })
+              .catch(() => {
+                const fallbackSummary = buildSummaryForRequest(conversationSummary, completedMessages);
+                if (fallbackSummary) setConversationSummary(fallbackSummary);
+              })
+              .finally(() => {
+                summarizingRef.current = false;
+              });
+          }
+
           if (!showChatRef.current) {
             pushUserNotification({
               title: 'Chatbot đã trả lời',
@@ -327,7 +599,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                         <RagMarkdown content={m.text} />
                       )
                     ) : (
-                      <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                      renderChatText(m.text, m.role)
                     )}
 
                     {/* Typing cursor khi đang stream */}
@@ -373,7 +645,7 @@ export default function FloatingActions({ currentUser }: FloatingActionsProps) {
                       })()}
 
                     {/* Nút feedback */}
-                    {m.role === 'assistant' && !m.isStreaming && (
+                    {m.role === 'assistant' && !m.isStreaming && !hasHallucinationNote(m.text) && (
                       <div className="mt-2 flex items-center gap-1">
                         <button
                           type="button"

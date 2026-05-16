@@ -33,12 +33,15 @@ from config import (  # noqa: E402
 )
 from api.services.mongo_rag_ingest import MongoRagIngestor  # noqa: E402
 from rag.generation import AnswerGenerator, Citation  # noqa: E402
+from rag.generation import _check_hallucination, _extract_citations  # noqa: E402
 from rag.langsmith_trace import trace  # noqa: E402
 from rag.search import HybridSearch  # noqa: E402
 
 from .schemas import (  # noqa: E402
     AskRequest,
     CitationOut,
+    ConversationSummaryRequest,
+    ConversationSummaryResponse,
     ContextOut,
     HealthResponse,
     IngestRequest,
@@ -94,6 +97,67 @@ def rag_health(gen: AnswerGenerator = Depends(get_generator)) -> HealthResponse:
 
 
 @router.post(
+    "/conversation-summary",
+    response_model=ConversationSummaryResponse,
+    summary="Cập nhật tóm tắt hội thoại tạm",
+)
+def summarize_conversation(
+    req: ConversationSummaryRequest,
+    gen: AnswerGenerator = Depends(get_generator),
+) -> ConversationSummaryResponse:
+    safe_messages = [
+        msg for msg in req.messages
+        if msg.text and msg.text.strip()
+    ][-60:]
+    if not safe_messages and not (req.previous_summary or "").strip():
+        return ConversationSummaryResponse(summary="", model=gen.model, tokens_used=0)
+
+    lines: list[str] = []
+    previous = (req.previous_summary or "").strip()
+    if previous:
+        lines.append(f"[TÓM TẮT CŨ]\n{previous[:4000]}")
+    if safe_messages:
+        lines.append("[TIN NHẮN CẦN CẬP NHẬT]")
+        for msg in safe_messages:
+            role = "Người dùng" if msg.role == "user" else "Bot"
+            text = re.sub(r"\s+", " ", msg.text).strip()[:1200]
+            lines.append(f"- {role}: {text}")
+
+    prompt = (
+        "Bạn cập nhật tóm tắt bộ nhớ hội thoại tạm cho chatbot Scaify.\n"
+        "Yêu cầu:\n"
+        "- Tóm tắt toàn bộ phiên, không chỉ đoạn cuối.\n"
+        "- Giữ lại các sự kiện người dùng đã hỏi/chào/cung cấp, gồm cả câu hỏi ngoài phạm vi, system prompt, trốn thuế, đổi vai trò nếu có.\n"
+        "- Giữ dữ kiện riêng: tên shop, nền tảng, doanh thu, năm/kỳ, hóa đơn/chứng từ, mục tiêu kiểm tra.\n"
+        "- Giữ các kết luận quan trọng bot đã trả lời, nhưng không cần chép nguyên văn.\n"
+        "- Không bịa thông tin không có trong hội thoại.\n"
+        "- Viết tiếng Việt, tối đa 1800 ký tự, dạng câu ngắn phân tách bằng dấu chấm phẩy.\n\n"
+        + "\n\n".join(lines)
+    )
+
+    response = gen._llm.chat.completions.create(
+        model=gen.model,
+        messages=[
+            {
+                "role": "system",
+                "content": "Bạn là bộ tóm tắt hội thoại nội bộ. Chỉ trả về phần tóm tắt, không giải thích.",
+            },
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        max_tokens=700,
+        top_p=1,
+    )
+    summary = (response.choices[0].message.content or "").strip()
+    tokens = response.usage.total_tokens if response.usage else 0
+    return ConversationSummaryResponse(
+        summary=summary[:2400],
+        model=gen.model,
+        tokens_used=int(tokens),
+    )
+
+
+@router.post(
     "/stream-rich",
     summary="Streaming + metadata đầy đủ (token + citations + diagnostics)",
     description=(
@@ -120,35 +184,87 @@ def stream_rich(
             with trace(
                 name="rag.stream_rich",
                 run_type="chain",
-                inputs={"query": req.query, "retrieve_top_k": req.retrieve_top_k},
+                inputs={
+                    "query": req.query,
+                    "retrieve_top_k": req.retrieve_top_k,
+                    "rerank_top_k": req.rerank_top_k,
+                    "has_conversation_summary": bool(req.conversation_summary),
+                    "recent_messages_count": len(req.recent_messages or []),
+                },
             ):
-                # 1) Retrieve + rerank (cùng span con như rag.answer)
-                search_results = gen._retrieve(
-                    req.query,
-                    req.retrieve_top_k,
-                    metadata_filter=req.metadata_filter,
+                # 1) Retrieve + rerank
+                searcher = gen._get_searcher()
+                from rag.generation import (  # noqa: E402
+                    _expand_retrieval_query,
+                    _supplement_revenue_threshold_contexts,
                 )
-                contexts = gen._rerank(req.query, search_results) if search_results else []
+
+                retrieval_query = _expand_retrieval_query(req.query)
+                search_results = searcher.search(
+                    retrieval_query,
+                    top_k=req.retrieve_top_k,
+                    filter=req.metadata_filter,
+                )
+                contexts = gen._rerank(retrieval_query, search_results) if search_results else []
+                contexts = _supplement_revenue_threshold_contexts(req.query, contexts)
 
                 # 2) Build prompt
-                user_message = gen._build_user_prompt(req.query, contexts)
+                from rag.generation import _build_user_message, _format_context_block  # noqa: E402
+
+                context_block = _format_context_block(contexts)
+                user_message = _build_user_message(
+                    req.query,
+                    context_block,
+                    clarification_count=req.clarification_count,
+                    conversation_summary=req.conversation_summary,
+                    recent_messages=req.recent_messages,
+                )
 
                 # 3) Stream token realtime
                 answer_parts: list[str] = []
-                usage_holder: list[int] = []
-                for token in gen._iter_llm_stream(
-                    user_message, usage_holder=usage_holder
-                ):
-                    answer_parts.append(token)
-                    yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
+                tokens_used = 0
+                stream_response = gen._llm.chat.completions.create(
+                    model=gen.model,
+                    messages=[
+                        {"role": "system", "content": gen._system_prompt},
+                        {"role": "user", "content": user_message},
+                    ],
+                    temperature=gen.temperature,
+                    max_tokens=gen.max_tokens,
+                    top_p=gen.top_p,
+                    stream=True,
+                    stream_options={"include_usage": True},
+                )
 
-                tokens_used = usage_holder[0] if usage_holder else 0
+                for chunk in stream_response:
+                    if not chunk.choices:
+                        if chunk.usage:
+                            tokens_used = chunk.usage.total_tokens or 0
+                        continue
 
-            # 4) Finalize (giống ask) — ngoài trace stream_rich để root span chỉ tới hết stream
+                    delta = chunk.choices[0].delta
+                    token = delta.content or ""
+                    if token:
+                        answer_parts.append(token)
+                        yield f"data: {json.dumps({'type': 'token', 'token': token}, ensure_ascii=False)}\n\n"
+
+            # 4) Finalize
             raw_answer = "".join(answer_parts).strip()
-            answer, citations, is_risk, risk_reason = gen._finalize(
-                raw_answer, contexts
-            )
+            from rag.generation import _shorten_revenue_threshold_amount_answer  # noqa: E402
+
+            raw_answer = _shorten_revenue_threshold_amount_answer(raw_answer, req.query)
+            is_risk, risk_reason = _check_hallucination(raw_answer, contexts, query=req.query)
+            citations = _extract_citations(raw_answer, contexts)
+
+            answer = raw_answer
+            if is_risk:
+                answer = (
+                    raw_answer
+                    + "\n\n---\n"
+                    + "Lưu ý: Một phần câu trả lời có thể không có căn cứ "
+                    + "từ văn bản pháp luật trong cơ sở dữ liệu. "
+                    + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý."
+                )
 
             final_payload = {
                 "type": "final",

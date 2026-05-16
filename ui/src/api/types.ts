@@ -519,6 +519,9 @@ export type RagAskPayload = {
   query: string;
   retrieve_top_k?: number;
   rerank_top_k?: number;
+  clarification_count?: number;
+  conversation_summary?: string | null;
+  recent_messages?: Array<{ role: 'user' | 'assistant'; text: string }>;
   metadata_filter?: Record<string, unknown> | null;
 };
 
@@ -530,6 +533,22 @@ export type RagAskResponse = {
   is_hallucination_risk: boolean;
   hallucination_reason: string;
   latency_ms: number;
+  model: string;
+  tokens_used: number;
+};
+
+export type ConversationMessage = {
+  role: 'user' | 'assistant';
+  text: string;
+};
+
+export type ConversationSummaryPayload = {
+  previous_summary?: string | null;
+  messages: ConversationMessage[];
+};
+
+export type ConversationSummaryResponse = {
+  summary: string;
   model: string;
   tokens_used: number;
 };

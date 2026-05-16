@@ -16,6 +16,22 @@ class AskRequest(BaseModel):
     query: str = Field(..., min_length=3, description="Câu hỏi pháp lý / thuế")
     retrieve_top_k: int = Field(20, ge=1, le=50, description="Số candidates từ retrieval trước rerank")
     rerank_top_k: int = Field(3, ge=1, le=10, description="Số context đưa vào LLM sau rerank")
+    clarification_count: int = Field(
+        0,
+        ge=0,
+        le=3,
+        description="Số lượt bot đã hỏi lại liên tiếp trong hội thoại hiện tại",
+    )
+    conversation_summary: str | None = Field(
+        None,
+        max_length=4000,
+        description="Tóm tắt ngắn lịch sử hội thoại do frontend lưu tạm",
+    )
+    recent_messages: list[dict[str, str]] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Tối đa 10 tin nhắn gần nhất trong hội thoại tạm",
+    )
     metadata_filter: dict[str, Any] | None = Field(
         None,
         description=(
@@ -51,6 +67,30 @@ class IngestRequest(BaseModel):
             }
         }
     }
+
+
+class ConversationMessage(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class ConversationSummaryRequest(BaseModel):
+    previous_summary: str | None = Field(
+        None,
+        max_length=4000,
+        description="Tóm tắt hội thoại đã có trước đó",
+    )
+    messages: list[ConversationMessage] = Field(
+        default_factory=list,
+        max_length=60,
+        description="Các tin nhắn mới hoặc toàn bộ phiên tạm cần cập nhật vào summary",
+    )
+
+
+class ConversationSummaryResponse(BaseModel):
+    summary: str
+    model: str
+    tokens_used: int
 
 
 # ─── Response ─────────────────────────────────────────────────────────────────
