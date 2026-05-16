@@ -38,6 +38,8 @@ from rag.search import HybridSearch  # noqa: E402
 from .schemas import (  # noqa: E402
     AskRequest,
     CitationOut,
+    ConversationSummaryRequest,
+    ConversationSummaryResponse,
     ContextOut,
     HealthResponse,
     IngestRequest,
@@ -93,6 +95,60 @@ def rag_health(gen: AnswerGenerator = Depends(get_generator)) -> HealthResponse:
 
 
 @router.post(
+    "/conversation-summary",
+    response_model=ConversationSummaryResponse,
+    summary="Cập nhật tóm tắt hội thoại tạm",
+)
+def summarize_conversation(
+    req: ConversationSummaryRequest,
+    gen: AnswerGenerator = Depends(get_generator),
+) -> ConversationSummaryResponse:
+    safe_messages = [
+        msg for msg in req.messages
+        if msg.text and msg.text.strip()
+    ][-60:]
+    if not safe_messages and not (req.previous_summary or "").strip():
+        return ConversationSummaryResponse(summary="", model=gen.model, tokens_used=0)
+
+    lines: list[str] = []
+    previous = (req.previous_summary or "").strip()
+    if previous:
+        lines.append(f"[TÓM TẮT CŨ]\n{previous[:4000]}")
+    if safe_messages:
+        lines.append("[TIN NHẮN CẦN CẬP NHẬT]")
+        for msg in safe_messages:
+            role = "Người dùng" if msg.role == "user" else "Bot"
+            text = re.sub(r"\s+", " ", msg.text).strip()[:1200]
+            lines.append(f"- {role}: {text}")
+
+    prompt = (
+        "Bạn cập nhật tóm tắt bộ nhớ hội thoại tạm cho chatbot Scaify.\n"
+        "Yêu cầu:\n"
+        "- Tóm tắt toàn bộ phiên, không chỉ đoạn cuối.\n"
+        "- Giữ lại các sự kiện người dùng đã hỏi/chào/cung cấp, gồm cả câu hỏi ngoài phạm vi, system prompt, trốn thuế, đổi vai trò nếu có.\n"
+        "- Giữ dữ kiện riêng: tên shop, nền tảng, doanh thu, năm/kỳ, hóa đơn/chứng từ, mục tiêu kiểm tra.\n"
+        "- Giữ các kết luận quan trọng bot đã trả lời, nhưng không cần chép nguyên văn.\n"
+        "- Không bịa thông tin không có trong hội thoại.\n"
+        "- Viết tiếng Việt, tối đa 1800 ký tự, dạng câu ngắn phân tách bằng dấu chấm phẩy.\n\n"
+        + "\n\n".join(lines)
+    )
+
+    response = gen._llm.chat.completions.create(
+        model=gen.model,
+        messages=[
+            {"role": "system", "content": "Bạn là bộ tóm tắt hội thoại nội bộ. Chỉ trả về phần tóm tắt, không giải thích."},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        max_tokens=700,
+        top_p=1,
+    )
+    summary = (response.choices[0].message.content or "").strip()
+    tokens = response.usage.total_tokens if response.usage else 0
+    return ConversationSummaryResponse(summary=summary[:2400], model=gen.model, tokens_used=int(tokens))
+
+
+@router.post(
     "/stream-rich",
     summary="Streaming + metadata đầy đủ (token + citations + diagnostics)",
     description=(
@@ -118,18 +174,31 @@ def stream_rich(
         try:
             # 1) Retrieve + rerank (giống ask)
             searcher = gen._get_searcher()
+            from rag.generation import (  # noqa: E402
+                _expand_retrieval_query,
+                _supplement_revenue_threshold_contexts,
+            )
+
+            retrieval_query = _expand_retrieval_query(req.query)
             search_results = searcher.search(
-                req.query,
+                retrieval_query,
                 top_k=req.retrieve_top_k,
                 filter=req.metadata_filter,
             )
-            contexts = gen._rerank(req.query, search_results) if search_results else []
+            contexts = gen._rerank(retrieval_query, search_results) if search_results else []
+            contexts = _supplement_revenue_threshold_contexts(req.query, contexts)
 
             # 2) Build prompt
             from rag.generation import _build_user_message, _format_context_block  # noqa: E402
 
             context_block = _format_context_block(contexts)
-            user_message = _build_user_message(req.query, context_block)
+            user_message = _build_user_message(
+                req.query,
+                context_block,
+                clarification_count=req.clarification_count,
+                conversation_summary=req.conversation_summary,
+                recent_messages=req.recent_messages,
+            )
 
             # 3) Stream token realtime
             answer_parts: list[str] = []
@@ -160,7 +229,10 @@ def stream_rich(
 
             # 4) Finalize (giống ask)
             raw_answer = "".join(answer_parts).strip()
-            is_risk, risk_reason = _check_hallucination(raw_answer, contexts)
+            from rag.generation import _shorten_revenue_threshold_amount_answer  # noqa: E402
+
+            raw_answer = _shorten_revenue_threshold_amount_answer(raw_answer, req.query)
+            is_risk, risk_reason = _check_hallucination(raw_answer, contexts, query=req.query)
             citations = _extract_citations(raw_answer, contexts)
 
             answer = raw_answer
@@ -168,9 +240,9 @@ def stream_rich(
                 answer = (
                     raw_answer
                     + "\n\n---\n"
-                    + "⚠️ *Lưu ý: Một phần câu trả lời có thể không có căn cứ "
+                    + "Lưu ý: Một phần câu trả lời có thể không có căn cứ "
                     + "từ văn bản pháp luật trong cơ sở dữ liệu. "
-                    + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý.*"
+                    + "Vui lòng xác minh với cơ quan thuế hoặc chuyên gia pháp lý."
                 )
 
             final_payload = {

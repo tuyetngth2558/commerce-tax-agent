@@ -5,6 +5,8 @@ import type {
   AdminUserUpdatePayload,
   AdminUsersResponse,
   ComplianceSummaryResponse,
+  ConversationSummaryPayload,
+  ConversationSummaryResponse,
   CorrectionPayload,
   CorrectionResponse,
   ChangePasswordPayload,
@@ -466,6 +468,16 @@ export async function waitForExtraction(
 /** Kiểm tra trạng thái RAG backend (Pinecone + model). */
 export async function ragHealth(): Promise<RagHealthResponse> {
   return apiFetch<RagHealthResponse>('/rag/health');
+}
+
+export async function summarizeRagConversation(
+  payload: ConversationSummaryPayload,
+): Promise<ConversationSummaryResponse> {
+  return apiFetch<ConversationSummaryResponse>('/rag/conversation-summary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function getMongoRagStatus(adminUserId: string): Promise<MongoRagStatusResponse> {

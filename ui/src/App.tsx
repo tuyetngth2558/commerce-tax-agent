@@ -27,6 +27,7 @@ import type { AuthUser } from './api/types';
 
 const AUTH_USER_KEY = 'scaify.auth.user';
 const ACTIVE_PAGE_KEY = 'scaify.dashboard.activePage';
+const CHAT_HISTORY_PREFIX = 'scaify.chat.history.';
 const USER_PAGE_IDS = new Set([
   'home',
   'shops',
@@ -79,6 +80,15 @@ function readStoredPage(): string {
   } catch {
     return 'home';
   }
+}
+
+function clearChatHistoryStorage(userId?: string | null) {
+  const exactKey = userId ? `${CHAT_HISTORY_PREFIX}${userId}` : null;
+  Object.keys(sessionStorage).forEach((key) => {
+    if (key.startsWith(CHAT_HISTORY_PREFIX) || key === exactKey) {
+      sessionStorage.removeItem(key);
+    }
+  });
 }
 
 export default function App() {
@@ -184,6 +194,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    clearChatHistoryStorage(currentUser?.id ?? null);
     localStorage.removeItem(AUTH_USER_KEY);
     localStorage.removeItem(ACTIVE_PAGE_KEY);
     setCurrentUser(null);
