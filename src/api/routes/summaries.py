@@ -155,6 +155,141 @@ async def _latest_year(store_ids: list[ObjectId] | None = None) -> int | None:
     return None
 
 
+def _parse_period_value(value: Any) -> tuple[int | None, int | None]:
+    if not value:
+        return None, None
+    text = str(value).strip()
+    for sep in ("-", "/", "."):
+        if sep not in text:
+            continue
+        parts = [p.strip() for p in text.split(sep) if p.strip()]
+        if len(parts) < 2:
+            continue
+        try:
+            first, second = int(parts[0]), int(parts[1])
+        except ValueError:
+            continue
+        if first > 31:
+            return max(1, min(12, second)), first
+        return max(1, min(12, first)), second
+    return None, None
+
+
+def _coerce_month_year(doc: dict[str, Any]) -> tuple[int | None, int | None]:
+    """Suy ra tháng/năm từ field chuẩn, period CSV, user_upload_context hoặc created_at."""
+    m, y = doc.get("month"), doc.get("year") or doc.get("tax_year")
+    if m is not None and y is not None:
+        return int(m), int(y)
+    raw = doc.get("raw_data") if isinstance(doc.get("raw_data"), dict) else {}
+    records = raw.get("records") if isinstance(raw.get("records"), list) else []
+    if records and isinstance(records[0], dict):
+        pm, py = _parse_period_value(records[0].get("period"))
+        if pm and py:
+            return pm, py
+    parsed = doc.get("parsed_json") if isinstance(doc.get("parsed_json"), dict) else {}
+    uctx = parsed.get("user_upload_context")
+    if not isinstance(uctx, dict):
+        detail = doc.get("calculation_detail") if isinstance(doc.get("calculation_detail"), dict) else {}
+        uctx = detail.get("user_upload_context")
+    if isinstance(uctx, dict):
+        pm, py = uctx.get("period_month"), uctx.get("period_year")
+        if pm is not None and py is not None:
+            return int(pm), int(py)
+    created = doc.get("created_at")
+    if isinstance(created, datetime):
+        return created.month, created.year
+    return None, None
+
+
+def _revenue_from_report(doc: dict[str, Any]) -> float:
+    return float(
+        doc.get("net_revenue")
+        or doc.get("taxable_revenue")
+        or doc.get("revenue_raw")
+        or 0
+    )
+
+
+def _revenue_from_estimation(doc: dict[str, Any]) -> float:
+    direct = float(doc.get("total_revenue") or 0)
+    if direct > 0:
+        return direct
+    detail = doc.get("calculation_detail") if isinstance(doc.get("calculation_detail"), dict) else {}
+    tr = detail.get("tax_result") if isinstance(detail.get("tax_result"), dict) else {}
+    inner = tr.get("tax_result") if isinstance(tr.get("tax_result"), dict) else {}
+    return float(tr.get("net_revenue") or inner.get("net_revenue") or 0)
+
+
+def _is_newer_row(candidate: dict[str, Any], previous: dict[str, Any] | None) -> bool:
+    if not previous:
+        return True
+    c_at = candidate.get("created_at")
+    p_at = previous.get("created_at")
+    if c_at is None:
+        return False
+    if p_at is None:
+        return True
+    return c_at >= p_at
+
+
+async def _build_monthly_trend(
+    db: Any,
+    store_ids: list[ObjectId],
+    trend_year: int,
+) -> list[dict[str, Any]]:
+    """
+    Xu hướng doanh thu theo tháng (01–12).
+    Ưu tiên revenue_reports (CSV); bổ sung tax_estimations khi chưa có doanh thu.
+    """
+    latest_rev: dict[tuple[Any, int, int], dict[str, Any]] = {}
+    rev_rows = await db.revenue_reports.find(_with_store_filter({}, store_ids)).to_list(length=5000)
+    for row in rev_rows:
+        month, yr = _coerce_month_year(row)
+        if month is None or yr is None or int(yr) != int(trend_year):
+            continue
+        key = (row.get("store_id"), int(yr), int(month))
+        if _is_newer_row(row, latest_rev.get(key)):
+            latest_rev[key] = row
+
+    latest_tax: dict[tuple[Any, int, int], dict[str, Any]] = {}
+    tax_rows = await db.tax_estimations.find(_with_store_filter({}, store_ids)).to_list(length=5000)
+    for row in tax_rows:
+        month, yr = _coerce_month_year(row)
+        if month is None or yr is None or int(yr) != int(trend_year):
+            continue
+        key = (row.get("store_id"), int(yr), int(month))
+        if _is_newer_row(row, latest_tax.get(key)):
+            latest_tax[key] = row
+
+    by_month: dict[int, dict[str, float]] = {}
+    for (_, _y, month), row in latest_rev.items():
+        m = int(month)
+        slot = by_month.setdefault(m, {"total_revenue": 0.0, "payable_tax": 0.0, "alerts_count": 0.0})
+        slot["total_revenue"] += _revenue_from_report(row)
+
+    for (_, _y, month), row in latest_tax.items():
+        m = int(month)
+        slot = by_month.setdefault(m, {"total_revenue": 0.0, "payable_tax": 0.0, "alerts_count": 0.0})
+        if slot["total_revenue"] <= 0:
+            slot["total_revenue"] += _revenue_from_estimation(row)
+        slot["payable_tax"] += float(row.get("payable_tax") or 0)
+        detail = row.get("calculation_detail") if isinstance(row.get("calculation_detail"), dict) else {}
+        alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
+        slot["alerts_count"] += float(len(alerts))
+
+    return [
+        {
+            "year": trend_year,
+            "month": m,
+            "period": f"{m:02d}/{trend_year}",
+            "total_revenue": by_month.get(m, {}).get("total_revenue", 0.0),
+            "payable_tax": by_month.get(m, {}).get("payable_tax", 0.0),
+            "alerts_count": int(by_month.get(m, {}).get("alerts_count", 0)),
+        }
+        for m in range(1, 13)
+    ]
+
+
 @router.get("/compliance/summary", response_model=ComplianceSummaryResponse)
 async def compliance_summary(
     user_id: str | None = Query(None),
@@ -356,41 +491,10 @@ async def compliance_summary(
         threshold_pct = min(100, round((total_revenue / 1_000_000_000) * 100)) if total_revenue else 0
         difference_pct = min(100, round((difference / max(payable_tax, 1)) * 100)) if payable_tax else 0
         deduction_pct = min(100, round((deducted / max(payable_tax + deducted, 1)) * 100))
-        trend_docs = await db.tax_estimations.find(query).sort("created_at", -1).to_list(length=1000)
-        latest_by_period_store: dict[tuple[Any, int, int], dict[str, Any]] = {}
-        for doc in trend_docs:
-            year = doc.get("year")
-            month = doc.get("month")
-            if not year or not month:
-                continue
-            key = (doc.get("store_id"), int(year), int(month))
-            if key not in latest_by_period_store:
-                latest_by_period_store[key] = doc
-
-        trend_by_period: dict[tuple[int, int], dict[str, Any]] = {}
-        for (_, year, month), doc in latest_by_period_store.items():
-            period_key = (year, month)
-            item = trend_by_period.setdefault(
-                period_key,
-                {
-                    "year": year,
-                    "month": month,
-                    "period": f"{month:02d}/{year}",
-                    "total_revenue": 0.0,
-                    "payable_tax": 0.0,
-                    "alerts_count": 0,
-                },
-            )
-            item["total_revenue"] += float(doc.get("total_revenue") or 0)
-            item["payable_tax"] += float(doc.get("payable_tax") or 0)
-            detail = doc.get("calculation_detail") if isinstance(doc.get("calculation_detail"), dict) else {}
-            alerts = detail.get("alerts") if isinstance(detail.get("alerts"), list) else []
-            item["alerts_count"] += len(alerts)
-
-        trend = [
-            trend_by_period[key]
-            for key in sorted(trend_by_period.keys())[-12:]
-        ]
+        trend_year = year if year is not None else await _latest_year(store_ids)
+        if trend_year is None:
+            trend_year = datetime.now(timezone.utc).year
+        trend = await _build_monthly_trend(db, store_ids, int(trend_year))
 
         return {
             "has_data": True,

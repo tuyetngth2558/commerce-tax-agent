@@ -99,11 +99,14 @@ function TrendChart({
   field,
   stroke,
   emptyLabel,
+  highlightPeriod,
 }: {
   data: TrendPoint[];
   field: 'total_revenue' | 'alerts_count';
   stroke: string;
   emptyLabel: string;
+  /** Kỳ đang chọn (MM/YYYY) — tô đậm điểm trên biểu đồ */
+  highlightPeriod?: string;
 }) {
   if (data.length === 0) {
     return (
@@ -121,17 +124,24 @@ function TrendChart({
     return formatNumberVi(value);
   };
 
+  const activeIndex = highlightPeriod
+    ? data.findIndex((p) => p.period === highlightPeriod)
+    : -1;
+
   return (
-    <div className="h-48 w-full sm:h-64">
+    <div className="h-52 w-full sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 12, right: 16, left: 8, bottom: 8 }}>
+        <LineChart data={data} margin={{ top: 12, right: 16, left: 8, bottom: 28 }}>
           <CartesianGrid stroke="#e7e0ec" strokeDasharray="4 4" vertical={false} />
           <XAxis
             dataKey="period"
             tickLine={false}
             axisLine={{ stroke: '#cac4d0' }}
-            tick={{ fill: '#79747e', fontSize: 11, fontWeight: 700 }}
-            minTickGap={12}
+            tick={{ fill: '#79747e', fontSize: 10, fontWeight: 700 }}
+            interval={0}
+            angle={-35}
+            textAnchor="end"
+            height={52}
           />
           <YAxis
             width={isRevenue ? 58 : 34}
@@ -159,8 +169,21 @@ function TrendChart({
             dataKey={field}
             stroke={stroke}
             strokeWidth={2.5}
-            dot={{ r: 3.5, fill: '#fff', stroke, strokeWidth: 2 }}
-            activeDot={{ r: 5, fill: stroke, stroke: '#fff', strokeWidth: 2 }}
+            dot={(props: { cx?: number; cy?: number; index?: number }) => {
+              const idx = props.index ?? -1;
+              const isActive = idx === activeIndex;
+              return (
+                <circle
+                  cx={props.cx}
+                  cy={props.cy}
+                  r={isActive ? 5 : 3.5}
+                  fill={isActive ? stroke : '#fff'}
+                  stroke={stroke}
+                  strokeWidth={isActive ? 2.5 : 2}
+                />
+              );
+            }}
+            activeDot={{ r: 6, fill: stroke, stroke: '#fff', strokeWidth: 2 }}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -171,6 +194,7 @@ function TrendChart({
 export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
   const [searchParams] = useSearchParams();
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
+  const [yearTrend, setYearTrend] = useState<ComplianceSummaryResponse['trend']>([]);
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [, setExplainOpen] = useState(false);
@@ -196,11 +220,31 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
   const net = Number(summary?.total_revenue ?? latest.total_revenue ?? 0) || 0;
   const totalTax = Number(summary?.payable_tax ?? latest.payable_tax ?? latest.estimated_tax ?? 0) || 0;
   const alertCount = Number(summary?.alerts_count ?? dash.alerts_count ?? alerts.length) || 0;
-  const trend = (summary?.trend ?? []).map((point) => ({
-    period: point.period,
-    total_revenue: Number(point.total_revenue) || 0,
-    alerts_count: Number(point.alerts_count) || 0,
-  }));
+  const trend = useMemo(() => {
+    const byPeriod = new Map<string, TrendPoint>();
+    for (const point of [...(summary?.trend ?? []), ...yearTrend]) {
+      if (!point?.period) continue;
+      const prev = byPeriod.get(point.period);
+      const revenue = Number(point.total_revenue) || 0;
+      const alerts = Number(point.alerts_count) || 0;
+      byPeriod.set(point.period, {
+        period: point.period,
+        total_revenue: Math.max(prev?.total_revenue ?? 0, revenue),
+        alerts_count: Math.max(prev?.alerts_count ?? 0, alerts),
+      });
+    }
+    return Array.from({ length: 12 }, (_, i) => {
+      const period = `${String(i + 1).padStart(2, '0')}/${selectedYear}`;
+      return (
+        byPeriod.get(period) ?? {
+          period,
+          total_revenue: 0,
+          alerts_count: 0,
+        }
+      );
+    });
+  }, [summary?.trend, yearTrend, selectedYear]);
+  const trendHasRevenue = trend.some((p) => p.total_revenue > 0);
   const shopRows = useMemo(() => {
     return stores
       .map((shop) => {
@@ -275,13 +319,17 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
     if (!selectedStoreId) return;
     let alive = true;
     setLoading(true);
-    void getComplianceSummary(currentUser?.id, selectedStoreId, {
-      year: selectedYear,
-      month: selectedMonth,
-    })
-      .then((summaryData) => {
+    void Promise.all([
+      getComplianceSummary(currentUser?.id, selectedStoreId, {
+        year: selectedYear,
+        month: selectedMonth,
+      }),
+      getComplianceSummary(currentUser?.id, selectedStoreId, { year: selectedYear }),
+    ])
+      .then(([periodSummary, yearSummary]) => {
         if (!alive) return;
-        setSummary(summaryData);
+        setSummary(periodSummary);
+        setYearTrend(yearSummary.trend ?? []);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -498,7 +546,10 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                   Xu hướng doanh thu
                 </h2>
             <p className="text-sm text-outline">
-              Doanh thu theo tháng của shop đang chọn · đang xem {periodLabel}
+              12 tháng trong năm {selectedYear} · {scopeLabel}
+              {trendHasRevenue
+                ? ` · điểm tô đậm = ${periodLabel} (kỳ đang chọn ở bộ lọc phía trên)`
+                : ' · chưa có doanh thu — upload CSV từng tháng cho shop này'}
             </p>
               </div>
             </div>
@@ -506,6 +557,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               data={trend}
               field="total_revenue"
               stroke="#2812ad"
+              highlightPeriod={periodKey}
               emptyLabel="Chưa có dữ liệu xu hướng doanh thu."
             />
           </div>
@@ -516,7 +568,9 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng cảnh báo
                 </h2>
-                <p className="text-sm text-outline">Tổng số cảnh báo theo từng tháng (tổng các shop)</p>
+                <p className="text-sm text-outline">
+                  Cảnh báo theo tháng · năm {selectedYear} · {scopeLabel}
+                </p>
               </div>
               <span className="inline-flex items-center gap-2 text-[11px] font-bold text-red-600">
                 <span className="size-2 rounded-full bg-red-600" />
@@ -527,6 +581,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
               data={trend}
               field="alerts_count"
               stroke="#ba1a1a"
+              highlightPeriod={periodKey}
               emptyLabel="Chưa có dữ liệu xu hướng cảnh báo."
             />
           </div>
