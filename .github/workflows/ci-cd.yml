@@ -10,8 +10,9 @@ on:
     branches: [main]
 
 # Secrets (Settings → Secrets and variables → Actions):
-#   GHCR_USERNAME — tên org/user GitHub (vd: a20-ai-thuc-chien, chữ thường)
-#   GHCR_TOKEN    — PAT classic: read:packages + write:packages (hoặc fine-grained Packages R/W)
+#   GHCR_USERNAME — username GitHub của người TẠO PAT (không phải tên org)
+#   GHCR_TOKEN    — PAT classic: write:packages + read:packages (+ repo nếu private)
+#   Nếu org bật SSO: authorize PAT cho org a20-ai-thuc-chien (Settings → PAT → Configure SSO)
 permissions:
   contents: read
 
@@ -122,24 +123,43 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Log in to GHCR
+      - name: Verify GHCR credentials
         if: env.DOCKER_PUSH == 'true'
+        env:
+          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
+          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
         run: |
-          echo "${{ secrets.GHCR_TOKEN }}" | \
-            docker login "${{ env.REGISTRY }}" -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
+          set -euo pipefail
+          if [ -z "${GHCR_USER:-}" ] || [ -z "${GHCR_PASS:-}" ]; then
+            echo "::error::Thiếu GHCR_USERNAME hoặc GHCR_TOKEN trong repo secrets."
+            exit 1
+          fi
+          HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' -u "${GHCR_USER}:${GHCR_PASS}" "https://ghcr.io/v2/")"
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error::GHCR auth failed (HTTP ${HTTP_CODE})."
+            echo "GHCR_USERNAME phải là username GitHub tạo PAT (không phải tên org)."
+            echo "PAT cần write:packages; nếu org có SSO thì Authorize token cho org."
+            exit 1
+          fi
+          echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
 
-      # Self-hosted: dùng docker build/push trực tiếp (tránh buildx container + cache GHA gây EOF)
+      # Self-hosted: docker build/push trực tiếp (tránh buildx container + cache GHA)
       - name: Prune Docker (giải phóng disk trước build RAG)
         run: docker system prune -af --volumes || true
 
       - name: Build & push — backend
         env:
           DOCKER_BUILDKIT: "1"
+          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
+          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
         run: |
+          set -euo pipefail
           TAG_SHA="${{ env.IMAGE_BACKEND }}:${{ github.sha }}"
           TAG_LATEST="${{ env.IMAGE_BACKEND }}:latest"
-          docker build -f Dockerfile.backend -t "$TAG_SHA" -t "$TAG_LATEST" .
+          docker build --provenance=false --sbom=false \
+            -f Dockerfile.backend -t "$TAG_SHA" -t "$TAG_LATEST" .
           if [ "${{ env.DOCKER_PUSH }}" = "true" ]; then
+            echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
             docker push "$TAG_SHA"
             docker push "$TAG_LATEST"
           fi
@@ -147,11 +167,16 @@ jobs:
       - name: Build & push — rag
         env:
           DOCKER_BUILDKIT: "1"
+          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
+          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
         run: |
+          set -euo pipefail
           TAG_SHA="${{ env.IMAGE_RAG }}:${{ github.sha }}"
           TAG_LATEST="${{ env.IMAGE_RAG }}:latest"
-          docker build -f Dockerfile.rag -t "$TAG_SHA" -t "$TAG_LATEST" .
+          docker build --provenance=false --sbom=false \
+            -f Dockerfile.rag -t "$TAG_SHA" -t "$TAG_LATEST" .
           if [ "${{ env.DOCKER_PUSH }}" = "true" ]; then
+            echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
             docker push "$TAG_SHA"
             docker push "$TAG_LATEST"
           fi
@@ -160,13 +185,17 @@ jobs:
         env:
           DOCKER_BUILDKIT: "1"
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
+          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
         run: |
+          set -euo pipefail
           TAG_SHA="${{ env.IMAGE_UI }}:${{ github.sha }}"
           TAG_LATEST="${{ env.IMAGE_UI }}:latest"
-          docker build -f Dockerfile.ui \
+          docker build --provenance=false --sbom=false \
             --build-arg "VITE_API_BASE_URL=${VITE_API_BASE_URL:-}" \
-            -t "$TAG_SHA" -t "$TAG_LATEST" .
+            -f Dockerfile.ui -t "$TAG_SHA" -t "$TAG_LATEST" .
           if [ "${{ env.DOCKER_PUSH }}" = "true" ]; then
+            echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
             docker push "$TAG_SHA"
             docker push "$TAG_LATEST"
           fi
