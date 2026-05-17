@@ -20,7 +20,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 FROM base AS deps
 
 COPY requirements.txt .
+# Cài torch CPU trước để tránh pip kéo CUDA toolkit (~3GB) làm crash buildx trên runner
 RUN pip install --upgrade pip \
+    && pip install torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install -r requirements.txt
 
 # ── Stage 3: final image ─────────────────────────────────────────────────────
