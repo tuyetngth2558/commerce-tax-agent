@@ -22,10 +22,4 @@ Nhóm tài liệu này gom các nội dung kinh doanh, tăng trưởng và tài 
 - [`../02-prd.md`](../02-prd.md) — PRD và scope sản phẩm.
 - [`../03-scope-non-payment-platform.md`](../03-scope-non-payment-platform.md) — khung pháp lý non-payment và ngưỡng doanh thu.
 
-## Ghi chú chỉnh sửa
 
-- Nội dung giữ tinh thần của các tài liệu gốc nhưng đã chuẩn hóa theo tên sản phẩm Scaify hiện tại.
-- **Giá tham chiếu:** gói **Professional** trên landing hiện là **299.000đ/tháng**; khoảng **199.000–499.000đ** trong roadmap là biên dài hạn — khi đổi giá phải sửa đồng bộ `04`, `05`, landing và `08`.
-- Các con số tài chính (giá đối thủ, ROI) là **giả định nội bộ**, cần verify trước khi dùng ngoài pitch.
-- Tính năng **Workspace / API / referral** trong nhóm tài liệu này được gắn **Phase 3** nếu chưa có trên sản phẩm.
-- Khi PRD hoặc scope sản phẩm thay đổi, hãy cập nhật lại nhóm tài liệu này để tránh lệch định vị.
