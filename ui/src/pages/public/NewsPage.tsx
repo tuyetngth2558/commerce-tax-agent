@@ -1,7 +1,25 @@
-import { ArrowRight, BookOpen, CheckSquare, FileText, ShieldAlert, TrendingUp } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckSquare, FileSearch, FileText, ShieldAlert, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const NEWS_IMAGE_FALLBACK = '/thue.jpg';
+
+const NEWS_GOALS = [
+  {
+    icon: FileSearch,
+    title: 'Đối soát dữ liệu đúng hơn',
+    desc: 'CSV, chứng từ và sổ tự ghi — biết cần kiểm tra gì trước khi kê khai.',
+  },
+  {
+    icon: ShieldAlert,
+    title: 'Đọc cảnh báo đúng hơn',
+    desc: 'Hiểu cảnh báo dữ liệu, đối soát và ngưỡng doanh thu trong Scaify.',
+  },
+  {
+    icon: CheckSquare,
+    title: 'Chuẩn bị hồ sơ đúng hơn',
+    desc: 'Checklist chứng từ và hướng dẫn gửi kế toán đầy đủ, đúng kỳ.',
+  },
+] as const;
 
 const ARTICLES = [
   {
@@ -60,14 +78,14 @@ const ARTICLES = [
   },
 ];
 
-function NewsArticleImage({ src, alt }: { src: string; alt: string }) {
+function NewsArticleImage({ src, alt, className = '' }: { src: string; alt: string; className?: string }) {
   return (
     <img
       src={src}
       alt={alt}
       loading="lazy"
       decoding="async"
-      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+      className={`h-full w-full object-cover ${className}`}
       onError={(e) => {
         const img = e.currentTarget;
         if (img.dataset.fallbackApplied) return;
@@ -85,7 +103,7 @@ export default function NewsPage() {
         <div className="max-w-3xl">
           <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary">Tin tức & Góc nhìn</p>
           <h1 className="mt-4 font-display text-4xl font-black leading-[1.18] tracking-tight text-on-surface md:text-5xl">
-            Cập nhật thị trường và <br/> chính sách thuế mới nhất
+            Cập nhật thị trường và <br /> chính sách thuế mới nhất
           </h1>
           <p className="mt-6 text-lg text-outline leading-relaxed">
             Tài nguyên này tập trung vào đối soát dữ liệu giao dịch, checklist hồ sơ và cách hiểu các cảnh báo
@@ -101,7 +119,11 @@ export default function NewsPage() {
               className="group relative flex min-h-[420px] flex-col overflow-hidden rounded-3xl border border-outline-variant/30 bg-on-surface shadow-md transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-primary/20"
             >
               <div className="relative h-52 overflow-hidden">
-                <NewsArticleImage src={item.image} alt={item.title} />
+                <NewsArticleImage
+                  src={item.image}
+                  alt={item.title}
+                  className="transition-transform duration-700 group-hover:scale-105"
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#17142f] via-[#17142f]/25 to-transparent" />
                 <div className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 backdrop-blur-md">
                   <span className="inline-block h-2 w-2 rounded-full bg-amber-300" />
@@ -122,9 +144,7 @@ export default function NewsPage() {
                   <h3 className="font-display text-2xl font-bold leading-tight transition-colors group-hover:text-amber-200">
                     {item.title}
                   </h3>
-                  <p className="mt-3 text-sm leading-relaxed text-white/80">
-                    {item.desc}
-                  </p>
+                  <p className="mt-3 text-sm leading-relaxed text-white/80">{item.desc}</p>
                 </div>
 
                 <span className="mt-6 inline-flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-amber-200">
@@ -136,19 +156,53 @@ export default function NewsPage() {
           ))}
         </div>
 
-        <div className="mt-16 rounded-3xl border border-outline-variant/40 bg-white p-8 shadow-sm">
-          <div className="max-w-3xl">
-            <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary">
-              Vì sao có mục này?
-            </p>
-            <h2 className="mt-3 font-display text-2xl font-black tracking-tight text-on-surface">
-              Scaify không chỉ là dashboard, mà còn là nơi giải thích cách vận hành
-            </h2>
-            <p className="mt-4 text-lg text-outline leading-relaxed">
-              Mỗi bài viết ở đây nên giúp người dùng hiểu một trong ba việc: đối soát dữ liệu đúng hơn, đọc cảnh báo
-              đúng hơn, hoặc chuẩn bị hồ sơ đúng hơn. Nếu nội dung nào không phục vụ một trong ba mục tiêu đó, nên
-              bỏ hoặc gộp lại.
-            </p>
+        <div className="mt-16 overflow-hidden rounded-3xl border border-outline-variant/40 bg-white shadow-sm">
+          <div className="grid items-stretch gap-8 p-8 lg:grid-cols-2 lg:gap-10 lg:p-10">
+            <div>
+              <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-primary">
+                Vì sao có mục này?
+              </p>
+              <h2 className="mt-3 font-display text-2xl font-black tracking-tight text-on-surface md:text-3xl">
+                Scaify không chỉ là dashboard, mà còn là nơi giải thích cách vận hành
+              </h2>
+              <p className="mt-4 text-lg leading-relaxed text-outline">
+                Mỗi bài viết ở đây nên giúp người dùng hiểu một trong ba việc. Nếu nội dung nào không phục vụ một
+                trong ba mục tiêu đó, nên bỏ hoặc gộp lại.
+              </p>
+              <ul className="mt-8 space-y-4">
+                {NEWS_GOALS.map((goal) => (
+                  <li
+                    key={goal.title}
+                    className="flex items-start gap-4 rounded-2xl border border-outline-variant/30 bg-[#f7f6fb] p-4"
+                  >
+                    <div className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <goal.icon className="size-5" />
+                    </div>
+                    <div>
+                      <h3 className="font-display text-base font-bold text-on-surface">{goal.title}</h3>
+                      <p className="mt-1 text-sm leading-relaxed text-outline">{goal.desc}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="relative min-h-[280px] overflow-hidden rounded-2xl lg:min-h-[420px]">
+              <NewsArticleImage src="/news/article-3.jpg" alt="Dashboard và đối soát dữ liệu trên Scaify" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#17142f]/90 via-[#17142f]/20 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-6 md:p-8">
+                <p className="font-display text-xl font-bold leading-snug text-white md:text-2xl">
+                  Tin tức ở đây phục vụ vận hành thực tế — không phải marketing chung chung.
+                </p>
+                <Link
+                  to="/about"
+                  className="mt-4 inline-flex items-center gap-2 font-display text-xs font-bold uppercase tracking-wider text-amber-200 transition-colors hover:text-white"
+                >
+                  Tìm hiểu về Scaify
+                  <ArrowRight className="size-4" />
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </div>
