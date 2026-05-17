@@ -9,6 +9,12 @@ on:
   pull_request:
     branches: [main]
 
+# Secrets (Settings → Secrets and variables → Actions):
+#   GHCR_USERNAME — tên org/user GitHub (vd: a20-ai-thuc-chien, chữ thường)
+#   GHCR_TOKEN    — PAT classic: read:packages + write:packages (hoặc fine-grained Packages R/W)
+permissions:
+  contents: read
+
 # ─────────────────────────────────────────────────────────────────
 #  Shared env
 # ─────────────────────────────────────────────────────────────────
@@ -16,9 +22,10 @@ env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
   REGISTRY: ghcr.io
-  IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/scaify-backend
-  IMAGE_RAG:     ghcr.io/${{ github.repository_owner }}/scaify-rag
-  IMAGE_UI:      ghcr.io/${{ github.repository_owner }}/scaify-ui
+  # Phải khớp GHCR_USERNAME (chữ thường)
+  IMAGE_BACKEND: ghcr.io/${{ toLower(github.repository_owner) }}/scaify-backend
+  IMAGE_RAG:     ghcr.io/${{ toLower(github.repository_owner) }}/scaify-rag
+  IMAGE_UI:      ghcr.io/${{ toLower(github.repository_owner) }}/scaify-ui
 
 # ─────────────────────────────────────────────────────────────────
 #  JOB 1: Python lint + unit tests (không cần API key)
@@ -110,9 +117,6 @@ jobs:
     name: "Docker — build images"
     runs-on: self-hosted
     needs: [python-test, frontend-build]
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -124,8 +128,8 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ secrets.GHCR_USERNAME }}
+          password: ${{ secrets.GHCR_TOKEN }}
 
       - name: Build image — backend
         uses: docker/build-push-action@v5
@@ -169,7 +173,7 @@ jobs:
 #  JOB 4: Deploy lên GCP VM (chỉ khi push main)
 # ─────────────────────────────────────────────────────────────────
   deploy:
-    name: "Deploy → GCP VM"
+    name: "Deploy → VM"
     runs-on: self-hosted
     needs: [docker-build]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -198,8 +202,8 @@ jobs:
             cd /opt/team072
 
             echo "→ Đăng nhập GHCR"
-            echo "${{ secrets.GITHUB_TOKEN }}" | \
-              docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            echo "${{ secrets.GHCR_TOKEN }}" | \
+              docker login ghcr.io -u ${{ secrets.GHCR_USERNAME }} --password-stdin
 
             echo "→ Pull images mới"
             docker pull ${{ env.IMAGE_BACKEND }}:${{ github.sha }}
