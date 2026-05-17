@@ -138,9 +138,6 @@ jobs:
             git checkout main
             git reset --hard origin/main
 
-            echo "→ Ghi file .env cấu hình..."
-            echo "${{ secrets.ENV_PRODUCTION }}" > .env
-
             echo "→ Build các Docker image trực tiếp trên VM (Parallel)..."
             # docker compose build sẽ tự dùng cache cục bộ của VM để tăng tốc
             docker compose build --parallel
