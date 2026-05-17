@@ -403,7 +403,7 @@ Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đ�
 
 ---
 
-## 🤖 AI tool đã dùng
+## AI tool đã dùng
 
 | Tool | Dùng để làm gì | Kết quả |
 |---|---|---|
