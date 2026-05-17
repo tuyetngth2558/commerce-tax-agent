@@ -41,11 +41,13 @@ from config import (
     LLM_MODEL,
     LLM_TEMPERATURE,
     LLM_TOP_P,
+    RAG_REWRITE_MODEL,
     RERANK_TOP_K,
     SYSTEM_PROMPT_PATH,
 )
 from rag.ingest import expand_retrieval_context
 from rag.langsmith_trace import trace, traceable
+from rag.query_rewrite import RewriteResult, rewrite_query_for_retrieval
 from rag.rerank import JinaReranker, RerankResult
 from rag.search import HybridSearch, SearchResult
 
@@ -216,21 +218,6 @@ def _build_user_message(
         f"{malformed_hint}"
         f"{context_setting_hint}"
     )
-
-
-def _expand_retrieval_query(query: str) -> str:
-    """Mở rộng query ngắn/mơ hồ để retrieval kéo đúng ngữ cảnh pháp lý."""
-    q = query.strip()
-    q_lower = q.lower()
-    if _is_revenue_threshold_query(q_lower):
-        return (
-            f"{q}\n"
-            "ngưỡng doanh thu chịu thuế hộ kinh doanh cá nhân kinh doanh "
-            "doanh thu tính thuế giá trị gia tăng hằng năm "
-            "trên 500 triệu đồng dưới 01 tỷ đồng từ 01 tỷ đồng trở lên "
-            "hóa đơn điện tử có mã của cơ quan thuế"
-        )
-    return q
 
 
 def _is_revenue_threshold_query(query: str) -> bool:
@@ -863,6 +850,47 @@ class AnswerGenerator:
         ]
         return self._reranker.rerank(query, docs, top_k=self.rerank_top_k)
 
+    def _rewrite_retrieval_query(
+        self,
+        query: str,
+        conversation_summary: str | None = None,
+        recent_messages: list[dict[str, str]] | None = None,
+    ) -> RewriteResult:
+        skip = _is_conversational_or_bot_query(query)
+        return rewrite_query_for_retrieval(
+            query,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
+            llm_client=self._llm,
+            skip=skip,
+            skip_reason="conversational" if skip else "",
+        )
+
+    def prepare_contexts_for_query(
+        self,
+        query: str,
+        retrieve_top_k: int = 20,
+        metadata_filter: dict | None = None,
+        conversation_summary: str | None = None,
+        recent_messages: list[dict[str, str]] | None = None,
+    ) -> tuple[list[RerankResult], RewriteResult]:
+        rewrite = self._rewrite_retrieval_query(
+            query,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
+        )
+        retrieval_query = rewrite.rewritten_query
+        search_results = self._retrieve(
+            retrieval_query,
+            retrieve_top_k,
+            metadata_filter=metadata_filter,
+        )
+        contexts: list[RerankResult] = []
+        if search_results:
+            contexts = self._rerank(retrieval_query, search_results)
+        contexts = _supplement_revenue_threshold_contexts(query, contexts)
+        return contexts, rewrite
+
     @traceable(name="rag.build_prompt", run_type="chain")
     def _build_user_prompt(
         self,
@@ -971,23 +999,28 @@ class AnswerGenerator:
         query: str,
         retrieve_top_k: int = 20,
         metadata_filter: dict | None = None,
+        clarification_count: int = 0,
+        conversation_summary: str | None = None,
+        recent_messages: list[dict[str, str]] | None = None,
     ) -> GenerationResult:
         """Full RAG pipeline: query → context → answer → guard."""
         t0 = time.perf_counter()
 
-        retrieval_query = _expand_retrieval_query(query)
-        search_results = self._retrieve(
-            retrieval_query,
-            retrieve_top_k,
+        contexts, rewrite = self.prepare_contexts_for_query(
+            query,
+            retrieve_top_k=retrieve_top_k,
             metadata_filter=metadata_filter,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
         )
 
-        contexts: list[RerankResult] = []
-        if search_results:
-            contexts = self._rerank(retrieval_query, search_results)
-        contexts = _supplement_revenue_threshold_contexts(query, contexts)
-
-        user_message = self._build_user_prompt(query, contexts)
+        user_message = self._build_user_prompt(
+            query,
+            contexts,
+            clarification_count=clarification_count,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
+        )
 
         raw_answer, tokens_used = self._call_llm(user_message)
         raw_answer = _shorten_revenue_threshold_amount_answer(raw_answer, query)
@@ -1010,6 +1043,11 @@ class AnswerGenerator:
             latency_ms=latency_ms,
             model=self.model,
             tokens_used=tokens_used,
+            metadata={
+                "rewritten_query": rewrite.rewritten_query,
+                "rewrite_model": rewrite.model,
+                "rewrite_skipped": rewrite.skipped,
+            },
         )
 
     @traceable(name="rag.stream", run_type="chain")
@@ -1018,18 +1056,25 @@ class AnswerGenerator:
         query: str,
         retrieve_top_k: int = 20,
         metadata_filter: dict | None = None,
+        clarification_count: int = 0,
+        conversation_summary: str | None = None,
+        recent_messages: list[dict[str, str]] | None = None,
     ) -> Iterator[str]:
         """Streaming variant: yield từng token LLM trả về."""
-        retrieval_query = _expand_retrieval_query(query)
-        search_results = self._retrieve(
-            retrieval_query,
-            retrieve_top_k,
+        contexts, _rewrite = self.prepare_contexts_for_query(
+            query,
+            retrieve_top_k=retrieve_top_k,
             metadata_filter=metadata_filter,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
         )
-        contexts = self._rerank(retrieval_query, search_results) if search_results else []
-        contexts = _supplement_revenue_threshold_contexts(query, contexts)
-
-        user_message = self._build_user_prompt(query, contexts)
+        user_message = self._build_user_prompt(
+            query,
+            contexts,
+            clarification_count=clarification_count,
+            conversation_summary=conversation_summary,
+            recent_messages=recent_messages,
+        )
         yield from self._iter_llm_stream(user_message)
 
 

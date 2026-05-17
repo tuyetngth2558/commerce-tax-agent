@@ -194,21 +194,14 @@ def stream_rich(
                     "recent_messages_count": len(req.recent_messages or []),
                 },
             ):
-                # 1) Retrieve + rerank
-                searcher = gen._get_searcher()
-                from rag.generation import (  # noqa: E402
-                    _expand_retrieval_query,
-                    _supplement_revenue_threshold_contexts,
+                # 1) rewrite (rag.query_rewrite) → retrieve → rerank
+                contexts, rewrite = gen.prepare_contexts_for_query(
+                    req.query,
+                    retrieve_top_k=req.retrieve_top_k,
+                    metadata_filter=req.metadata_filter,
+                    conversation_summary=req.conversation_summary,
+                    recent_messages=req.recent_messages,
                 )
-
-                retrieval_query = _expand_retrieval_query(req.query)
-                search_results = searcher.search(
-                    retrieval_query,
-                    top_k=req.retrieve_top_k,
-                    filter=req.metadata_filter,
-                )
-                contexts = gen._rerank(retrieval_query, search_results) if search_results else []
-                contexts = _supplement_revenue_threshold_contexts(req.query, contexts)
 
                 # 2) Build prompt
                 from rag.generation import _build_user_message, _format_context_block  # noqa: E402
@@ -271,6 +264,9 @@ def stream_rich(
             final_payload = {
                 "type": "final",
                 "query": req.query,
+                "rewritten_query": rewrite.rewritten_query,
+                "rewrite_skipped": rewrite.skipped,
+                "rewrite_model": rewrite.model,
                 "answer": answer,
                 "citations": [_serialize_citation(c).model_dump() for c in citations],
                 "contexts_used": [
