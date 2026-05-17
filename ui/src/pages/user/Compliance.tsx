@@ -6,8 +6,8 @@ import { Button } from '../../components/ui/Button';
 import { useJobs } from '../../hooks/useJobs';
 import { useLatestCompletedTax } from '../../hooks/useLatestCompletedTax';
 import { formatVnd } from '../../lib/format';
-import { getComplianceSummary, getStores, reportDownloadUrl } from '../../api/client';
-import type { AuthUser, ComplianceSummaryResponse, StoreSummary } from '../../api/types';
+import { getComplianceSummary, getStores, getYearEndSummary, reportDownloadUrl } from '../../api/client';
+import type { AuthUser, ComplianceSummaryResponse, StoreSummary, YearEndSummaryResponse } from '../../api/types';
 
 function scoreLabel(score: number): string {
   if (score >= 85) return 'Sẵn sàng kê khai';
@@ -59,6 +59,7 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
   const [storesLoading, setStoresLoading] = useState(true);
   const [storesError, setStoresError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ComplianceSummaryResponse | null>(null);
+  const [yearEnd, setYearEnd] = useState<YearEndSummaryResponse | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [selectedStoreId, setSelectedStoreId] = useState<string>(() => {
@@ -69,11 +70,37 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
     }
   });
 
+  const reloadSummary = () => {
+    setSummaryLoading(true);
+    setSummaryError(null);
+    return Promise.all([
+      getComplianceSummary(currentUser?.id, selectedStoreId || undefined),
+      getYearEndSummary(undefined, currentUser?.id, selectedStoreId || undefined),
+    ])
+      .then(([summaryData, yearEndData]) => {
+        setSummary(summaryData);
+        setYearEnd(yearEndData);
+      })
+      .catch((err: Error) => {
+        setSummaryError(err.message);
+      })
+      .finally(() => {
+        setSummaryLoading(false);
+      });
+  };
+
   useEffect(() => {
     let alive = true;
-    void getComplianceSummary(currentUser?.id, selectedStoreId || undefined)
-      .then((data) => {
-        if (alive) setSummary(data);
+    setSummaryLoading(true);
+    setSummaryError(null);
+    void Promise.all([
+      getComplianceSummary(currentUser?.id, selectedStoreId || undefined),
+      getYearEndSummary(undefined, currentUser?.id, selectedStoreId || undefined),
+    ])
+      .then(([summaryData, yearEndData]) => {
+        if (!alive) return;
+        setSummary(summaryData);
+        setYearEnd(yearEndData);
       })
       .catch((err: Error) => {
         if (alive) setSummaryError(err.message);
@@ -171,10 +198,22 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
 
   const pct = Number(dash.pct_of_threshold ?? 0) || 0;
   const alerts = Number(dash.alerts_count ?? selectedCalc.alerts_count ?? tax?.alerts?.length ?? 0) || 0;
-  const revenueVal =
-    Number(selectedDash.annualized_revenue ?? selectedDash.total_revenue ?? tax?.tax_result?.annualized_revenue ?? 0) || 0;
-  const taxVal =
-    Number(selectedDash.total_tax_due ?? selectedDash.payable_tax ?? tax?.tax_result?.total_tax_due ?? 0) || 0;
+  const trendCumulative = useMemo(() => {
+    const rows = summary?.trend ?? [];
+    return {
+      revenue: rows.reduce((s, p) => s + (Number(p.total_revenue) || 0), 0),
+      tax: rows.reduce((s, p) => s + (Number(p.payable_tax) || 0), 0),
+    };
+  }, [summary?.trend]);
+
+  const referenceRevenue =
+    Number(yearEnd?.total_revenue ?? 0) > 0 ? Number(yearEnd?.total_revenue) : trendCumulative.revenue;
+  const referenceTax =
+    Number(yearEnd?.payable_tax ?? 0) > 0
+      ? Number(yearEnd?.payable_tax)
+      : trendCumulative.tax > 0
+        ? trendCumulative.tax
+        : Number(summary?.payable_tax ?? 0);
 
   const metrics = hasTaxSession
     ? [
@@ -334,21 +373,40 @@ export default function ComplianceScore({ currentUser, onNavigate }: ComplianceS
           {summaryError && (
             <p className="mt-2 text-xs text-red-600">{summaryError}</p>
           )}
+          {summary?.missing_supporting_evidence && (
+            <p className="mt-2 max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              Hồ sơ <strong>chưa đủ</strong>: đã có doanh thu CSV nhưng thiếu chứng từ PDF/ảnh — điểm tuân thủ bị trừ tối đa 20 điểm.
+            </p>
+          )}
           {!summaryLoading && !hasData && !summaryError && (
             <p className="mt-2 text-xs text-outline">Chưa có đủ dữ liệu để tính điểm. Hãy tải và xử lý dữ liệu trước.</p>
           )}
-          {hasData && taxVal > 0 && (
-            <p className="mt-2 text-xs text-outline">
-              Số liệu tham khảo chỉ để hỗ trợ chuẩn bị hồ sơ: {' '}
-              <strong className="text-on-surface">{formatVnd(taxVal)}</strong>
-            </p>
+          {hasData && (referenceRevenue > 0 || referenceTax > 0) && (
+            <div className="mt-3 max-w-md text-sm text-outline">
+              <p className="font-semibold text-on-surface">Số liệu tham khảo</p>
+              {referenceRevenue > 0 && (
+                <p className="mt-1">
+                  Tổng doanh thu:{' '}
+                  <strong className="text-on-surface">{formatVnd(referenceRevenue)}</strong>
+                </p>
+              )}
+              {referenceTax > 0 && (
+                <p className="mt-0.5">
+                  Thuế ước tính GTGT + TNCN:{' '}
+                  <strong className="text-on-surface">{formatVnd(referenceTax)}</strong>
+                </p>
+              )}
+            </div>
           )}
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Button
             size="md"
             className="gap-2 text-xs uppercase tracking-widest text-white shadow-lg shadow-primary/20"
-            onClick={() => void refetch()}
+            onClick={() => {
+              void reloadSummary();
+              void refetch();
+            }}
           >
             <RefreshCw size={16} /> Làm mới
           </Button>

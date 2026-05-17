@@ -7,6 +7,12 @@ from bson import ObjectId
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from ...dossier_evidence import (
+    evidence_months_covered,
+    evidence_requirement_met,
+    filter_valid_evidence,
+    is_valid_transaction_evidence,
+)
 from ..db import get_database, serialize_mongo
 from ..services.rag_auto_ingest import auto_ingest_private_store
 
@@ -67,6 +73,108 @@ def _period(report: dict[str, Any] | None) -> str | None:
     return None
 
 
+async def _dossier_year_for_stores(db: Any, store_ids: list[ObjectId]) -> int:
+    for collection, field in (
+        ("revenue_reports", "year"),
+        ("tax_estimations", "year"),
+        ("tax_deduction_documents", "tax_year"),
+    ):
+        doc = await db[collection].find_one(
+            {"store_id": {"$in": store_ids}, field: {"$ne": None}},
+            sort=[(field, -1)],
+        )
+        if doc and doc.get(field):
+            return int(doc[field])
+    return datetime.now(timezone.utc).year
+
+
+async def _dossier_maps(
+    db: Any, store_ids: list[ObjectId], target_year: int
+) -> dict[ObjectId, dict[str, Any]]:
+    """Tổng hợp kỳ doanh thu / chứng từ theo shop — cùng tiêu chí checklist cuối năm."""
+    if not store_ids:
+        return {}
+
+    revenue_by_store: dict[ObjectId, set[int]] = {sid: set() for sid in store_ids}
+    rev_rows = await db.revenue_reports.find(
+        {"store_id": {"$in": store_ids}, "year": target_year},
+        {"store_id": 1, "month": 1},
+    ).to_list(length=5000)
+    for row in rev_rows:
+        sid = row.get("store_id")
+        month = row.get("month")
+        if isinstance(sid, ObjectId) and month:
+            revenue_by_store.setdefault(sid, set()).add(int(month))
+
+    estimation_counts: dict[ObjectId, int] = {sid: 0 for sid in store_ids}
+    est_rows = await db.tax_estimations.aggregate(
+        [
+            {"$match": {"store_id": {"$in": store_ids}, "year": target_year}},
+            {"$group": {"_id": "$store_id", "count": {"$sum": 1}}},
+        ]
+    ).to_list(length=len(store_ids))
+    for row in est_rows:
+        if isinstance(row.get("_id"), ObjectId):
+            estimation_counts[row["_id"]] = int(row.get("count") or 0)
+
+    valid_docs_by_store: dict[ObjectId, list[dict[str, Any]]] = {sid: [] for sid in store_ids}
+    ded_rows = await db.tax_deduction_documents.find(
+        {"store_id": {"$in": store_ids}, "tax_year": target_year}
+    ).to_list(length=5000)
+    for row in ded_rows:
+        sid = row.get("store_id")
+        if isinstance(sid, ObjectId) and is_valid_transaction_evidence(row):
+            valid_docs_by_store.setdefault(sid, []).append(row)
+
+    out: dict[ObjectId, dict[str, Any]] = {}
+    for sid in store_ids:
+        months_set = revenue_by_store.get(sid, set())
+        months = sorted(months_set)
+        missing = [m for m in range(1, 13) if m not in months_set]
+        valid_docs = valid_docs_by_store.get(sid, [])
+        covered, required = evidence_months_covered(
+            valid_docs, months_set, tax_year=target_year
+        )
+        has_evidence = evidence_requirement_met(
+            valid_docs, months_set, tax_year=target_year
+        )
+        out[sid] = {
+            "year": target_year,
+            "revenue_months_count": len(months),
+            "missing_revenue_months": missing,
+            "has_tax_estimation": estimation_counts.get(sid, 0) > 0,
+            "tax_estimation_count": estimation_counts.get(sid, 0),
+            "evidence_count": len(valid_docs),
+            "evidence_months_covered": covered,
+            "evidence_months_required": required,
+            "has_evidence": has_evidence,
+        }
+    return out
+
+
+def _dossier_missing_labels(dossier: dict[str, Any]) -> list[str]:
+    labels: list[str] = []
+    missing = dossier.get("missing_revenue_months") or []
+    if missing:
+        labels.append(
+            "Thiếu CSV doanh thu các tháng: "
+            + ", ".join(f"T{int(m):02d}" for m in missing)
+        )
+    if dossier.get("revenue_months_count", 0) > 0 and not dossier.get("has_tax_estimation"):
+        labels.append("Chưa có ước tính thuế cho các kỳ đã upload")
+    if dossier.get("revenue_months_count", 0) > 0 and not dossier.get("has_evidence"):
+        ev_n = int(dossier.get("evidence_count") or 0)
+        covered = int(dossier.get("evidence_months_covered") or 0)
+        required = int(dossier.get("evidence_months_required") or dossier.get("revenue_months_count") or 0)
+        if ev_n <= 0:
+            labels.append("Chưa có chứng từ giao dịch (ảnh/PDF) trong năm")
+        else:
+            labels.append(
+                f"Thiếu chứng từ một số kỳ ({covered}/{required} kỳ đã có doanh thu)"
+            )
+    return labels
+
+
 def _object_id(value: str | None, field_name: str) -> ObjectId | None:
     if not value:
         return None
@@ -125,11 +233,14 @@ def _store_response_from_maps(
     platforms_by_id: dict[ObjectId, dict[str, Any]],
     latest_reports_by_store_id: dict[ObjectId, dict[str, Any]],
     latest_estimations_by_store_id: dict[ObjectId, dict[str, Any]],
+    dossier_by_store_id: dict[ObjectId, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     platform_id = store.get("platform_id")
     platform = platforms_by_id.get(platform_id) if isinstance(platform_id, ObjectId) else None
     latest_report = latest_reports_by_store_id.get(store["_id"])
     latest_estimation = latest_estimations_by_store_id.get(store["_id"])
+    dossier = (dossier_by_store_id or {}).get(store["_id"], {})
+    missing_items = _dossier_missing_labels(dossier) if dossier else []
 
     return {
         "id": str(store["_id"]),
@@ -146,6 +257,8 @@ def _store_response_from_maps(
         "latest_period": _period(latest_report),
         "latest_report": serialize_mongo(latest_report) if latest_report else None,
         "latest_estimation": serialize_mongo(latest_estimation) if latest_estimation else None,
+        "dossier": dossier,
+        "dossier_missing_items": missing_items,
         "created_at": serialize_mongo(store.get("created_at")),
         "updated_at": serialize_mongo(store.get("updated_at")),
     }
@@ -205,8 +318,19 @@ async def list_stores(
             if isinstance(item.get("_id"), ObjectId) and isinstance(item.get("doc"), dict)
         }
 
+        dossier_year = await _dossier_year_for_stores(db, store_ids)
+        dossier_by_store_id = await _dossier_maps(db, store_ids, dossier_year)
+    else:
+        dossier_by_store_id = {}
+
     stores = [
-        _store_response_from_maps(store, platforms_by_id, latest_reports_by_store_id, latest_estimations_by_store_id)
+        _store_response_from_maps(
+            store,
+            platforms_by_id,
+            latest_reports_by_store_id,
+            latest_estimations_by_store_id,
+            dossier_by_store_id,
+        )
         for store in docs
     ]
 

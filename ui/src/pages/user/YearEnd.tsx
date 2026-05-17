@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { getYearEndSummary } from '../../api/client';
+import { getStores, getYearEndSummary } from '../../api/client';
+import type { StoreSummary } from '../../api/types';
 import type { AuthUser, YearEndSummaryResponse } from '../../api/types';
 import { formatVnd } from '../../lib/format';
 
@@ -35,8 +36,18 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showOnlyMissing, setShowOnlyMissing] = useState(false);
-  const selectedStoreId = searchParams.get('store_id') ?? window.localStorage.getItem('scaify_active_store_id') ?? '';
-  const scopeLabel = selectedStoreId ? 'Shop đã chọn' : 'Tổng hợp toàn bộ shop';
+  const [stores, setStores] = useState<StoreSummary[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState(() => {
+    try {
+      return searchParams.get('store_id') ?? window.localStorage.getItem('scaify_active_store_id') ?? '';
+    } catch {
+      return searchParams.get('store_id') ?? '';
+    }
+  });
+  const activeStore = stores.find((s) => s.id === selectedStoreId);
+  const scopeLabel = selectedStoreId
+    ? activeStore?.store_name ?? 'Shop đã chọn'
+    : 'Tổng hợp toàn bộ shop';
 
   const fetchSummary = async () => {
     setLoading(true);
@@ -45,6 +56,32 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
     setSummary(data);
     setLoading(false);
   };
+
+  useEffect(() => {
+    const sid = searchParams.get('store_id');
+    if (sid !== null && sid !== selectedStoreId) setSelectedStoreId(sid);
+  }, [searchParams, selectedStoreId]);
+
+  useEffect(() => {
+    if (!selectedStoreId) return;
+    try {
+      window.localStorage.setItem('scaify_active_store_id', selectedStoreId);
+    } catch {
+      /* ignore */
+    }
+  }, [selectedStoreId]);
+
+  useEffect(() => {
+    let alive = true;
+    void getStores(currentUser?.id)
+      .then((data) => {
+        if (alive) setStores(data.stores ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -67,6 +104,11 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
 
   const readiness = summary?.readiness_score ?? 0;
   const checklist = summary?.checklist ?? [];
+  const checklistDone = checklist.filter((r) => r.done).length;
+  const checklistAllDone = summary?.is_ready ?? (checklist.length > 0 && checklistDone === checklist.length);
+  const readinessLabel =
+    summary?.readiness_label_vi ??
+    (checklistAllDone ? 'Sẵn sàng chốt năm' : 'Chưa sẵn sàng quyết toán');
   const latestDocument = summary?.latest_document;
   const latestDocumentPdfUrl = typeof latestDocument?.pdf_url === 'string' ? latestDocument.pdf_url : '';
   const latestDocumentName = (() => {
@@ -95,10 +137,42 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
             Checklist là trung tâm. Hoàn thiện các mục còn thiếu để sẵn sàng chốt năm và xuất bộ hồ sơ.
           </p>
         </div>
-        <Badge>{summary?.year ? `${scopeLabel} • Năm Tài chính ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
+        <div className="flex flex-col gap-3 sm:items-end">
+          {stores.length > 0 && (
+            <div className="flex min-w-[220px] flex-col gap-1">
+              <label className="text-[10px] font-bold uppercase tracking-widest text-outline">
+                Cửa hàng
+              </label>
+              <select
+                value={selectedStoreId}
+                onChange={(e) => setSelectedStoreId(e.target.value)}
+                className="min-h-10 rounded-xl border border-outline-variant bg-white px-3 text-sm outline-none focus:border-primary"
+              >
+                <option value="">Tất cả shop</option>
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.store_name ?? s.store_code ?? s.id}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <Badge>{summary?.year ? `${scopeLabel} • Năm ${summary.year}` : 'Chưa có dữ liệu'}</Badge>
+        </div>
       </header>
       {loading && <p className="text-sm text-outline">Đang tải dữ liệu…</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
+      {!loading && summary?.has_data && !checklistAllDone && (
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          <strong>Hồ sơ chưa hoàn tất.</strong> Checklist cuối năm: {checklistDone}/{checklist.length} mục.
+          Các mục chưa xong thường là thiếu kỳ doanh thu hoặc chưa upload chứng từ — xem chi tiết bên dưới
+          (cùng tiêu chí với cột « Còn thiếu » ở trang Cửa hàng).
+        </motion.div>
+      )}
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6" data-product-tour="yearend-kpis">
         <div className={`${glass} flex flex-col justify-between p-5 sm:p-6`}>
@@ -143,14 +217,14 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
         >
           <div>
             <p className="mb-1 text-[11px] font-bold uppercase tracking-widest text-secondary">
-              Hồ sơ đã hoàn thành
+              Checklist cuối năm
             </p>
             <p className="font-display text-2xl font-bold text-on-surface sm:text-3xl">
-              {summary?.completed_reports ?? 0}/{summary?.total_reports ?? 0}
+              {checklistDone}/{checklist.length || summary?.total_reports || 3}
             </p>
             <p className="mt-2 flex items-center gap-1 text-xs text-emerald-600">
               <Check className="size-3.5 shrink-0" />
-              {readiness}% sẵn sàng kiểm toán
+              {readiness}% · {readinessLabel}
             </p>
             <button
               type="button"
@@ -247,7 +321,9 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
                 </h3>
                 <p className="text-sm leading-relaxed text-outline">
                   {summary?.has_data
-                    ? `Hiện đã hoàn thành ${summary.completed_reports}/${summary.total_reports} hạng mục cho năm ${summary.year}.`
+                    ? checklistAllDone
+                      ? `Đủ ${checklist.length} mục checklist cho năm ${summary.year} (doanh thu 12 kỳ, ước tính thuế, chứng từ).`
+                      : `Còn ${checklist.length - checklistDone} mục chưa xong. Xem checklist — mỗi dòng ghi rõ thiếu gì (tháng, chứng từ…).`
                     : 'Chưa có đủ dữ liệu để tổng hợp hồ sơ cuối năm.'}
                 </p>
               </div>
@@ -285,8 +361,8 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
               </svg>
               <div className="relative">
                 <p className="text-4xl font-black text-on-surface">{readiness}%</p>
-                <p className="text-xs font-medium text-outline">
-                  Mức sẵn sàng kiểm toán
+                <p className={`text-xs font-medium ${checklistAllDone ? 'text-outline' : 'text-amber-800'}`}>
+                  {checklistAllDone ? 'Sẵn sàng chốt năm' : 'Chưa sẵn sàng quyết toán'}
                 </p>
               </div>
             </div>
@@ -331,9 +407,9 @@ export default function YearEnd({ currentUser, onNavigate }: YearEndProps) {
             </div>
             <div className="mt-8 w-full border-t border-outline-variant/50 pt-6">
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="text-outline">Mức độ sẵn sàng kiểm toán</span>
-                <span className="font-bold text-emerald-600">
-                  {readiness >= 80 ? 'Xuất sắc' : readiness >= 50 ? 'Đang hoàn thiện' : 'Cần bổ sung'}
+                <span className="text-outline">Trạng thái hồ sơ</span>
+                <span className={`font-bold ${checklistAllDone ? 'text-emerald-600' : 'text-amber-800'}`}>
+                  {readinessLabel}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">

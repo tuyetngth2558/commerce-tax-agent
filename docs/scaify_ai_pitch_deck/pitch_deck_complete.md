@@ -6,6 +6,8 @@
 **Sản phẩm:** MVP đã chạy  
 **Mục tiêu:** gọi 500M VND để pilot 50 khách hàng thật
 
+> **Đồng bộ (2026):** Professional **299.000đ/tháng**; Kaify Bot (RAG); ngưỡng **68/2026** (141/2026); Workspace/API = Phase 3. Appendix: [`pitch_deck_appendix.md`](./pitch_deck_appendix.md).
+
 ---
 
 ## Phần A - Deck trình chiếu
@@ -49,7 +51,7 @@
 4. Gắn cảnh báo khi có chênh lệch, thiếu file hoặc file cần xác nhận lại.
 5. Lưu tài liệu vào khu **Hồ sơ / Chứng từ** để user truy xuất lại khi đến kỳ.
 6. Tạo báo cáo tháng/năm và checklist hồ sơ.
-7. Giải thích cảnh báo bằng ngôn ngữ dễ hiểu qua RAG bot tra cứu căn cứ.
+7. Giải thích cảnh báo bằng ngôn ngữ dễ hiểu qua Kaify Bot (RAG) tra cứu căn cứ.
 
 ### Scaify không phải
 
@@ -92,7 +94,7 @@
 - **OCR/VLM**: đọc ảnh, PDF, screenshot, biên nhận
 - **Reconciliation engine**: đối chiếu dữ liệu CSV với chứng cứ
 - **Rule engine**: cảnh báo theo ngưỡng và trạng thái dữ liệu
-- **RAG bot**: giải thích cảnh báo và căn cứ pháp lý
+- **Kaify Bot (RAG)**: giải thích cảnh báo và căn cứ pháp lý
 - **Database**: lưu hồ sơ, phiên xử lý, audit log
 
 ### Điểm mạnh
@@ -135,7 +137,7 @@
 
 1. Chuyên cho **nền tảng không có chức năng thanh toán**
 2. Tập trung vào **đối soát và hồ sơ**, không ôm toàn bộ kế toán
-3. Có **RAG bot** để giải thích căn cứ theo ngữ cảnh
+3. Có **Kaify Bot (RAG)** để giải thích căn cứ theo ngữ cảnh
 4. Có **Hồ sơ / Chứng từ** để tra cứu lại khi đến kỳ
 
 ## Slide 8: Mô hình kinh doanh
@@ -153,10 +155,14 @@
 
 ### Cách thu tiền
 
-- **Freemium**: giới hạn số file / số kỳ / số shop
-- **Subscription**: theo shop hoặc workspace
-- **Agency plan**: nhiều shop, nhiều user, nhiều quyền
-- **Add-on**: lưu hồ sơ dài hạn, export, OCR nâng cao, hỗ trợ ưu tiên
+| Gói | Giá tham chiếu | Ghi chú |
+|---|---|---|
+| Starter (Free) | 0đ | 1 shop, 10–20 upload/tháng |
+| Professional | **299.000đ/tháng** | Gói chốt trên landing |
+| Business | Liên hệ | Workspace + API *(Phase 3)* |
+
+- Biên dài hạn subscription: **199.000–499.000đ/tháng** (roadmap).
+- **Add-on:** export, OCR nâng cao, hỗ trợ ưu tiên.
 
 ### Mục tiêu
 
@@ -169,7 +175,7 @@
 - [x] UI và backend đã chạy
 - [x] Có luồng upload, OCR, đối soát và cảnh báo
 - [x] Có khu lưu trữ hồ sơ / chứng từ
-- [x] Có RAG bot giải thích luật
+- [x] Có Kaify Bot (RAG) giải thích luật
 - [x] Có pipeline multi-agent cho CSV, OCR, tax/rule và tổng hợp báo cáo
 
 ### Điều chúng tôi đã học
@@ -183,7 +189,7 @@
 - Pilot với 50 khách hàng thật
 - Tăng độ chính xác OCR / phân loại tài liệu
 - Làm mạnh hơn khu Hồ sơ / Chứng từ
-- Cải thiện RAG bot theo bối cảnh shop
+- Cải thiện Kaify Bot (RAG) theo bối cảnh shop
 
 ## Slide 10: Roadmap
 
@@ -199,7 +205,7 @@
 - Thêm filter, tag, trạng thái, version history
 - Tối ưu báo cáo tháng và năm
 
-**Chặng 3: Mở rộng**
+**Chặng 3: Mở rộng** *(Phase 3)*
 - Workspace cho agency
 - Export hồ sơ chuẩn hóa
 - API / tích hợp bên ngoài nếu cần

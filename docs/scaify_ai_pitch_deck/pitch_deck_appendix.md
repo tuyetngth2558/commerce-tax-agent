@@ -1,5 +1,7 @@
 # Scaify - Pitch Deck Appendix
 
+> **Đồng bộ:** giá **Professional 299.000đ/tháng** (landing); biên dài hạn 199–499K xem [`../08-commercialization-roadmap.md`](../08-commercialization-roadmap.md) và [`../go-to-market/04-financial-analysis.md`](../go-to-market/04-financial-analysis.md).
+
 Tài liệu này chứa phần bổ sung cho deck chính:
 - dữ liệu research
 - bảng đối thủ
@@ -49,7 +51,7 @@ Scaify MVP nên được mô tả như sau:
 - Đối soát CSV với chứng cứ giao dịch
 - OCR/VLM đọc hóa đơn, biên nhận, screenshot, file hoàn trả
 - Cảnh báo lệch dữ liệu theo ngưỡng
-- Giải thích cảnh báo bằng RAG bot
+- Giải thích cảnh báo bằng **Kaify Bot** (RAG — hỏi đáp pháp lý có trích dẫn)
 - Lưu hồ sơ theo kỳ, theo shop, theo loại chứng từ
 - Có audit log cho chỉnh sửa
 
@@ -69,7 +71,7 @@ Scaify MVP nên được mô tả như sau:
 | Định vị | Kế toán online | Quản lý bán hàng / POS | Bán đa kênh / social | Vận hành shop đa kênh | Lớp AI tiền kế toán |
 | Vấn đề trọng tâm | Hạch toán, báo cáo | Bán, kho, đơn | Inbox, đơn, đa kênh | Đơn, kho, chat, vận chuyển | Dữ liệu rời, đối soát, chứng cứ, giải thích |
 | Dữ liệu phi cấu trúc | Hạn chế | Hạn chế | Hạn chế | Hạn chế | Mạnh nhờ OCR/VLM |
-| Giải thích cho non-expert | Thiên báo cáo KT | Báo cáo bán hàng | Báo cáo đơn | Báo cáo vận hành | Explain Tax + RAG |
+| Giải thích cho non-expert | Thiên báo cáo KT | Báo cáo bán hàng | Báo cáo đơn | Báo cáo vận hành | Explain Tax + Kaify Bot |
 | Lớp trước kê khai | Có nếu đã vào sổ | Gián tiếp | Gián tiếp | Gián tiếp | Trực tiếp |
 
 ### Scaify so với Excel / sheet
@@ -82,20 +84,59 @@ Scaify MVP nên được mô tả như sau:
 
 ---
 
-## 6. Business model
+## 6. Bảng so sánh tài chính Scaify vs đối thủ
 
-### Gợi ý giá
+> Giá đối thủ là **tham chiếu thị trường** — cần verify trước pitch chính thức. Chi tiết đầy đủ: [`../go-to-market/04-financial-analysis.md`](../go-to-market/04-financial-analysis.md).
 
-| Giai đoạn | Gợi ý |
-|---|---|
-| Freemium | 10-20 lượt upload/tháng, giới hạn shop |
-| Subscription | 199.000 - 499.000 VND/tháng |
-| B2B / Add-on | Workspace agency, export, OCR nâng cao, API sau PMF |
+### Khung giá Scaify (đồng bộ landing)
 
-### Logic doanh thu
+| Gói | Giá tham chiếu | Đối tượng |
+|---|---|---|
+| Starter (Free) | 0đ | 1 shop, 10–20 upload/tháng |
+| Professional | **299.000đ/tháng** | Seller vận hành thường xuyên |
+| Business | Liên hệ | Kế toán dịch vụ — Workspace + API *(Phase 3)* |
 
-- Người bán nhỏ: dùng theo kỳ, giá thấp, dễ thử
-- Agency / kế toán: dùng lặp lại, giá cao hơn, giữ lâu hơn
+### Bảng so sánh chi phí *(giá tham khảo)*
+
+| Tiêu chí | Scaify | MISA AMIS | KiotViet | Sapo | Nhanh.vn |
+|---|---|---|---|---|---|
+| Giá khởi điểm/tháng | 0đ (Starter) | 350K – 500K | 200K – 800K | 199K – 599K | 150K – 500K |
+| Giá gói trả phí chính/tháng | **299K** (Professional) | 1,5tr – 3tr | 800K – 1,5tr | 599K – 1,2tr | 500K – 1tr |
+| Phí setup ban đầu | 0đ | 2–5tr | 1–3tr | 1–2tr | 500K–1tr |
+| Phí transaction | Không | Không | Không | Không | Có (theo đơn) |
+
+### Bảng so sánh giá trị
+
+| Tính năng cốt lõi | Scaify | MISA AMIS | KiotViet | Sapo | Nhanh.vn |
+|---|---|---|---|---|---|
+| Đối soát CSV vs ảnh OCR | Chuyên sâu | Không | Không | Không | Không |
+| Cảnh báo ngưỡng 1 tỷ/năm *(68/2026, 141/2026)* | Tự động | Thủ công | Không | Không | Không |
+| Explain Tax | AI minh bạch | Khô khan | Không | Không | Không |
+| Kaify Bot (RAG) | Có | Không | Không | Không | Không |
+| Hạch toán kế toán chính thức | Không | Đầy đủ | Không | Không | Không |
+| Onboarding | < 10 phút | 1–2 tuần | 3–5 ngày | 2–3 ngày | 1–2 ngày |
+
+### Tỷ lệ giá / giá trị *(định tính nội bộ)*
+
+| Sản phẩm | Giá gói chính/tháng | Điểm giá trị (1–10) * | Chi phí / điểm (VND) |
+|---|---:|---:|---:|
+| Scaify | 299K | 9 | ~33.200 |
+| MISA AMIS | 2tr | 7 | ~285.700 |
+| KiotViet | 1,2tr | 6 | ~200.000 |
+
+\* Thang định tính để so sánh tương đối, không phải khảo sát khách hàng.
+
+### Ma trận định vị tài chính
+
+```text
+     ↑ Giá trị
+CAO  | [MISA AMIS]     [SCAIFY]
+     |  (đắt, đa năng)  (rẻ hơn, chuyên đối soát + thuế)
+THẤP | [Kiot/Sapo/Nhanh — POS, không thay lớp pre-accounting]
+     +------------------------→ Chi phí
+```
+
+Scaify nhắm **ngách pre-accounting**, không cạnh tranh full-stack với POS hay kế toán nếu giữ đúng thông điệp.
 
 ---
 
@@ -105,7 +146,9 @@ Phần này chỉ là minh họa để team thảo luận nội bộ, không ph�
 
 | Khía cạnh | Gợi ý |
 |---|---|
-| Pre-money | Neo theo milestone pilot; có thể thảo luận theo dải sau traction |
+| Mức gọi | 500.000.000 VND cho pilot 50 khách hàng thật |
+| Thời gian | 6 tháng |
+| Pre-money | Neo theo milestone pilot; có thể thảo luận sau traction |
 | Dilution | Minh họa theo tỷ lệ 500M / pre-money |
 | Công cụ | SAFE / convertible, cap / discount |
 
@@ -115,7 +158,7 @@ Phần này chỉ là minh họa để team thảo luận nội bộ, không ph�
 
 1. Thảo luận 30 phút về thesis non-payment + compliance + AI tiền kế toán.
 2. Giới thiệu 3-5 seller hoặc 1 agency để pilot có kiểm soát.
-3. Thống nhất milestone, governance và cách đo traction trước khi chốt seed.
+3. Thống nhất milestone, governance và cách đo traction trước khi chốt vòng tiếp theo.
 
 ---
 

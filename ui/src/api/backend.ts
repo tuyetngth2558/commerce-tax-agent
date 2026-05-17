@@ -72,7 +72,20 @@ export interface CorrectionResponse {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, init);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const hint = API_BASE
+      ? `Kiểm tra backend tại ${API_BASE}.`
+      : 'Chạy backend port 8000 rồi tải lại trang.';
+    throw new Error(
+      /failed to fetch|networkerror|load failed/i.test(msg)
+        ? `Không kết nối được API (${path}). ${hint}`
+        : msg,
+    );
+  }
   if (!response.ok) {
     const text = await response.text();
     throw new Error(text || `Request failed: ${response.status}`);
