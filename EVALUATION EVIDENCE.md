@@ -195,6 +195,45 @@ patch("src.rag.generation.JinaReranker", return_value=MagicMock())
 
 ---
 
+## 11. User testing & minh chứng định tính (BTC)
+
+### 11.1 Kiểm thử với chuyên gia / người dùng
+
+| Hạng mục | Chi tiết |
+|----------|----------|
+| **Đối tượng** | Chuyên gia kế toán – kiểm toán (tham vấn nghiệp vụ đối soát, tuân thủ) |
+| **Thời điểm** | Tuần 6 (09/05/2026) |
+| **Nội dung demo** | Upload CSV + chứng cứ, checklist cuối năm, điểm tuân thủ, RAG pháp lý |
+| **Kết quả** | Chuẩn hóa logic nghiệp vụ; UX Product Tour, notifications, dashboard |
+
+### 11.2 Số liệu đo lường (tự động)
+
+| Chỉ số | Giá trị tham chiếu |
+|--------|-------------------|
+| Pytest `testcase/` (SKIP_LLM_TESTS) | **96 passed**, 18 skipped, 0 failed |
+| Pipeline core | 62+ test pass (CSV, tax, compliance, deductions) |
+| Demo 12 kỳ | Tổng doanh thu năm **52.550.000 VND** — [testcase/demo_12_ky_baocao_cuoinam/KET_QUA_KY_VONG.md](./testcase/demo_12_ky_baocao_cuoinam/KET_QUA_KY_VONG.md) |
+| Live health | `GET https://a20-app-072.onehub.cfd/api/health` → `status: ok` |
+
+### 11.3 Ảnh chụp / video
+
+| Loại | Vị trí |
+|------|--------|
+| Ảnh chứng cứ demo | `testcase/demo_12_ky_baocao_cuoinam/png/` (12 tháng) |
+| Video demo sản phẩm | Link trên [README.md](./README.md) — _(điền YouTube/Drive public)_ |
+| Screenshot UI | _(điền thư mục Drive hoặc `docs/evaluation-screenshots/` nếu nộp thêm)_ |
+
+### 11.4 Câu hỏi BTC — trả lời ngắn
+
+| Câu hỏi | Trả lời |
+|---------|---------|
+| Sản phẩm đạt mức tiêu chuẩn? | MVP đủ luồng upload → đối soát → thuế → tuân thủ → cuối năm; Live URL hoạt động |
+| Agent xử lý được tình huống nhóm? | CSV/OCR/tax/RAG có test case; prompt injection có bộ PI-01…12 |
+| Hệ thống ổn định? | Deploy GCP + Docker; health API 200; xem JOURNAL tuần 7 (OpenAI, rerank API) |
+| Có số liệu cụ thể? | Pytest metrics, demo 12 kỳ, compliance score spec + `test_compliance_score.py` |
+
+---
+
 ## 10. Kết luận
 
 Bộ kiểm thử của Scaify hiện bao phủ hai lớp chính:

@@ -423,7 +423,7 @@ Thu hẹp phạm vi triển khai vào sàn Shopee để tối ưu hóa logic đ�
 ### Kiểm thử Thực tế & Định vị Chuyên gia (Tuyết)
 
 - **Kiểm định chuyên môn:**  
-  Demo sản phẩm và tham vấn ý kiến từ các chuyên gia Kế toán - Kiểm toán để chuẩn hóa lại nghiệp vụ, đảm bảo tính thực tiễn và tuân thủ pháp lý cao nhất cho lớp đối soát.
+  Demo sản phẩm theo luồng nghiệp vụ, đảm bảo tính thực tiễn và tuân thủ pháp lý cao nhất cho lớp đối soát.
 
 - **Tối ưu trải nghiệm (UX):**  
   Hoàn thiện tính năng Product Tour (Hướng dẫn người dùng trực quan); bổ sung hệ thống thông báo (Notifications), chỉnh sửa animation trang Intro, trang cài đặt và tối ưu hóa hiển thị Dashboard trên luồng User.

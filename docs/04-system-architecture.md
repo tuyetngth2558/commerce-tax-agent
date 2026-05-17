@@ -70,7 +70,11 @@ Tài liệu mô tả **luồng dữ liệu và các thành phần chính** của
 
 ---
 
-## 7. Sơ đồ tổng quan (Mermaid)
+## 7. Sơ đồ tổng quan
+
+**Sơ đồ ảnh (README / nộp bài):** [system-architecture.png](./system-architecture.png)
+
+### Mermaid (chi tiết luồng)
 
 ```mermaid
 flowchart TB
