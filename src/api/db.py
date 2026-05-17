@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from bson import ObjectId
+from bson.binary import Binary
 from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
@@ -86,6 +87,9 @@ def close_mongo_client() -> None:
 def serialize_mongo(value: Any) -> Any:
     if isinstance(value, ObjectId):
         return str(value)
+    if isinstance(value, (bytes, Binary)):
+        # BSON Binary (vd. avatar_data) không thể dump JSON — bỏ qua
+        return None
     if isinstance(value, datetime):
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)

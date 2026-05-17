@@ -46,6 +46,8 @@ from .schemas import (  # noqa: E402
     HealthResponse,
     IngestRequest,
     IngestResponse,
+    PrivateIngestRequest,
+    PrivateIngestResponse,
 )
 
 router = APIRouter(prefix="/rag", tags=["RAG Pipeline"])
@@ -299,6 +301,53 @@ def stream_rich(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post(
+    "/private-ingest",
+    response_model=PrivateIngestResponse,
+    summary="Index RAG private store — được gọi từ backend (8000) sau khi upload",
+    description=(
+        "Backend (port 8000) gọi endpoint này thay vì load model BGE trực tiếp.\n\n"
+        "RAG service (port 8001) xử lý toàn bộ embedding + Pinecone upsert.\n\n"
+        "Chạy không đồng bộ bằng cách gọi từ background thread — không block phản hồi FE."
+    ),
+)
+def private_ingest(req: PrivateIngestRequest) -> PrivateIngestResponse:
+    from api.services.mongo_rag_ingest import MongoRagIngestor, PRIVATE_NAMESPACE  # noqa: E402
+
+    ns = (req.namespace or PRIVATE_NAMESPACE).strip() or PRIVATE_NAMESPACE
+    ingestor = MongoRagIngestor()
+    try:
+        result = ingestor.ingest_private(
+            user_id=req.user_id,
+            store_id=req.store_id,
+            limit=req.limit,
+            namespace=ns,
+            dry_run=False,
+            clear=False,
+        )
+        return PrivateIngestResponse(
+            status="indexed",
+            user_id=req.user_id,
+            store_id=req.store_id,
+            reason=req.reason,
+            namespace=ns,
+            documents=int(result.get("documents", 0)),
+            chunks_upserted=int(result.get("upserted", 0)),
+        )
+    except Exception as exc:
+        logger.error("[RAG] private-ingest loi user=%s store=%s: %s", req.user_id, req.store_id, exc)
+        return PrivateIngestResponse(
+            status="failed",
+            user_id=req.user_id,
+            store_id=req.store_id,
+            reason=req.reason,
+            namespace=ns,
+            error=str(exc)[:1000],
+        )
+    finally:
+        ingestor.close()
 
 
 @router.post(
