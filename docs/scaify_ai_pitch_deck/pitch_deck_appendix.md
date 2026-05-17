@@ -6,8 +6,6 @@ Tài liệu này chứa phần bổ sung cho deck chính:
 - khung business / valuation minh họa
 - CTA hậu trường
 
-Nó **không phải slide trình chiếu chính**, mà là phần hỗ trợ khi mentor hoặc nhà đầu tư hỏi sâu.
-
 ---
 
 ## 1. Why Now - dữ liệu bổ sung
@@ -121,12 +119,4 @@ Phần này chỉ là minh họa để team thảo luận nội bộ, không ph�
 
 ---
 
-## 9. Ghi chú sử dụng
 
-- Đừng đưa toàn bộ appendix vào deck chính.
-- Chỉ lấy những phần cần để trả lời câu hỏi khó.
-- Nếu mentor hỏi sâu, ưu tiên:
-  - market size
-  - competitor
-  - business model
-  - giải pháp MVP
