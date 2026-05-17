@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..db import get_database, serialize_mongo
-from ..services.rag_auto_ingest import auto_ingest_private_store
+from ..services.rag_client import schedule_private_ingest
 
 router = APIRouter()
 
@@ -237,6 +237,34 @@ async def list_platforms():
     return {"platforms": [_platform_response(platform) for platform in docs]}
 
 
+@router.post("/stores/{store_id}/rag-index", status_code=202)
+async def trigger_store_rag_index(
+    store_id: str,
+    background_tasks: BackgroundTasks,
+    user_id: str = Query(..., description="Chu cua hang — xac thuc quyen"),
+):
+    """
+  Luồng RAG độc lập — index Pinecone cho cửa hàng, không cần upload file.
+  Có thể chạy song song với phiên upload/extract khác.
+    """
+    if not ObjectId.is_valid(store_id) or not ObjectId.is_valid(user_id):
+        raise HTTPException(status_code=400, detail="user_id hoac store_id khong hop le.")
+    db = get_database()
+    store = await db.stores.find_one({
+        "_id": ObjectId(store_id),
+        "user_id": ObjectId(user_id),
+    })
+    if not store:
+        raise HTTPException(status_code=404, detail="Khong tim thay cua hang.")
+
+    background_tasks.add_task(schedule_private_ingest, user_id=user_id, store_id=store_id, reason="manual")
+    return {
+        "status": "queued",
+        "store_id": store_id,
+        "message": "Dang index RAG cho cua hang (luong rieng, khong chan extract/thue).",
+    }
+
+
 @router.post("/stores", response_model=StoreResponse, status_code=201)
 async def create_store(payload: CreateStoreRequest, background_tasks: BackgroundTasks):
     db = get_database()
@@ -275,11 +303,10 @@ async def create_store(payload: CreateStoreRequest, background_tasks: Background
         result = await db.stores.insert_one(doc)
         doc["_id"] = result.inserted_id
         background_tasks.add_task(
-            auto_ingest_private_store,
+            schedule_private_ingest,
             user_id=str(owner_id),
             store_id=str(result.inserted_id),
             reason="store_created",
-            inserted=None,
         )
         return {"store": await _store_response(doc)}
     except HTTPException:

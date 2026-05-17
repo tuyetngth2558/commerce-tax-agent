@@ -21,6 +21,8 @@ class ExtractionResponse(BaseModel):
     ocr_result: Optional[dict[str, Any]] = None
     # Lỗi tổng pipeline (OCR/CSV) — hiển thị khi OCR không trích xuất được
     errors:     list[str] = []
+    # Luồng RAG tách riêng — không ảnh hưởng status extraction
+    rag_index:  Optional[dict[str, Any]] = None
 
 
 @router.get("/{job_id}/extraction", response_model=ExtractionResponse)
@@ -38,7 +40,11 @@ def get_extraction(job_id: str):
         raise HTTPException(404, f"Không tìm thấy job_id: '{job_id}'")
 
     if session.status == "processing":
-        return ExtractionResponse(job_id=job_id, status="processing")
+        return ExtractionResponse(
+            job_id=job_id,
+            status="processing",
+            rag_index=session.rag_index,
+        )
 
     if session.status == "error":
         raise HTTPException(500, f"Pipeline lỗi: {session.error}")
@@ -173,4 +179,5 @@ def get_extraction(job_id: str):
         csv_result = csv_for_response,
         ocr_result = ocr_clean,
         errors     = pipe_errors,
+        rag_index  = session.rag_index,
     )

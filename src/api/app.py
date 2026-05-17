@@ -63,9 +63,10 @@ app = FastAPI(
     description=(
         "Backend tính thuế GTGT + TNCN cho hộ kinh doanh TMĐT Việt Nam.\n\n"
         "**Luồng sử dụng:**\n"
-        "1. `POST /api/upload` — tải file CSV + hóa đơn, nhận `job_id`\n"
-        "2. `GET  /api/{job_id}/extraction` — kết quả CSV + OCR\n"
+        "1. `POST /api/upload` — tải file; chạy **song song** luồng extract (OCR/CSV/thuế) và RAG index\n"
+        "2. `GET  /api/{job_id}/extraction` — kết quả CSV + OCR (`status=done` không chờ RAG; xem `rag_index`)\n"
         "3. `GET  /api/{job_id}/tax` — kết quả tính thuế + cảnh báo\n"
+        "   `POST /api/stores/{store_id}/rag-index` — chỉ index RAG (luồng riêng)\n"
         "4. `GET  /api/{job_id}/explain` — giải thích từng cảnh báo\n"
         "5. `POST /api/{job_id}/correction` — sửa dữ liệu, tính lại thuế"
     ),

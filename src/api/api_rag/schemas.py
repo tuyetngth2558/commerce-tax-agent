@@ -43,6 +43,41 @@ class AskRequest(BaseModel):
     model_config = {"json_schema_extra": {"example": {"query": "Thuế giá trị gia tăng là gì?"}}}
 
 
+class PrivateIngestRequest(BaseModel):
+    """Trigger index RAG private store — gọi từ backend (8000) sau khi upload xong."""
+
+    user_id: str = Field(..., description="ID người dùng sở hữu cửa hàng")
+    store_id: str = Field(..., description="ID cửa hàng cần index")
+    reason: str = Field("upload_processed", description="Lý do index: upload_processed | store_created | manual")
+    inserted: dict[str, Any] | None = Field(
+        None,
+        description="Dict ID đã insert (revenue_reports, tax_estimations, audit_logs…)",
+    )
+    limit: int = Field(500, ge=1, le=2000, description="Số bản ghi tối đa cần index")
+    namespace: str = Field("user-data", description="Pinecone private namespace")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "user_id": "64a1b2c3d4e5f6a7b8c9d0e1",
+                "store_id": "64a1b2c3d4e5f6a7b8c9d0e2",
+                "reason": "upload_processed",
+            }
+        }
+    }
+
+
+class PrivateIngestResponse(BaseModel):
+    status: str
+    user_id: str
+    store_id: str
+    reason: str
+    namespace: str
+    documents: int = 0
+    chunks_upserted: int = 0
+    error: str | None = None
+
+
 class IngestRequest(BaseModel):
     """Re-index toàn bộ tài liệu active từ MongoDB rag_documents (nguồn admin upload)."""
 

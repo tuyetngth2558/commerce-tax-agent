@@ -1,7 +1,9 @@
 """
-Endpoint 1 - POST /api/upload
-Nhan mot file CSV/PDF/anh, luu vao tmp/, tao session va chay pipeline ngam.
-Frontend co the goi endpoint nay nhieu lan dong thoi de xu ly nhieu file.
+POST /api/upload — nhận file CSV/PDF/ảnh, chạy pipeline OCR + CSV + Thuế.
+
+Luồng này CHỈ xử lý thuế. Không kết nối Pinecone, không load model BGE.
+RAG index được trigger riêng qua POST /api/stores/{store_id}/rag-index
+hoặc client gọi trực tiếp RAG service tại :8001/rag/private-ingest.
 """
 
 from __future__ import annotations
@@ -20,7 +22,6 @@ from pydantic import BaseModel
 from ..db import get_database
 from ..session_store import SessionData, delete_session, set_session, update_session
 from ..services.pipeline_persistence import persist_pipeline_result
-from ..services.rag_auto_ingest import auto_ingest_private_store
 from ..services.storage_service import upload_file_to_storage
 
 logger = logging.getLogger(__name__)
@@ -61,16 +62,6 @@ def _save_upload(file: UploadFile, dest_dir: Path, prefix: str) -> Path:
     return dest
 
 
-def _kind_for_upload(upload: UploadFile) -> str:
-    ext = Path(upload.filename or "").suffix.lower()
-    if ext in _CSV_EXTS:
-        return "csv"
-    if ext in _DOCUMENT_EXTS:
-        return "document"
-    allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
-    raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
-
-
 async def _resolve_store(user_id: Optional[str], store_id: Optional[str]) -> dict:
     if not user_id:
         raise HTTPException(400, "Can co user_id de upload du lieu.")
@@ -80,7 +71,6 @@ async def _resolve_store(user_id: Optional[str], store_id: Optional[str]) -> dic
         raise HTTPException(400, "Can chon cua hang truoc khi upload.")
     if not ObjectId.is_valid(store_id):
         raise HTTPException(400, "store_id khong hop le.")
-
     db = get_database()
     store = await db.stores.find_one({
         "_id": ObjectId(store_id),
@@ -125,7 +115,9 @@ def _storage_object_name(job_id: str, local_path: Optional[str]) -> str:
     return f"{folder}/{job_id}{suffix}"
 
 
-def _run_pipeline(
+# ─── Luồng duy nhất: OCR + CSV + Thuế ───────────────────────────────────────
+
+def _run_extraction_pipeline(
     job_id: str,
     csv_path: Optional[str],
     invoice_path: Optional[str],
@@ -137,22 +129,15 @@ def _run_pipeline(
     upload_kind: Optional[str] = None,
     evidence_category: Optional[str] = None,
 ) -> None:
-    """Chay trong background thread sau khi upload."""
+    """OCR + CSV + Thuế (LangGraph). Không đụng đến RAG/Pinecone/BGE."""
     from ...io_encoding import ensure_stdio_utf8
-
     ensure_stdio_utf8()
-    from ...main import main  # lazy import tranh circular
+    from ...main import main  # lazy import tránh circular
 
     try:
-        logger.info("[Upload] Bat dau pipeline - job_id=%s", job_id)
-        csv_url = upload_file_to_storage(
-            csv_path,
-            _storage_object_name(job_id, csv_path),
-        )
-        invoice_url = upload_file_to_storage(
-            invoice_path,
-            _storage_object_name(job_id, invoice_path),
-        )
+        logger.info("[Extract] Bat dau - job_id=%s", job_id)
+        csv_url = upload_file_to_storage(csv_path, _storage_object_name(job_id, csv_path))
+        invoice_url = upload_file_to_storage(invoice_path, _storage_object_name(job_id, invoice_path))
         update_session(job_id, csv_url=csv_url, invoice_url=invoice_url)
 
         result = main(image_path=invoice_path, csv_path=csv_path)
@@ -170,18 +155,14 @@ def _run_pipeline(
             upload_kind=upload_kind,
             evidence_category=evidence_category,
         )
-        rag_index = auto_ingest_private_store(
-            user_id=user_id,
-            store_id=store_id,
-            reason="upload_processed",
-            inserted=inserted,
-        )
-        update_session(job_id, status="done", result=result, db_inserted=inserted, rag_index=rag_index)
-        logger.info("[Upload] Pipeline hoan tat - job_id=%s", job_id)
+        update_session(job_id, status="done", result=result, db_inserted=inserted)
+        logger.info("[Extract] Hoan tat - job_id=%s", job_id)
     except Exception as exc:
-        logger.error("[Upload] Pipeline loi - job_id=%s | %s", job_id, exc)
+        logger.error("[Extract] Loi - job_id=%s | %s", job_id, exc)
         update_session(job_id, status="error", error=str(exc))
 
+
+# ─── Endpoints ───────────────────────────────────────────────────────────────
 
 @router.post("/upload", response_model=UploadResponse, status_code=202)
 async def upload_files(
@@ -203,9 +184,10 @@ async def upload_files(
     ),
 ):
     """
-    Upload mot file dau vao va khoi dong pipeline.
+    Upload file CSV + hóa đơn → chạy pipeline OCR/CSV/Thuế.
 
-    Ho tro field moi `file`; van giu `csv_file` va `invoice_file` de tuong thich cu.
+    **Chỉ liên quan đến thuế.** RAG index KHÔNG chạy ở đây.
+    Để index RAG sau khi upload: gọi POST /api/stores/{store_id}/rag-index.
     """
     job_id = str(uuid.uuid4())
     dest_dir = _UPLOAD_DIR / job_id
@@ -216,10 +198,10 @@ async def upload_files(
     filename: Optional[str] = None
     csv_filename: Optional[str] = None
     invoice_filename: Optional[str] = None
+
     store = await _resolve_store(user_id, store_id)
     store_name = str(store.get("store_name") or store.get("store_code") or store_id)
 
-    # Legacy single-field mode: FE gui qua `file`.
     if file is not None:
         ext = Path(file.filename or "").suffix.lower()
         if ext in _CSV_EXTS:
@@ -236,17 +218,14 @@ async def upload_files(
             allowed = sorted(_CSV_EXTS | _DOCUMENT_EXTS)
             raise HTTPException(400, f"Dinh dang '{ext}' khong ho tro. Ho tro: {', '.join(allowed)}")
     else:
-        # Preferred mode: gui dang `csv_file` + `invoice_file` cung 1 request.
         if csv_file is None and invoice_file is None:
             raise HTTPException(400, "Can chon it nhat mot file CSV, PDF hoac anh.")
-
         if csv_file is not None:
             csv_ext = Path(csv_file.filename or "").suffix.lower()
             if csv_ext not in _CSV_EXTS:
                 raise HTTPException(400, f"csv_file phai la .csv (nhan: '{csv_ext}')")
             csv_filename = csv_file.filename
             csv_path = str(_save_upload(csv_file, dest_dir, "csv"))
-
         if invoice_file is not None:
             doc_ext = Path(invoice_file.filename or "").suffix.lower()
             if doc_ext not in _DOCUMENT_EXTS:
@@ -254,7 +233,6 @@ async def upload_files(
                 raise HTTPException(400, f"invoice_file phai la mot trong: {allowed_docs} (nhan: '{doc_ext}')")
             invoice_filename = invoice_file.filename
             invoice_path = str(_save_upload(invoice_file, dest_dir, "document"))
-
         if csv_path and invoice_path:
             file_kind = "bundle"
             filename = f"{csv_file.filename} + {invoice_file.filename}"
@@ -277,28 +255,16 @@ async def upload_files(
         status="processing",
     ))
     await _record_usage_event(
-        "data_upload",
-        user_id,
-        store_id,
-        {
-            "job_id": job_id,
-            "file_kind": file_kind,
-            "has_csv": bool(csv_path),
-            "has_invoice": bool(invoice_path),
-        },
+        "data_upload", user_id, store_id,
+        {"job_id": job_id, "file_kind": file_kind, "has_csv": bool(csv_path), "has_invoice": bool(invoice_path)},
     )
+
+    # Chỉ 1 background task: thuế/OCR/CSV — không có RAG
     background_tasks.add_task(
-        _run_pipeline,
-        job_id,
-        csv_path,
-        invoice_path,
-        user_id,
-        store_id,
-        store,
-        period_month,
-        period_year,
-        upload_kind,
-        evidence_category,
+        _run_extraction_pipeline,
+        job_id, csv_path, invoice_path,
+        user_id, store_id, store,
+        period_month, period_year, upload_kind, evidence_category,
     )
 
     return UploadResponse(
@@ -311,7 +277,7 @@ async def upload_files(
         user_id=user_id,
         store_id=store_id,
         store_name=store_name,
-        message="Pipeline dang chay. Dung job_id de lay ket qua tai cac endpoint 2-4.",
+        message="Dang xu ly OCR/CSV/thue. Poll /extraction va /tax theo job_id.",
     )
 
 
@@ -319,13 +285,10 @@ async def upload_files(
 def delete_upload(job_id: str):
     session = delete_session(job_id)
     upload_dir = _UPLOAD_DIR / job_id
-
     if session is None and not upload_dir.exists():
         raise HTTPException(404, f"Khong tim thay job_id: '{job_id}'")
-
     if upload_dir.exists():
         shutil.rmtree(upload_dir)
-
     logger.info("[Upload] Da xoa upload/session - job_id=%s", job_id)
     return DeleteUploadResponse(
         job_id=job_id,
