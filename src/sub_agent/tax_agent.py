@@ -381,6 +381,13 @@ def _count_missing_required_fields(csv_inputs: dict[str, Any], ocr_inputs: dict[
     return n
 
 
+def _missing_supporting_evidence(csv_inputs: dict[str, Any], ocr_inputs: dict[str, Any]) -> bool:
+    """Có doanh thu CSV nhưng chưa có chứng từ ảnh/PDF để đối soát."""
+    if ocr_inputs.get("found"):
+        return False
+    return _safe_float(csv_inputs.get("revenue_raw"), 0.0) > 0
+
+
 def _reconciliation_discrepancy_ratio(csv_inputs: dict[str, Any], ocr_inputs: dict[str, Any], net_revenue: float) -> float:
     csv_amt = _safe_float(csv_inputs.get("revenue_raw"), 0.0)
     vlm_amt = _safe_float(ocr_inputs.get("revenue_extracted"), 0.0)
@@ -747,6 +754,7 @@ class TaxAgent:
 
         missing_req = _count_missing_required_fields(csv_inputs, ocr_inputs)
         vlm_confirm = _vlm_needs_confirmation(ocr_inputs)
+        missing_evidence = _missing_supporting_evidence(csv_inputs, ocr_inputs)
         disc_ratio = _reconciliation_discrepancy_ratio(csv_inputs, ocr_inputs, float(core.get("net_revenue") or 0))
         compliance = compute_compliance_score(
             missing_required_fields=missing_req,
@@ -755,6 +763,7 @@ class TaxAgent:
             annualized_revenue=float(core.get("annualized_revenue") or 0),
             correction_count_last_30d=0,
             days_since_last_upload=0,
+            missing_supporting_evidence=missing_evidence,
         )
 
         result: dict[str, Any] = {

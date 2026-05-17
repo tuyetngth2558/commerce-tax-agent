@@ -1,7 +1,7 @@
 """
 Tests for RAG Legal Chatbot — Hỏi đáp pháp luật thuế TMĐT Việt Nam
 =====================================================================
-Scope: RAG pipeline (src/rag/) dùng HybridSearch + CrossEncoder rerank + LLM.
+Scope: RAG pipeline (src/rag/) dùng HybridSearch + Jina rerank + LLM.
 
 Test groups:
     A. Legal Knowledge Tests   — bot trả lời đúng luật, có citation
@@ -114,8 +114,8 @@ def _mock_generation_result(
 
 class _PatchAnswerGenInit:
     """
-    AnswerGenerator.__init__ luôn gọi _build_llm + CrossEncoderReranker.
-    Các test chỉ patch .answer() vẫn cần mock phần init để không bắt buộc API key / tải model.
+    AnswerGenerator.__init__ gọi _build_llm + JinaReranker (cần JINA_API_KEY).
+    Các test chỉ patch .answer() vẫn cần mock init để không bắt buộc API key thật.
     """
 
     def setup_method(self):
@@ -123,15 +123,21 @@ class _PatchAnswerGenInit:
             "src.rag.generation._build_llm",
             return_value=MagicMock(),
         )
+        self._patch_jina_key = patch(
+            "src.rag.generation.JINA_API_KEY",
+            "test-jina-key",
+        )
         self._patch_rerank = patch(
-            "src.rag.generation.CrossEncoderReranker",
+            "src.rag.generation.JinaReranker",
             return_value=MagicMock(),
         )
         self._patch_llm.start()
+        self._patch_jina_key.start()
         self._patch_rerank.start()
 
     def teardown_method(self):
         self._patch_rerank.stop()
+        self._patch_jina_key.stop()
         self._patch_llm.stop()
 
 
@@ -1100,7 +1106,7 @@ class TestSystemPrompt:
 
         prompt = _load_system_prompt()
         assert len(prompt) > 100
-        assert "trợ lý pháp lý" in prompt.lower()
+        assert "trợ lý giải thích căn cứ pháp lý" in prompt.lower()
 
     def test_system_prompt_has_key_sections(self):
         from src.rag.generation import _load_system_prompt

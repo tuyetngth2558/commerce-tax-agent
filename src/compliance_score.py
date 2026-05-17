@@ -33,9 +33,12 @@ def compute_compliance_score(
     annualized_revenue: float,
     correction_count_last_30d: int,
     days_since_last_upload: int,
+    missing_supporting_evidence: bool = False,
 ) -> dict[str, Any]:
     """
     Trả về score, band UI, và chi tiết penalty (spec §2–§4, pseudocode §7).
+
+    missing_supporting_evidence: có CSV/doanh thu nhưng chưa có ảnh/PDF chứng từ đối soát.
     """
     data_penalty = 0
     if missing_required_fields >= 2:
@@ -44,6 +47,8 @@ def compute_compliance_score(
         data_penalty += 10
     if vlm_needs_confirmation:
         data_penalty += 15
+
+    evidence_penalty = 20 if missing_supporting_evidence else 0
 
     dr = float(discrepancy_ratio)
     if dr <= 0.01:
@@ -77,6 +82,7 @@ def compute_compliance_score(
 
     total_penalty = (
         data_penalty
+        + evidence_penalty
         + recon_penalty
         + threshold_penalty
         + correction_penalty
@@ -91,6 +97,7 @@ def compute_compliance_score(
         "label_vi": compliance_score_label_vi(band),
         "penalties": {
             "data": data_penalty,
+            "evidence": evidence_penalty,
             "reconciliation": recon_penalty,
             "threshold": threshold_penalty,
             "correction": correction_penalty,
@@ -100,6 +107,7 @@ def compute_compliance_score(
         "inputs": {
             "missing_required_fields": int(missing_required_fields),
             "vlm_needs_confirmation": bool(vlm_needs_confirmation),
+            "missing_supporting_evidence": bool(missing_supporting_evidence),
             "discrepancy_ratio": round(dr, 6),
             "annualized_revenue": ar,
             "correction_count_last_30d": int(correction_count_last_30d),

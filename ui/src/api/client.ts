@@ -71,15 +71,32 @@ export function resolvePublicFileUrl(pathOrUrl: string | null | undefined): stri
   return s.startsWith('/') ? `${b}${s}` : `${b}/${s}`;
 }
 
+function networkErrorMessage(path: string, cause: unknown): string {
+  const direct = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  const hint = direct
+    ? `Kiểm tra backend đang chạy tại ${direct} (uvicorn port 8000).`
+    : 'Chạy backend: python -m uvicorn src.api.app:app --host 127.0.0.1 --port 8000 (thư mục gốc repo), rồi tải lại trang.';
+  const msg = cause instanceof Error ? cause.message : String(cause);
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return `Không kết nối được API (${path}). ${hint}`;
+  }
+  return msg || `Không kết nối được API (${path}). ${hint}`;
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const p = path.startsWith('/') ? path : `/${path}`;
   const url = `${baseUrl()}${p}`;
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      ...(init?.headers as Record<string, string>),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers: {
+        ...(init?.headers as Record<string, string>),
+      },
+    });
+  } catch (err) {
+    throw new Error(networkErrorMessage(p, err));
+  }
   const raw = await res.text();
 
   if (!res.ok) {
@@ -173,11 +190,14 @@ export function auditLogFileUrl(
 
 export async function getComplianceSummary(
   userId?: string | null,
-  storeId?: string | null
+  storeId?: string | null,
+  period?: { year: number; month: number },
 ): Promise<ComplianceSummaryResponse> {
   const params = new URLSearchParams();
   if (userId) params.set('user_id', userId);
   if (storeId) params.set('store_id', storeId);
+  if (period?.year) params.set('year', String(period.year));
+  if (period?.month) params.set('month', String(period.month));
   const query = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/api/compliance/summary${query}`);
 }
@@ -548,7 +568,18 @@ export function ragStreamRich(
     }
 
     if (!res.ok) {
-      onError(`RAG backend lỗi: HTTP ${res.status}`);
+      let detail = '';
+      try {
+        const body = (await res.json()) as { detail?: string };
+        if (typeof body.detail === 'string') detail = body.detail;
+      } catch {
+        /* body không phải JSON */
+      }
+      if (res.status === 503 && !detail) {
+        detail =
+          'Không kết nối được RAG API (cổng 8001). Chạy: python -m uvicorn src.api.api_rag.app:app --host 127.0.0.1 --port 8001';
+      }
+      onError(detail ? detail : `RAG backend lỗi: HTTP ${res.status}`);
       return;
     }
 

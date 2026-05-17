@@ -1,21 +1,21 @@
 # Scaify (A20-App-072)
 
-Scaify là lớp tiền kế toán dùng AI để đối soát doanh thu, trích xuất chứng cứ giao dịch và chuẩn bị dữ liệu đáng tin trước khi đi vào kế toán hoặc kê khai thuế.
+Scaify là lớp pre-accounting AI giúp người bán online và đơn vị kế toán dịch vụ đối soát doanh thu, trích xuất chứng cứ giao dịch và chuẩn bị dữ liệu đáng tin trước khi vào kế toán hoặc kê khai thuế.
 
 ## Định vị
 
 - Không phải phần mềm kế toán đầy đủ
-- Không phải POS hay nền tảng bán hàng đa kênh
+- Không phải POS hay nền tảng thanh toán tích hợp
 - Tập trung vào dữ liệu rời rạc ngoài hệ thống: CSV, Excel, ảnh chụp, PDF, screenshot, sao kê, chứng cứ trong chat
 - Mục tiêu là làm sạch, đối soát và giải thích dữ liệu trước khi chuyển sang kế toán hoặc tư vấn thuế
 
 ## Giá trị cốt lõi
 
-- Người bán không cần thay đổi toàn bộ quy trình bán hàng hiện tại
-- Hệ thống phát hiện chênh lệch sớm giữa file doanh thu và chứng cứ
+- Phát hiện chênh lệch sớm giữa file doanh thu và chứng cứ
 - OCR/VLM giúp trích xuất dữ liệu từ chứng từ phi cấu trúc
 - Cảnh báo và ước tính thuế được giải thích bằng ngôn ngữ dễ hiểu
 - Luồng chỉnh sửa có log để giữ truy vết
+- Có thể mở rộng từ người bán lẻ sang workspace cho kế toán dịch vụ
 
 ## Khách hàng mục tiêu
 
@@ -38,6 +38,8 @@ Mục lục và bảng thứ tự đầy đủ nằm trong **[`docs/README.md`](
 **Nếu chỉ có ~15 phút:** `docs/01-...` → `docs/02-...` → `docs/03-...` → `docs/04-...`.
 
 **Văn bản luật (phụ lục):** [`docs/data_phapluat_thue/`](./docs/data_phapluat_thue/) (`01-` … `07-`).
+
+**Go-to-market:** [`docs/go-to-market/README.md`](./docs/go-to-market/README.md)
 
 ---
 

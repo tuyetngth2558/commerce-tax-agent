@@ -28,6 +28,7 @@ import {
 } from '../../components/ui/Table';
 import { createStore, getPlatforms, getStores } from '../../api/client';
 import type { AuthUser, CreateStorePayload, PlatformSummary, StoreSummary } from '../../api/types';
+import { getStoreDossierBadge } from '../../lib/storeDossier';
 
 function platformMeta(code?: string | null) {
   const c = String(code ?? '').toLowerCase();
@@ -206,27 +207,6 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
     return Array.isArray(alerts) ? alerts.length : 0;
   }
 
-  function shopHasEvidence(shop: StoreSummary): boolean {
-    const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
-    const cd = est?.calculation_detail as Record<string, unknown> | null | undefined;
-    const ocrRef = (cd?.ocr_ref ?? {}) as Record<string, unknown>;
-    const docNo = String(ocrRef.document_no ?? '').trim();
-    return docNo.length > 0 && docNo !== 'N/A';
-  }
-
-  function shopReconBadge(shop: StoreSummary): { status: 'synced' | 'processing' | 'error'; label: string } {
-    const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
-    const report = shop.latest_report as Record<string, unknown> | null | undefined;
-    const hasAnyData = Boolean(est) || Boolean(report);
-    if (!hasAnyData) return { status: 'processing', label: 'Đang chờ xử lý' };
-
-    const alerts = shopAlertCount(shop);
-    const hasEvidence = shopHasEvidence(shop);
-    if (!hasEvidence) return { status: 'error', label: 'Cần bổ sung chứng cứ' };
-    if (alerts > 0) return { status: 'processing', label: 'Cần kiểm tra' };
-    return { status: 'synced', label: 'Đã đủ hồ sơ' };
-  }
-
   const submitStore = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
@@ -267,6 +247,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
           </h1>
           <p className="text-sm leading-relaxed text-outline">
             Theo dõi doanh thu kỳ gần nhất, tình trạng hồ sơ, cảnh báo và cập nhật cuối cùng theo từng shop.
+            Trạng thái và cột « Còn thiếu » dùng cùng checklist với Hồ sơ cuối năm (12 kỳ CSV, ước tính thuế, chứng từ).
           </p>
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
         </div>
@@ -400,6 +381,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
               <TableHeaderCell>Nền tảng</TableHeaderCell>
               <TableHeaderCell>Doanh thu kỳ gần nhất</TableHeaderCell>
               <TableHeaderCell>Tình trạng hồ sơ</TableHeaderCell>
+              <TableHeaderCell>Còn thiếu / cần làm</TableHeaderCell>
               <TableHeaderCell>Cảnh báo</TableHeaderCell>
               <TableHeaderCell>Kỳ gần nhất</TableHeaderCell>
               <TableHeaderCell>Cập nhật lần cuối</TableHeaderCell>
@@ -409,14 +391,14 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-sm text-outline">
+                <TableCell colSpan={9} className="py-10 text-center text-sm text-outline">
                   Đang tải dữ liệu cửa hàng...
                 </TableCell>
               </TableRow>
             )}
             {!loading && filteredShops.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-sm text-outline">
+                <TableCell colSpan={9} className="py-10 text-center text-sm text-outline">
                   {shops.length === 0
                     ? 'Chưa có shop nào. Bấm “Thêm shop” để bắt đầu.'
                     : 'Không tìm thấy shop phù hợp với từ khóa.'}
@@ -426,7 +408,7 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
             {!loading && filteredShops.map((shop) => {
               const meta = platformMeta(shop.platform.code);
               const PlatformIcon = meta.icon;
-              const recon = shopReconBadge(shop);
+              const dossierBadge = getStoreDossierBadge(shop);
               const alerts = shopAlertCount(shop);
               const revenue = latestRevenueValue(shop);
               const isActive = activeShopId === shop.id;
@@ -458,7 +440,18 @@ export default function Shops({ currentUser, onNavigate }: ShopsProps) {
                     <div className="text-[11px] text-outline">Tổng từ báo cáo gần nhất</div>
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={recon.status} label={recon.label} />
+                    <StatusBadge status={dossierBadge.status} label={dossierBadge.label} />
+                  </TableCell>
+                  <TableCell className="max-w-xs text-xs text-outline">
+                    {dossierBadge.missingItems.length > 0 ? (
+                      <ul className="list-inside list-disc space-y-0.5">
+                        {dossierBadge.missingItems.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-emerald-700">Không thiếu mục checklist</span>
+                    )}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     {alerts}

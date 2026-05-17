@@ -34,6 +34,7 @@ import {
 } from '../../components/ui/Table';
 import { formatNumberVi, formatVnd } from '../../lib/format';
 import { alertLevelToSync } from '../../lib/jobStatus';
+import { getStoreDossierBadge, parseLatestPeriod } from '../../lib/storeDossier';
 import { getComplianceSummary, getStores, reportDownloadUrl } from '../../api/client';
 import type { AlertItem, AuthUser, ComplianceSummaryResponse } from '../../api/types';
 import type { StoreSummary } from '../../api/types';
@@ -175,6 +176,7 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
   const [, setExplainOpen] = useState(false);
   const [, setExplainCode] = useState<string | null>(null);
   const [, setCorrectionOpen] = useState(false);
+  const now = new Date();
   const [selectedStoreId, setSelectedStoreId] = useState<string>(() => {
     try {
       return searchParams.get('store_id') ?? window.localStorage.getItem('scaify_active_store_id') ?? '';
@@ -182,6 +184,9 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
       return searchParams.get('store_id') ?? '';
     }
   });
+  const [selectedYear, setSelectedYear] = useState(() => now.getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(() => now.getMonth() + 1);
+  const [periodInitialized, setPeriodInitialized] = useState(false);
   const latest = asRecord(summary?.latest_estimation);
   const detail = asRecord(latest.calculation_detail);
   const dash = asRecord(detail.dashboard);
@@ -196,24 +201,18 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
     total_revenue: Number(point.total_revenue) || 0,
     alerts_count: Number(point.alerts_count) || 0,
   }));
-  const displayStores = useMemo(
-    () => (selectedStoreId ? stores.filter((shop) => shop.id === selectedStoreId) : stores),
-    [stores, selectedStoreId]
-  );
-
   const shopRows = useMemo(() => {
-    return displayStores
+    return stores
       .map((shop) => {
         const report = shop.latest_report as Record<string, unknown> | null | undefined;
         const est = shop.latest_estimation as Record<string, unknown> | null | undefined;
         const detail = (est?.calculation_detail as Record<string, unknown> | null | undefined) ?? {};
-        const ocrRef = (detail.ocr_ref as Record<string, unknown> | null | undefined) ?? {};
-        const hasEvidence = String(ocrRef.document_no ?? '').trim().length > 0;
         const alerts = Number((detail.dashboard as Record<string, unknown> | null | undefined)?.alerts_count ?? 0) || 0;
         const revenue = latestRevenueValue(shop) || Number(
           report?.total_revenue ?? report?.net_revenue ?? report?.taxable_revenue ?? report?.revenue_raw ?? 0
         ) || 0;
-        const status = !hasEvidence ? 'Cần bổ sung chứng cứ' : alerts > 0 ? 'Cần kiểm tra' : 'Đã đủ hồ sơ';
+        const dossierBadge = getStoreDossierBadge(shop);
+        const status = dossierBadge.label;
         return {
           id: shop.id,
           name: shop.store_name ?? shop.store_code ?? 'Shop',
@@ -226,7 +225,10 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         };
       })
       .sort((a, b) => b.revenue - a.revenue);
-  }, [displayStores]);
+  }, [stores]);
+
+  const periodKey = `${String(selectedMonth).padStart(2, '0')}/${selectedYear}`;
+  const trendPointForPeriod = trend.find((p) => p.period === periodKey);
   const jobId = '';
 
   useEffect(() => {
@@ -245,15 +247,41 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
 
   useEffect(() => {
     let alive = true;
+    void getStores(currentUser?.id)
+      .then((storesData) => {
+        if (!alive) return;
+        const list = storesData.stores ?? [];
+        setStores(list);
+        if (!selectedStoreId && list.length > 0) {
+          setSelectedStoreId(list[0].id);
+        }
+        if (!periodInitialized && list.length > 0) {
+          const active = list.find((s) => s.id === (selectedStoreId || list[0].id)) ?? list[0];
+          const parsed = parseLatestPeriod(active.latest_period);
+          if (parsed) {
+            setSelectedYear(parsed.year);
+            setSelectedMonth(parsed.month);
+          }
+          setPeriodInitialized(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [currentUser?.id, periodInitialized, selectedStoreId]);
+
+  useEffect(() => {
+    if (!selectedStoreId) return;
+    let alive = true;
     setLoading(true);
-      void Promise.all([
-        getComplianceSummary(currentUser?.id, selectedStoreId || undefined),
-        getStores(currentUser?.id),
-      ])
-      .then(([summaryData, storesData]) => {
+    void getComplianceSummary(currentUser?.id, selectedStoreId, {
+      year: selectedYear,
+      month: selectedMonth,
+    })
+      .then((summaryData) => {
         if (!alive) return;
         setSummary(summaryData);
-        setStores(storesData.stores ?? []);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -261,11 +289,22 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
     return () => {
       alive = false;
     };
-  }, [currentUser?.id, selectedStoreId]);
+  }, [currentUser?.id, selectedStoreId, selectedYear, selectedMonth]);
 
-  const lastPeriod = summary?.trend?.length ? summary.trend[summary.trend.length - 1]?.period : null;
-  const periodLabel = lastPeriod ? `Kỳ ${lastPeriod}` : 'Theo tháng (chưa đủ dữ liệu kỳ)';
-  const scopeLabel = selectedStoreId ? 'Shop đã chọn' : 'Tổng các shop';
+  const activeStore = stores.find((s) => s.id === selectedStoreId);
+  const periodLabel = `Kỳ ${periodKey}`;
+  const scopeLabel = activeStore?.store_name ?? activeStore?.store_code ?? 'Chưa chọn shop';
+  const periodRevenue =
+    Number(trendPointForPeriod?.total_revenue ?? 0) ||
+    Number(summary?.total_revenue ?? 0) ||
+    0;
+  const yearOptions = useMemo(() => {
+    const years = new Set<number>([selectedYear, now.getFullYear()]);
+    for (const p of summary?.trend ?? []) {
+      if (p.year) years.add(p.year);
+    }
+    return [...years].sort((a, b) => b - a);
+  }, [summary?.trend, selectedYear, now]);
 
   return (
     <motion.div
@@ -282,35 +321,63 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
             Tổng hợp số liệu từ các kỳ để rà soát trước kê khai: doanh thu, cảnh báo và trạng thái hồ sơ.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-2 rounded-full bg-surface-container px-3 py-1 text-xs font-medium text-on-surface">
-            <span className="size-2 rounded-full bg-sky-700" />
-            {periodLabel}
-          </span>
-          <Badge variant="outline">{scopeLabel}</Badge>
-          {jobId && (
-            <button
-              type="button"
-              onClick={() => {
-                setExplainCode(null);
-                setExplainOpen(true);
-              }}
-              className="rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-xs font-bold text-primary hover:bg-primary/10"
-            >
-              Giải thích cảnh báo
-            </button>
-          )}
-          {jobId && (
-            <button
-              type="button"
-              onClick={() => setCorrectionOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant bg-white px-3 py-1 text-xs font-bold text-on-surface shadow-sm hover:border-primary/40"
-            >
-              <Pencil className="size-3.5" />
-              Sửa số &amp; tính lại
-            </button>
-          )}
-        </div>
+        <motion.div className="flex w-full flex-col gap-3 lg:min-w-[320px] lg:max-w-md">
+          <motion.div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <motion.div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold uppercase tracking-widest text-outline">Cửa hàng</label>
+              <select
+                value={selectedStoreId}
+                onChange={(e) => setSelectedStoreId(e.target.value)}
+                className="min-h-10 rounded-xl border border-outline-variant bg-white px-3 text-sm outline-none focus:border-primary"
+              >
+                {stores.length === 0 && <option value="">Chưa có shop</option>}
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.store_name ?? s.store_code ?? s.id}
+                  </option>
+                ))}
+              </select>
+            </motion.div>
+            <motion.div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold uppercase tracking-widest text-outline">Tháng</label>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                className="min-h-10 rounded-xl border border-outline-variant bg-white px-3 text-sm outline-none focus:border-primary"
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    Tháng {m}
+                  </option>
+                ))}
+              </select>
+            </motion.div>
+            <motion.div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold uppercase tracking-widest text-outline">Năm</label>
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                className="min-h-10 rounded-xl border border-outline-variant bg-white px-3 text-sm outline-none focus:border-primary"
+              >
+                {yearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </motion.div>
+          </motion.div>
+          <motion.div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-2 rounded-full bg-surface-container px-3 py-1 text-xs font-medium text-on-surface">
+              <span className="size-2 rounded-full bg-sky-700" />
+              {periodLabel}
+            </span>
+            <Badge variant="outline">{scopeLabel}</Badge>
+            {!loading && selectedStoreId && !summary?.has_data && (
+              <span className="text-xs text-amber-800">Chưa có dữ liệu kỳ này.</span>
+            )}
+          </motion.div>
+        </motion.div>
       </header>
 
       {loading && (
@@ -321,16 +388,16 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
           <div className="mb-2 flex justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-outline">
-              Tổng doanh thu thuần
+              Doanh thu kỳ đang xem
             </span>
             <FileText className="size-5 text-primary-container" />
           </div>
           <p className="font-display text-2xl font-bold tracking-tight text-primary">
-            {formatVnd(net)}
+            {formatVnd(periodRevenue || net)}
           </p>
           <p className="mt-3 flex items-center gap-1 text-xs text-sky-800">
             <TrendingUp className="size-3.5" />
-            Tổng hợp doanh thu của các shop
+            {periodLabel} · {scopeLabel}
           </p>
         </div>
         <div className="rounded-xl border border-outline-variant bg-white p-4 shadow-[0_4px_20px_rgba(26,22,77,0.08)] sm:p-5">
@@ -383,12 +450,12 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
       <section className="overflow-hidden rounded-xl border border-outline-variant bg-white shadow-[0_4px_20px_rgba(26,22,77,0.08)]">
         <div className="flex flex-col gap-2 border-b border-outline-variant px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
-            <h2 className="font-display text-lg font-bold text-primary">Doanh thu theo shop</h2>
+            <h2 className="font-display text-lg font-bold text-primary">Tổng quan các shop</h2>
             <p className="text-sm text-outline">
-              Đây là phần tổng hợp để xem shop nào đóng góp nhiều nhất và shop nào cần xử lý trước.
+              Bảng dưới theo kỳ gần nhất từng shop; số liệu KPI phía trên theo shop và tháng bạn chọn.
             </p>
           </div>
-          <Badge variant="outline">Tổng hợp theo shop</Badge>
+          <Badge variant="outline">Tham chiếu nhanh</Badge>
         </div>
         {shopRows.length === 0 ? (
           <p className="p-6 text-sm text-outline">Chưa có shop nào để tổng hợp.</p>
@@ -430,7 +497,9 @@ export default function MonthlyReport({ currentUser }: MonthlyReportProps) {
                 <h2 className="font-display text-lg font-bold text-primary">
                   Xu hướng doanh thu
                 </h2>
-            <p className="text-sm text-outline">Doanh thu theo từng tháng từ dữ liệu đã đối soát</p>
+            <p className="text-sm text-outline">
+              Doanh thu theo tháng của shop đang chọn · đang xem {periodLabel}
+            </p>
               </div>
             </div>
             <TrendChart

@@ -35,6 +35,16 @@ export type StoreSummary = {
   latest_period?: string | null;
   latest_report?: Record<string, unknown> | null;
   latest_estimation?: Record<string, unknown> | null;
+  dossier?: {
+    year?: number;
+    revenue_months_count?: number;
+    missing_revenue_months?: number[];
+    has_tax_estimation?: boolean;
+    tax_estimation_count?: number;
+    evidence_count?: number;
+    has_evidence?: boolean;
+  } | null;
+  dossier_missing_items?: string[];
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -130,6 +140,7 @@ export type ComplianceSummaryResponse = {
     payable_tax: number;
     alerts_count: number;
   }>;
+  missing_supporting_evidence?: boolean;
 };
 
 export type YearEndSummaryResponse = {
@@ -141,6 +152,8 @@ export type YearEndSummaryResponse = {
   completed_reports: number;
   total_reports: number;
   readiness_score: number;
+  is_ready?: boolean;
+  readiness_label_vi?: string | null;
   checklist: Array<{
     title: string;
     sub: string;
