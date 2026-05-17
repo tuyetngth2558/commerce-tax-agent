@@ -22,10 +22,9 @@ env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
   REGISTRY: ghcr.io
-  # Phải khớp GHCR_USERNAME (chữ thường)
-  IMAGE_BACKEND: ghcr.io/${{ toLower(github.repository_owner) }}/scaify-backend
-  IMAGE_RAG:     ghcr.io/${{ toLower(github.repository_owner) }}/scaify-rag
-  IMAGE_UI:      ghcr.io/${{ toLower(github.repository_owner) }}/scaify-ui
+  IMAGE_BACKEND: ghcr.io/${{ github.repository_owner }}/scaify-backend
+  IMAGE_RAG:     ghcr.io/${{ github.repository_owner }}/scaify-rag
+  IMAGE_UI:      ghcr.io/${{ github.repository_owner }}/scaify-ui
 
 # ─────────────────────────────────────────────────────────────────
 #  JOB 1: Python lint + unit tests (không cần API key)
