@@ -191,7 +191,7 @@ export function auditLogFileUrl(
 export async function getComplianceSummary(
   userId?: string | null,
   storeId?: string | null,
-  period?: { year: number; month: number },
+  period?: { year: number; month?: number },
 ): Promise<ComplianceSummaryResponse> {
   const params = new URLSearchParams();
   if (userId) params.set('user_id', userId);
