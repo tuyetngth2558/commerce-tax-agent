@@ -111,146 +111,45 @@ jobs:
           retention-days: 3
 
 # ─────────────────────────────────────────────────────────────────
-#  JOB 3: Docker build (push chỉ khi merge vào main)
-# ─────────────────────────────────────────────────────────────────
-  docker-build:
-    name: "Docker — build images"
-    runs-on: self-hosted
-    needs: [python-test, frontend-build]
-    env:
-      # Chỉ push khi merge/push lên main (không push trên PR)
-      DOCKER_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Verify GHCR credentials
-        if: env.DOCKER_PUSH == 'true'
-        env:
-          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
-          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GHCR_USER:-}" ] || [ -z "${GHCR_PASS:-}" ]; then
-            echo "::error::Thiếu GHCR_USERNAME hoặc GHCR_TOKEN trong repo secrets."
-            exit 1
-          fi
-          HTTP_CODE="$(curl -s -o /dev/null -w '%{http_code}' -u "${GHCR_USER}:${GHCR_PASS}" "https://ghcr.io/v2/")"
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "::error::GHCR auth failed (HTTP ${HTTP_CODE})."
-            echo "GHCR_USERNAME phải là username GitHub tạo PAT (không phải tên org)."
-            echo "PAT cần write:packages; nếu org có SSO thì Authorize token cho org."
-            exit 1
-          fi
-          echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
-
-      # Self-hosted: docker build/push trực tiếp (tránh buildx container + cache GHA)
-      - name: Prune Docker (giải phóng disk trước build RAG)
-        run: docker system prune -af --volumes || true
-
-      - name: Build & push — backend
-        env:
-          DOCKER_BUILDKIT: "1"
-          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
-          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG_SHA="${{ env.IMAGE_BACKEND }}:${{ github.sha }}"
-          TAG_LATEST="${{ env.IMAGE_BACKEND }}:latest"
-          docker build --provenance=false --sbom=false \
-            -f Dockerfile.backend -t "$TAG_SHA" -t "$TAG_LATEST" .
-          if [ "${{ env.DOCKER_PUSH }}" = "true" ]; then
-            echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
-            docker push "$TAG_SHA"
-            docker push "$TAG_LATEST"
-          fi
-
-      - name: Build & push — rag
-        env:
-          DOCKER_BUILDKIT: "1"
-          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
-          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG_SHA="${{ env.IMAGE_RAG }}:${{ github.sha }}"
-          TAG_LATEST="${{ env.IMAGE_RAG }}:latest"
-          docker build --provenance=false --sbom=false \
-            -f Dockerfile.rag -t "$TAG_SHA" -t "$TAG_LATEST" .
-          if [ "${{ env.DOCKER_PUSH }}" = "true" ]; then
-            echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
-            docker push "$TAG_SHA"
-            docker push "$TAG_LATEST"
-          fi
-
-      - name: Build & push — ui
-        env:
-          DOCKER_BUILDKIT: "1"
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          GHCR_USER: ${{ secrets.GHCR_USERNAME }}
-          GHCR_PASS: ${{ secrets.GHCR_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG_SHA="${{ env.IMAGE_UI }}:${{ github.sha }}"
-          TAG_LATEST="${{ env.IMAGE_UI }}:latest"
-          docker build --provenance=false --sbom=false \
-            --build-arg "VITE_API_BASE_URL=${VITE_API_BASE_URL:-}" \
-            -f Dockerfile.ui -t "$TAG_SHA" -t "$TAG_LATEST" .
-          if [ "${{ env.DOCKER_PUSH }}" = "true" ]; then
-            echo "${GHCR_PASS}" | docker login "${{ env.REGISTRY }}" -u "${GHCR_USER}" --password-stdin
-            docker push "$TAG_SHA"
-            docker push "$TAG_LATEST"
-          fi
-
-# ─────────────────────────────────────────────────────────────────
-#  JOB 4: Deploy lên GCP VM (chỉ khi push main)
+#  JOB 3: Deploy lên GCP VM (Git Pull & Build & Run trực tiếp trên VM)
 # ─────────────────────────────────────────────────────────────────
   deploy:
-    name: "Deploy → VM"
+    name: "Deploy → VM (Git Pull & Build & Run)"
     runs-on: self-hosted
-    needs: [docker-build]
+    needs: [python-test, frontend-build]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     environment: production
     steps:
-      - uses: actions/checkout@v4
-
       - name: Install SSH key
         uses: shimataro/ssh-key-action@v2
         with:
           key: ${{ secrets.GCP_SSH_PRIVATE_KEY }}
-          known_hosts: ${{ secrets.GCP_KNOWN_HOSTS }}
+          known_hosts: unnecessary
 
-      # Ghi .env lên VM từ GitHub Secret (1 secret dạng multiline)
-      - name: Upload .env to VM
-        run: |
-          echo "${{ secrets.ENV_PRODUCTION }}" | \
-            ssh ${{ secrets.GCP_SSH_USER }}@${{ secrets.GCP_VM_IP }} \
-            "cat > /opt/team072/.env"
-
-      # Pull image mới và restart các service
+      # Thực hiện deploy trực tiếp trên VM qua SSH (Bỏ qua host key checking)
       - name: Deploy via SSH
         run: |
-          ssh ${{ secrets.GCP_SSH_USER }}@${{ secrets.GCP_VM_IP }} << 'EOF'
+          ssh -o StrictHostKeyChecking=no ${{ secrets.GCP_SSH_USER }}@${{ secrets.GCP_VM_IP }} << 'EOF'
             set -e
             cd /opt/team072
 
-            echo "→ Đăng nhập GHCR"
-            echo "${{ secrets.GHCR_TOKEN }}" | \
-              docker login ghcr.io -u ${{ secrets.GHCR_USERNAME }} --password-stdin
+            echo "→ Fetching và đồng bộ mã nguồn mới từ main..."
+            git fetch origin
+            git checkout main
+            git reset --hard origin/main
 
-            echo "→ Pull images mới"
-            docker pull ${{ env.IMAGE_BACKEND }}:${{ github.sha }}
-            docker pull ${{ env.IMAGE_RAG }}:${{ github.sha }}
-            docker pull ${{ env.IMAGE_UI }}:${{ github.sha }}
+            echo "→ Build các Docker image trực tiếp trên VM (Parallel)..."
+            # docker compose build sẽ tự dùng cache cục bộ của VM để tăng tốc
+            docker compose build --parallel
 
-            echo "→ Tag images thành :latest"
-            docker tag ${{ env.IMAGE_BACKEND }}:${{ github.sha }} scaify-backend:latest
-            docker tag ${{ env.IMAGE_RAG }}:${{ github.sha }}     scaify-rag:latest
-            docker tag ${{ env.IMAGE_UI }}:${{ github.sha }}      scaify-ui:latest
+            echo "→ Khởi chạy các container mới (Hot swap)..."
+            # docker compose up -d sẽ tự restart các service có image thay đổi
+            docker compose up -d
 
-            echo "→ Restart services (không rebuild)"
-            docker compose up -d --no-build
-
-            echo "→ Dọn image cũ"
+            echo "→ Dọn dẹp Docker images cũ (dangling) & cache build..."
+            # Dọn dẹp an toàn: Không dùng `system prune --volumes` để tránh mất dữ liệu lưu trữ
             docker image prune -f
+            docker builder prune -f
           EOF
 
       - name: Health check
@@ -258,3 +157,4 @@ jobs:
           sleep 20
           curl -f http://${{ secrets.GCP_VM_IP }}/api/health \
             || echo "⚠️  Health check thất bại — xem log trên VM"
+

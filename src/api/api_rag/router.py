@@ -46,6 +46,8 @@ from .schemas import (  # noqa: E402
     HealthResponse,
     IngestRequest,
     IngestResponse,
+    PrivateIngestRequest,
+    PrivateIngestResponse,
 )
 
 router = APIRouter(prefix="/rag", tags=["RAG Pipeline"])
@@ -192,21 +194,14 @@ def stream_rich(
                     "recent_messages_count": len(req.recent_messages or []),
                 },
             ):
-                # 1) Retrieve + rerank
-                searcher = gen._get_searcher()
-                from rag.generation import (  # noqa: E402
-                    _expand_retrieval_query,
-                    _supplement_revenue_threshold_contexts,
+                # 1) rewrite (rag.query_rewrite) → retrieve → rerank
+                contexts, rewrite = gen.prepare_contexts_for_query(
+                    req.query,
+                    retrieve_top_k=req.retrieve_top_k,
+                    metadata_filter=req.metadata_filter,
+                    conversation_summary=req.conversation_summary,
+                    recent_messages=req.recent_messages,
                 )
-
-                retrieval_query = _expand_retrieval_query(req.query)
-                search_results = searcher.search(
-                    retrieval_query,
-                    top_k=req.retrieve_top_k,
-                    filter=req.metadata_filter,
-                )
-                contexts = gen._rerank(retrieval_query, search_results) if search_results else []
-                contexts = _supplement_revenue_threshold_contexts(req.query, contexts)
 
                 # 2) Build prompt
                 from rag.generation import _build_user_message, _format_context_block  # noqa: E402
@@ -269,6 +264,9 @@ def stream_rich(
             final_payload = {
                 "type": "final",
                 "query": req.query,
+                "rewritten_query": rewrite.rewritten_query,
+                "rewrite_skipped": rewrite.skipped,
+                "rewrite_model": rewrite.model,
                 "answer": answer,
                 "citations": [_serialize_citation(c).model_dump() for c in citations],
                 "contexts_used": [
@@ -299,6 +297,53 @@ def stream_rich(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post(
+    "/private-ingest",
+    response_model=PrivateIngestResponse,
+    summary="Index RAG private store — được gọi từ backend (8000) sau khi upload",
+    description=(
+        "Backend (port 8000) gọi endpoint này thay vì load model BGE trực tiếp.\n\n"
+        "RAG service (port 8001) xử lý toàn bộ embedding + Pinecone upsert.\n\n"
+        "Chạy không đồng bộ bằng cách gọi từ background thread — không block phản hồi FE."
+    ),
+)
+def private_ingest(req: PrivateIngestRequest) -> PrivateIngestResponse:
+    from api.services.mongo_rag_ingest import MongoRagIngestor, PRIVATE_NAMESPACE  # noqa: E402
+
+    ns = (req.namespace or PRIVATE_NAMESPACE).strip() or PRIVATE_NAMESPACE
+    ingestor = MongoRagIngestor()
+    try:
+        result = ingestor.ingest_private(
+            user_id=req.user_id,
+            store_id=req.store_id,
+            limit=req.limit,
+            namespace=ns,
+            dry_run=False,
+            clear=False,
+        )
+        return PrivateIngestResponse(
+            status="indexed",
+            user_id=req.user_id,
+            store_id=req.store_id,
+            reason=req.reason,
+            namespace=ns,
+            documents=int(result.get("documents", 0)),
+            chunks_upserted=int(result.get("upserted", 0)),
+        )
+    except Exception as exc:
+        logger.error("[RAG] private-ingest loi user=%s store=%s: %s", req.user_id, req.store_id, exc)
+        return PrivateIngestResponse(
+            status="failed",
+            user_id=req.user_id,
+            store_id=req.store_id,
+            reason=req.reason,
+            namespace=ns,
+            error=str(exc)[:1000],
+        )
+    finally:
+        ingestor.close()
 
 
 @router.post(

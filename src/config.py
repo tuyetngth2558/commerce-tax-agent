@@ -56,6 +56,14 @@ LLM_MODEL: str      = os.getenv("DEFAULT_MODEL_ID")
 LLM_TEMPERATURE: float = float(os.getenv("LLM_TEMPERATURE", "0.1"))  # thấp → ít hallucinate
 LLM_MAX_TOKENS: int    = int(os.getenv("LLM_MAX_TOKENS", "2048"))
 LLM_TOP_P: float       = float(os.getenv("LLM_TOP_P", "0.9"))
+
+# RAG query rewrite (retrieval) — LangSmith span: rag.query_rewrite
+RAG_REWRITE_MODEL: str = os.getenv("RAG_REWRITE_MODEL", "gpt-5-nano")
+RAG_REWRITE_MAX_TOKENS: int = int(os.getenv("RAG_REWRITE_MAX_TOKENS", "256"))
+RAG_REWRITE_ENABLED: bool = os.getenv("RAG_REWRITE_ENABLED", "true").strip().lower() in {
+    "1", "true", "yes",
+}
+
 # Path tới system prompt (tương đối với thư mục src/)
 _RAG_DIR = os.path.join(_SRC_DIR, "rag")
 SYSTEM_PROMPT_PATH: str = os.path.join(_RAG_DIR, "systemprompt.txt")

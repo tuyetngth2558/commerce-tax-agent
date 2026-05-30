@@ -61,13 +61,18 @@ app = FastAPI(
     title="Scaify API",
     version="1.0.0",
     description=(
-        "Backend tính thuế GTGT + TNCN cho hộ kinh doanh TMĐT Việt Nam.\n\n"
-        "**Luồng sử dụng:**\n"
-        "1. `POST /api/upload` — tải file CSV + hóa đơn, nhận `job_id`\n"
-        "2. `GET  /api/{job_id}/extraction` — kết quả CSV + OCR\n"
-        "3. `GET  /api/{job_id}/tax` — kết quả tính thuế + cảnh báo\n"
+        "Backend tính thuế GTGT + TNCN cho hộ kinh doanh TMĐT Việt Nam (port 8000).\n\n"
+        "**Luồng thuế (upload):**\n"
+        "1. `POST /api/upload` — tải CSV/PDF/ảnh; chạy nền pipeline OCR + CSV + thuế. **Không index RAG.**\n"
+        "2. `GET  /api/{job_id}/extraction` — poll kết quả trích xuất (CSV + OCR) cho đến `status=done`\n"
+        "3. `GET  /api/{job_id}/tax` — kết quả tính thuế + dashboard + cảnh báo (cùng lúc với extraction)\n"
         "4. `GET  /api/{job_id}/explain` — giải thích từng cảnh báo\n"
-        "5. `POST /api/{job_id}/correction` — sửa dữ liệu, tính lại thuế"
+        "5. `POST /api/{job_id}/correction` — sửa dữ liệu, tính lại thuế\n"
+        "6. `GET  /api/{job_id}/report` — tải báo cáo CSV\n\n"
+        "**Luồng RAG (tách biệt, service :8001):**\n"
+        "- `POST /api/stores/{store_id}/rag-index` — kích hoạt index Pinecone cho cửa hàng (gọi sang RAG service)\n"
+        "- `POST /api/stores` — tạo cửa hàng có thể tự schedule index RAG nền\n"
+        "- Hỏi đáp pháp lý: RAG service `POST /rag/stream-rich` (proxy nginx `/rag` → :8001)"
     ),
 )
 
